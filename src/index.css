@@ -1,0 +1,90 @@
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-display: "Space Grotesk", sans-serif;
+}
+
+:root {
+  --color-background: #111111;
+  --color-surface: #1E1E1E;
+  --color-primary: #D4AF37;
+  --color-secondary: #9E7B30;
+  --color-text: #F5F5F5;
+  --color-accent: #6D1F2A;
+
+  --color-border: #2B2B2B;
+  --color-hover: #2A2A2A;
+  --color-success: #3FA76E;
+  --color-warning: #D9A441;
+  --color-danger: #C94C4C;
+}
+
+/* Base Body Style - Premium Dark Slate Theme */
+body {
+  background: var(--color-background);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+}
+
+/* Custom Scrollbar for Sleek Tech Feel */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: #0B0F19;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(226, 182, 89, 0.15);
+  border-radius: 4px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #E2B659;
+}
+
+/* Keyframe animations */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes spin-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-spin-slow {
+  animation: spin-slow 15s linear infinite;
+}
+
+/* Selection Highlighter Styling */
+*::selection {
+  background-color: rgba(226, 182, 89, 0.25);
+  color: #FFFFFF;
+}
+
+/* Custom visual changes */
+.border-ink-thick {
+  border-width: 1.5px !important;
+  border-color: #E2B659 !important;
+}

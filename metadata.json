@@ -1,0 +1,6 @@
+{
+  "name": "ServeAI - Restaurant OS",
+  "description": "A premium, unified, intelligence-driven operating system for fine dining restaurants. Includes predictive insights, reservations, loyalty, waitlists, menu, and inventory management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
