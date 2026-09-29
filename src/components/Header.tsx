@@ -16,7 +16,7 @@ export default function Header({
   isAiPanelOpen
 }: HeaderProps) {
   return (
-    <header id="app_header" className="h-20 bg-[#0B0F19] border-b border-[#202E45]/40 px-4 md:px-8 flex items-center justify-between sticky top-0 z-20 select-none backdrop-blur-md bg-opacity-95">
+    <header id="app_header" className="h-20 bg-[#0A211B] border-b border-[#285044]/40 px-4 md:px-8 flex items-center justify-between sticky top-0 z-20 select-none backdrop-blur-md bg-opacity-95">
       {/* Search Bar */}
       <div id="header_search" className="w-36 sm:w-64 md:w-80 lg:w-96 relative">
         <span className="absolute left-3 top-3.5 text-gray-500">
@@ -26,7 +26,7 @@ export default function Header({
           type="text"
           onChange={(e) => onSearch(e.target.value)}
           placeholder="Search..."
-          className="w-full bg-[#131B2E] border border-[#202E45]/80 rounded-lg py-2 px-10 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-[#E2B659] transition-colors font-sans"
+          className="w-full bg-[#123127] border border-[#285044]/80 rounded-lg py-2 px-10 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-[#E6B94F] transition-colors font-sans"
         />
       </div>
 
@@ -42,8 +42,8 @@ export default function Header({
           onClick={onToggleAiPanel}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono font-bold border transition-all cursor-pointer relative group ${
             isAiPanelOpen 
-              ? 'bg-[#E2B659] text-[#0B0F19] border-[#E2B659]' 
-              : 'bg-[#E2B659]/10 text-[#E2B659] border-[#E2B659]/30 hover:bg-[#E2B659]/20'
+              ? 'bg-[#E6B94F] text-[#0A211B] border-[#E6B94F]' 
+              : 'bg-[#E6B94F]/10 text-[#E6B94F] border-[#E6B94F]/30 hover:bg-[#E6B94F]/20'
           }`}
           title="Toggle ServeAI Assistant"
         >
@@ -57,18 +57,18 @@ export default function Header({
 
         {/* Notifications */}
         <div className="relative group">
-          <button className="text-gray-400 hover:text-white transition-colors cursor-pointer p-1 rounded-lg hover:bg-[#131B2E] border border-transparent hover:border-[#202E45]/50">
+          <button className="text-gray-400 hover:text-white transition-colors cursor-pointer p-1 rounded-lg hover:bg-[#123127] border border-transparent hover:border-[#285044]/50">
             <Bell size={18} />
             <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full"></span>
           </button>
         </div>
 
         {/* Divider */}
-        <div className="w-px h-8 bg-[#202E45]/80"></div>
+        <div className="w-px h-8 bg-[#285044]/80"></div>
 
         {/* Profile Card */}
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-[#202E45] to-[#131B2E] border border-[#202E45] flex items-center justify-center overflow-hidden">
+          <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-[#285044] to-[#123127] border border-[#285044] flex items-center justify-center overflow-hidden">
             <img 
               src="https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=150" 
               alt="Julian V."
@@ -81,7 +81,7 @@ export default function Header({
               <span className="font-sans font-semibold text-xs text-white leading-none block">{userName}</span>
               <ChevronDown size={12} className="text-gray-500" />
             </div>
-            <span className="text-[9px] font-mono font-bold text-[#E2B659] tracking-wider uppercase mt-1 block">
+            <span className="text-[9px] font-mono font-bold text-[#E6B94F] tracking-wider uppercase mt-1 block">
               {userRole}
             </span>
           </div>

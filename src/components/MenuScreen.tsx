@@ -79,15 +79,15 @@ export default function MenuScreen({
   };
 
   return (
-    <div id="menu_screen" className="space-y-8 animate-fade-in p-8 selection:bg-[#E2B659] selection:text-black">
+    <div id="menu_screen" className="space-y-8 animate-fade-in p-8 selection:bg-[#E6B94F] selection:text-black">
       {/* Header Panel */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <span className="p-1.5 bg-[#E2B659]/10 border border-[#E2B659]/20 text-[#E2B659] rounded-lg">
+            <span className="p-1.5 bg-[#E6B94F]/10 border border-[#E6B94F]/20 text-[#E6B94F] rounded-lg">
               <BookOpen size={18} />
             </span>
-            <span className="font-mono text-xs font-bold text-[#E2B659] uppercase tracking-wider">Culinary Index</span>
+            <span className="font-mono text-xs font-bold text-[#E6B94F] uppercase tracking-wider">Culinary Index</span>
           </div>
           <h2 className="font-sans text-2xl font-bold text-white tracking-tight mt-1.5">
             Menu Management
@@ -98,8 +98,8 @@ export default function MenuScreen({
         </div>
 
         <button 
-          onClick={() => setIsFormOpen(true)}
-          className="px-4 py-2 bg-[#E2B659] hover:bg-[#c99a3c] text-black text-xs font-mono font-bold rounded-lg flex items-center gap-2 cursor-pointer transition-colors shadow-lg"
+         onClick={() => setIsFormOpen(true)}
+          className="px-4 py-2 bg-[#E6B94F] hover:bg-[#C99B35] text-black text-xs font-mono font-bold rounded-lg flex items-center gap-2 cursor-pointer transition-colors shadow-lg"
         >
           <Plus size={14} strokeWidth={3} />
           <span>ADD NEW ITEM</span>
@@ -108,10 +108,10 @@ export default function MenuScreen({
 
       {/* Add Menu Item Modal Form */}
       {isFormOpen && (
-        <div className="fixed inset-0 bg-[#070A13]/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-[#0D1322] border border-[#202E45] rounded-2xl w-full max-w-lg p-6 space-y-4 shadow-2xl">
-            <h3 className="font-sans font-bold text-white text-base tracking-tight flex items-center gap-2 border-b border-[#202E45]/60 pb-3">
-              <BookOpen size={16} className="text-[#E2B659]" /> Catalog New Culinary Item
+       <div className="fixed inset-0 z-[9999] bg-black/80 flex items-center justify-center p-4">
+          <div className="bg-[#0D2821] border border-[#285044] rounded-2xl w-full max-w-lg p-6 space-y-4 shadow-2xl">
+            <h3 className="font-sans font-bold text-white text-base tracking-tight flex items-center gap-2 border-b border-[#285044]/60 pb-3">
+              <BookOpen size={16} className="text-[#E6B94F]" /> Catalog New Culinary Item
             </h3>
 
             <form onSubmit={handleFormSubmit} className="space-y-4">
@@ -124,7 +124,7 @@ export default function MenuScreen({
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="e.g. Garlic Naan"
-                    className="w-full bg-[#131B2E] border border-[#202E45] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#E2B659]"
+                    className="w-full bg-[#123127] border border-[#285044] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#E6B94F]"
                   />
                 </div>
                 <div>
@@ -134,7 +134,7 @@ export default function MenuScreen({
                     required
                     value={price}
                     onChange={(e) => setPrice(Number(e.target.value))}
-                    className="w-full bg-[#131B2E] border border-[#202E45] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#E2B659]"
+                    className="w-full bg-[#123127] border border-[#285044] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#E6B94F]"
                   />
                 </div>
               </div>
@@ -145,7 +145,7 @@ export default function MenuScreen({
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value as MenuItem['category'])}
-                    className="w-full bg-[#131B2E] border border-[#202E45] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#E2B659]"
+                    className="w-full bg-[#123127] border border-[#285044] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#E6B94F]"
                   >
                     <option value="Appetizers">Appetizers</option>
                     <option value="Mains">Mains</option>
@@ -160,7 +160,7 @@ export default function MenuScreen({
                     required
                     value={prepTime}
                     onChange={(e) => setPrepTime(Number(e.target.value))}
-                    className="w-full bg-[#131B2E] border border-[#202E45] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#E2B659]"
+                    className="w-full bg-[#123127] border border-[#285044] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#E6B94F]"
                   />
                 </div>
               </div>
@@ -172,7 +172,7 @@ export default function MenuScreen({
                   value={image}
                   onChange={(e) => setImage(e.target.value)}
                   placeholder="Leave blank for automatic premium placeholder image"
-                  className="w-full bg-[#131B2E] border border-[#202E45] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#E2B659]"
+                  className="w-full bg-[#123127] border border-[#285044] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#E6B94F]"
                 />
               </div>
 
@@ -183,21 +183,21 @@ export default function MenuScreen({
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Tender tandoori chicken simmered in a rich, creamy, spiced tomato gravy..."
-                  className="w-full h-20 bg-[#131B2E] border border-[#202E45] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#E2B659] resize-none"
+                  className="w-full h-20 bg-[#123127] border border-[#285044] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#E6B94F] resize-none"
                 />
               </div>
 
               <div className="flex gap-2.5 pt-2">
                 <button
                   type="submit"
-                  className="flex-1 bg-[#E2B659] hover:bg-[#c99a3c] text-black font-semibold text-xs font-mono py-2.5 rounded-lg cursor-pointer transition-colors text-center"
+                  className="flex-1 bg-[#E6B94F] hover:bg-[#C99B35] text-black font-semibold text-xs font-mono py-2.5 rounded-lg cursor-pointer transition-colors text-center"
                 >
                   SAVE DISH
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsFormOpen(false)}
-                  className="px-4 bg-[#131B2E] hover:bg-[#1c2742] border border-[#202E45] text-gray-400 hover:text-white font-mono text-xs rounded-lg cursor-pointer transition-colors"
+                  className="px-4 bg-[#123127] hover:bg-[#1F4639] border border-[#285044] text-gray-400 hover:text-white font-mono text-xs rounded-lg cursor-pointer transition-colors"
                 >
                   CANCEL
                 </button>
@@ -208,7 +208,7 @@ export default function MenuScreen({
       )}
 
       {/* Category Selection Filters and Search */}
-      <div className="bg-[#131B2E] border border-[#202E45]/60 p-4 rounded-xl flex flex-col md:flex-row justify-between gap-4">
+      <div className="bg-[#123127] border border-[#285044]/60 p-4 rounded-xl flex flex-col md:flex-row justify-between gap-4">
         <div className="flex flex-wrap gap-1.5">
           {(['All', 'Appetizers', 'Mains', 'Desserts', 'Beverages'] as const).map((cat) => (
             <button
@@ -216,8 +216,8 @@ export default function MenuScreen({
               onClick={() => setActiveCategory(cat)}
               className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold border transition-colors cursor-pointer ${
                 activeCategory === cat
-                  ? 'bg-[#E2B659] text-black border-[#E2B659]'
-                  : 'bg-[#151E2E]/60 text-gray-400 border-[#202E45] hover:text-white hover:bg-[#151E2E]'
+                  ? 'bg-[#E6B94F] text-black border-[#E6B94F]'
+                  : 'bg-[#153329]/60 text-gray-400 border-[#285044] hover:text-white hover:bg-[#153329]'
               }`}
             >
               {cat.toUpperCase()}
@@ -234,7 +234,7 @@ export default function MenuScreen({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search menu recipes..."
-            className="w-full bg-[#111827]/80 border border-[#202E45] rounded-lg py-1.5 pl-9 pr-3 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-[#E2B659]"
+            className="w-full bg-[#102A24]/80 border border-[#285044] rounded-lg py-1.5 pl-9 pr-3 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-[#E6B94F]"
           />
         </div>
       </div>
@@ -244,9 +244,9 @@ export default function MenuScreen({
         {/* Render empty card for Add New Shortcut */}
         <button 
           onClick={() => setIsFormOpen(true)}
-          className="bg-[#0B0F19]/20 border-2 border-dashed border-[#202E45]/80 hover:border-[#E2B659]/60 hover:bg-[#131B2E]/20 p-6 rounded-2xl flex flex-col items-center justify-center h-[340px] text-center cursor-pointer group transition-all"
+          className="bg-[#0A211B]/20 border-2 border-dashed border-[#285044]/80 hover:border-[#E6B94F]/60 hover:bg-[#123127]/20 p-6 rounded-2xl flex flex-col items-center justify-center h-[340px] text-center cursor-pointer group transition-all"
         >
-          <span className="w-12 h-12 rounded-full bg-[#131B2E] border border-[#202E45] flex items-center justify-center text-gray-400 group-hover:text-[#E2B659] group-hover:border-[#E2B659] mb-4 transition-colors">
+          <span className="w-12 h-12 rounded-full bg-[#123127] border border-[#285044] flex items-center justify-center text-gray-400 group-hover:text-[#E6B94F] group-hover:border-[#E6B94F] mb-4 transition-colors">
             <Plus size={20} strokeWidth={2.5} />
           </span>
           <h4 className="font-sans font-bold text-white text-sm">Add New Menu Item</h4>
@@ -256,27 +256,27 @@ export default function MenuScreen({
         {filteredItems.map((item) => (
           <div 
             key={item.id} 
-            className={`bg-[#131B2E]/90 border border-[#202E45]/80 rounded-2xl overflow-hidden shadow-md flex flex-col justify-between h-[340px] transition-all group ${
+            className={`bg-[#123127]/90 border border-[#285044]/80 rounded-2xl overflow-hidden shadow-md flex flex-col justify-between h-[340px] transition-all group ${
               !item.isAvailable ? 'opacity-65' : ''
             }`}
           >
             {/* Header Image box */}
-            <div className="relative h-36 w-full overflow-hidden shrink-0 border-b border-[#202E45]/40">
+            <div className="relative h-36 w-full overflow-hidden shrink-0 border-b border-[#285044]/40">
               <img 
                 src={item.image} 
                 alt={item.name} 
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" 
                 referrerPolicy="no-referrer"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#131B2E] via-transparent to-transparent"></div>
+              <div className="absolute inset-0 bg-gradient-to-t from-[#123127] via-transparent to-transparent"></div>
               
               {/* Category tag */}
-              <span className="absolute top-3 left-3 bg-[#0B0F19]/80 border border-[#202E45]/60 text-gray-300 text-[8px] font-mono font-bold uppercase py-0.5 px-2 rounded-full">
+              <span className="absolute top-3 left-3 bg-[#0A211B]/80 border border-[#285044]/60 text-gray-300 text-[8px] font-mono font-bold uppercase py-0.5 px-2 rounded-full">
                 {item.category}
               </span>
 
               {/* Prep time tag */}
-              <span className="absolute top-3 right-3 bg-[#0B0F19]/80 border border-[#202E45]/60 text-gray-300 text-[8px] font-mono font-bold py-0.5 px-2 rounded-full flex items-center gap-1">
+              <span className="absolute top-3 right-3 bg-[#0A211B]/80 border border-[#285044]/60 text-gray-300 text-[8px] font-mono font-bold py-0.5 px-2 rounded-full flex items-center gap-1">
                 {item.prepTime}m prep
               </span>
             </div>
@@ -289,8 +289,8 @@ export default function MenuScreen({
                   
                   {/* Rating indicator */}
                   {item.rating && (
-                    <span className="text-[10px] font-mono text-[#E2B659] font-bold flex items-center gap-0.5 shrink-0">
-                      <Star size={10} fill="#E2B659" /> {item.rating}
+                    <span className="text-[10px] font-mono text-[#E6B94F] font-bold flex items-center gap-0.5 shrink-0">
+                      <Star size={10} fill="#E6B94F" /> {item.rating}
                     </span>
                   )}
                 </div>
@@ -300,7 +300,7 @@ export default function MenuScreen({
               </div>
 
               {/* Controls and Price editor */}
-              <div className="border-t border-[#202E45]/40 pt-3 mt-3 flex items-center justify-between">
+              <div className="border-t border-[#285044]/40 pt-3 mt-3 flex items-center justify-between">
                 <div>
                   {editingItemId === item.id ? (
                     <div className="flex items-center gap-1 max-w-[90px]">
@@ -309,7 +309,7 @@ export default function MenuScreen({
                         type="text"
                         value={editPrice}
                         onChange={(e) => setEditPrice(e.target.value)}
-                        className="w-14 bg-[#111827] border border-[#202E45] rounded px-1.5 py-0.5 text-xs text-white focus:outline-none focus:border-[#E2B659] font-mono"
+                        className="w-14 bg-[#102A24] border border-[#285044] rounded px-1.5 py-0.5 text-xs text-white focus:outline-none focus:border-[#E6B94F] font-mono"
                       />
                       <button 
                         onClick={() => handlePriceSave(item.id)}
@@ -320,7 +320,7 @@ export default function MenuScreen({
                     </div>
                   ) : (
                     <div className="flex items-center gap-1.5">
-                      <span className="text-sm font-mono font-bold text-[#E2B659]">₹{item.price}</span>
+                      <span className="text-sm font-mono font-bold text-[#E6B94F]">₹{item.price}</span>
                       <button
                         onClick={() => {
                           setEditingItemId(item.id);

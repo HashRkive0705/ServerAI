@@ -39,15 +39,15 @@ export default function IntelligenceScreen({ insights, onTriggerAction }: Intell
   };
 
   return (
-    <div id="intelligence_screen" className="space-y-8 animate-fade-in p-8 selection:bg-[#E2B659] selection:text-black">
+    <div id="intelligence_screen" className="space-y-8 animate-fade-in p-8 selection:bg-[#E6B94F] selection:text-black">
       {/* Header Banner */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <span className="p-1.5 bg-[#E2B659]/10 border border-[#E2B659]/20 text-[#E2B659] rounded-lg">
+            <span className="p-1.5 bg-[#E6B94F]/10 border border-[#E6B94F]/20 text-[#E6B94F] rounded-lg">
               <BrainCircuit size={18} />
             </span>
-            <span className="font-mono text-xs font-bold text-[#E2B659] uppercase tracking-wider">Intelligence Suite</span>
+            <span className="font-mono text-xs font-bold text-[#E6B94F] uppercase tracking-wider">Intelligence Suite</span>
           </div>
           <h2 className="font-sans text-2xl font-bold text-white tracking-tight mt-1.5">
             Predictive AI Insights
@@ -60,14 +60,14 @@ export default function IntelligenceScreen({ insights, onTriggerAction }: Intell
         <div className="flex items-center gap-3">
           <button 
             onClick={() => onTriggerAction('Export Intelligence Report')}
-            className="px-3.5 py-2 bg-[#131B2E] border border-[#202E45]/80 hover:border-[#E2B659]/40 text-xs text-white font-mono rounded-lg flex items-center gap-2 cursor-pointer transition-colors"
+            className="px-3.5 py-2 bg-[#123127] border border-[#285044]/80 hover:border-[#E6B94F]/40 text-xs text-white font-mono rounded-lg flex items-center gap-2 cursor-pointer transition-colors"
           >
             <Download size={14} />
             <span>EXPORT REPORT</span>
           </button>
           <button 
             onClick={() => onTriggerAction('New Strategy Integration')}
-            className="px-3.5 py-2 bg-[#E2B659] hover:bg-[#c99a3c] text-black text-xs font-mono font-bold rounded-lg flex items-center gap-2 cursor-pointer transition-all shadow-md shadow-[#E2B659]/10"
+            className="px-3.5 py-2 bg-[#E6B94F] hover:bg-[#C99B35] text-black text-xs font-mono font-bold rounded-lg flex items-center gap-2 cursor-pointer transition-all shadow-md shadow-[#E6B94F]/10"
           >
             <Sparkles size={14} />
             <span>NEW STRATEGY</span>
@@ -77,7 +77,7 @@ export default function IntelligenceScreen({ insights, onTriggerAction }: Intell
 
       {/* Forecasting Control Panel */}
       <div className="bg-[#1C160F] border border-[#3E2F1F] p-5 rounded-xl">
-        <h3 className="text-xs font-mono font-bold text-[#E2B659] uppercase tracking-wider mb-3 flex items-center gap-1.5">
+        <h3 className="text-xs font-mono font-bold text-[#E6B94F] uppercase tracking-wider mb-3 flex items-center gap-1.5">
           <Flame size={14} /> Forecast Scenario Simulator
         </h3>
         <div className="flex flex-wrap gap-2.5">
@@ -87,8 +87,8 @@ export default function IntelligenceScreen({ insights, onTriggerAction }: Intell
               onClick={() => setSelectedFactor(fact)}
               className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold border transition-colors cursor-pointer ${
                 selectedFactor === fact
-                  ? 'bg-[#E2B659] text-black border-[#E2B659]'
-                  : 'bg-[#151E2E]/60 text-gray-400 border-[#202E45] hover:text-white hover:bg-[#151E2E]'
+                  ? 'bg-[#E6B94F] text-black border-[#E6B94F]'
+                  : 'bg-[#153329]/60 text-gray-400 border-[#285044] hover:text-white hover:bg-[#153329]'
               }`}
             >
               {fact} (x{factors[fact].multiplier})
@@ -103,7 +103,7 @@ export default function IntelligenceScreen({ insights, onTriggerAction }: Intell
       {/* Main Insights Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Revenue Forecast Chart (Col-span 7) */}
-        <div className="bg-[#131B2E]/90 border border-[#202E45]/80 p-6 rounded-xl shadow-md lg:col-span-7 flex flex-col justify-between min-h-[400px]">
+        <div className="bg-[#123127]/90 border border-[#285044]/80 p-6 rounded-xl shadow-md lg:col-span-7 flex flex-col justify-between min-h-[400px]">
           <div>
             <div className="flex justify-between items-center mb-6">
               <div>
@@ -112,20 +112,20 @@ export default function IntelligenceScreen({ insights, onTriggerAction }: Intell
               </div>
               <div className="flex items-center gap-4 text-[10px] font-mono">
                 <div className="flex items-center gap-1.5 text-gray-400">
-                  <span className="w-3 h-3 bg-[#E2B659]/30 rounded"></span> Actual
+                  <span className="w-3 h-3 bg-[#E6B94F]/30 rounded"></span> Actual
                 </div>
-                <div className="flex items-center gap-1.5 text-[#E2B659]">
-                  <span className="w-3 h-3 bg-[#E2B659] rounded"></span> AI Predicted
+                <div className="flex items-center gap-1.5 text-[#E6B94F]">
+                  <span className="w-3 h-3 bg-[#E6B94F] rounded"></span> AI Predicted
                 </div>
               </div>
             </div>
 
             {/* Custom Responsive Chart using SVGs */}
-            <div className="relative h-60 mt-4 border-b border-[#202E45]/60 pb-3">
+            <div className="relative h-60 mt-4 border-b border-[#285044]/60 pb-3">
               {/* Grid lines */}
-              <div className="absolute inset-x-0 top-0 border-t border-[#202E45]/20 h-px"></div>
-              <div className="absolute inset-x-0 top-1/3 border-t border-[#202E45]/20 h-px"></div>
-              <div className="absolute inset-x-0 top-2/3 border-t border-[#202E45]/20 h-px"></div>
+              <div className="absolute inset-x-0 top-0 border-t border-[#285044]/20 h-px"></div>
+              <div className="absolute inset-x-0 top-1/3 border-t border-[#285044]/20 h-px"></div>
+              <div className="absolute inset-x-0 top-2/3 border-t border-[#285044]/20 h-px"></div>
 
               <div className="absolute inset-0 flex items-end justify-between px-4">
                 {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day, idx) => {
@@ -137,20 +137,20 @@ export default function IntelligenceScreen({ insights, onTriggerAction }: Intell
                     <div key={idx} className="flex flex-col items-center flex-1 h-full justify-end group px-2">
                       <div className="w-full flex items-end justify-center gap-1.5 h-full relative">
                         {/* Tooltip */}
-                        <div className="opacity-0 group-hover:opacity-100 absolute -translate-y-48 bg-gray-950 text-white text-[9px] font-mono py-1 px-2 rounded pointer-events-none transition-opacity duration-200 border border-[#202E45] shadow-xl z-10 w-24 text-center">
-                          <p className="text-[#E2B659] font-bold">Act: ₹{(actualRevenue[idx]/1000).toFixed(0)}K</p>
+                        <div className="opacity-0 group-hover:opacity-100 absolute -translate-y-48 bg-gray-950 text-white text-[9px] font-mono py-1 px-2 rounded pointer-events-none transition-opacity duration-200 border border-[#285044] shadow-xl z-10 w-24 text-center">
+                          <p className="text-[#E6B94F] font-bold">Act: ₹{(actualRevenue[idx]/1000).toFixed(0)}K</p>
                           <p className="text-white">Pred: ₹{(predictedRevenue[idx]/1000).toFixed(0)}K</p>
                         </div>
 
                         {/* Actual Bar */}
                         <div 
-                          className="w-4 bg-[#1C2C45] hover:bg-[#25395A] rounded-t transition-all duration-700"
+                          className="w-4 bg-[#1C2C45] hover:bg-[#315F50] rounded-t transition-all duration-700"
                           style={{ height: `${actualHeight}%` }}
                         ></div>
 
                         {/* Predicted Bar */}
                         <div 
-                          className="w-4 bg-[#E2B659] hover:bg-[#F3C76D] rounded-t transition-all duration-700"
+                          className="w-4 bg-[#E6B94F] hover:bg-[#F3C76D] rounded-t transition-all duration-700"
                           style={{ height: `${predHeight}%` }}
                         ></div>
                       </div>
@@ -171,7 +171,7 @@ export default function IntelligenceScreen({ insights, onTriggerAction }: Intell
         </div>
 
         {/* Staffing Efficiency (Col-span 5) */}
-        <div className="bg-[#131B2E]/90 border border-[#202E45]/80 p-6 rounded-xl shadow-md lg:col-span-5 flex flex-col justify-between min-h-[400px]">
+        <div className="bg-[#123127]/90 border border-[#285044]/80 p-6 rounded-xl shadow-md lg:col-span-5 flex flex-col justify-between min-h-[400px]">
           <div>
             <div className="flex justify-between items-start mb-6">
               <div>
@@ -185,20 +185,20 @@ export default function IntelligenceScreen({ insights, onTriggerAction }: Intell
 
             <div className="space-y-5">
               <div className="p-4.5 bg-[#1C160F] border border-[#3E2F1F] rounded-xl">
-                <h5 className="text-xs font-mono font-bold text-[#E2B659] uppercase mb-1">Recommended Deployment</h5>
+                <h5 className="text-xs font-mono font-bold text-[#E6B94F] uppercase mb-1">Recommended Deployment</h5>
                 <p className="text-xs text-gray-300 leading-relaxed mt-1">
                   Expected dinner rush at <span className="text-white font-semibold">7:30 PM Friday</span>. Suggest adding one runner for the patio section and prep-phasing the grill station early to handle the high density of reservations.
                 </p>
                 <div className="mt-4 flex gap-2">
                   <button 
                     onClick={() => onTriggerAction('Deploy Extra Patio Runner')}
-                    className="px-3 py-1.5 bg-[#E2B659] hover:bg-[#c99a3c] text-black font-semibold text-[10px] font-mono rounded cursor-pointer transition-colors"
+                    className="px-3 py-1.5 bg-[#E6B94F] hover:bg-[#C99B35] text-black font-semibold text-[10px] font-mono rounded cursor-pointer transition-colors"
                   >
                     DEPLOY RUNNER
                   </button>
                   <button 
                     onClick={() => onTriggerAction('Dismiss Staffing Suggestion')}
-                    className="px-3 py-1.5 bg-[#131B2E] border border-[#202E45] hover:border-red-500/30 text-gray-400 hover:text-white text-[10px] font-mono rounded cursor-pointer transition-colors"
+                    className="px-3 py-1.5 bg-[#123127] border border-[#285044] hover:border-red-500/30 text-gray-400 hover:text-white text-[10px] font-mono rounded cursor-pointer transition-colors"
                   >
                     DISMISS
                   </button>
@@ -210,7 +210,7 @@ export default function IntelligenceScreen({ insights, onTriggerAction }: Intell
                   <span className="text-gray-400">Section A Wait Times:</span>
                   <span className="text-emerald-400 font-bold">12m (Optimal)</span>
                 </div>
-                <div className="w-full bg-[#1A253D] h-1.5 rounded-full overflow-hidden">
+                <div className="w-full bg-[#1B4035] h-1.5 rounded-full overflow-hidden">
                   <div className="bg-emerald-500 h-full w-[85%]"></div>
                 </div>
 
@@ -218,14 +218,14 @@ export default function IntelligenceScreen({ insights, onTriggerAction }: Intell
                   <span className="text-gray-400">Patio/Deck Latency:</span>
                   <span className="text-amber-500 font-bold">18m (Average)</span>
                 </div>
-                <div className="w-full bg-[#1A253D] h-1.5 rounded-full overflow-hidden">
+                <div className="w-full bg-[#1B4035] h-1.5 rounded-full overflow-hidden">
                   <div className="bg-amber-500 h-full w-[60%]"></div>
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="text-[10px] font-mono text-gray-500 mt-4 border-t border-[#202E45]/30 pt-4 uppercase">
+          <div className="text-[10px] font-mono text-gray-500 mt-4 border-t border-[#285044]/30 pt-4 uppercase">
             * Shift allocator runs hourly sync on table turnovers.
           </div>
         </div>
@@ -234,12 +234,12 @@ export default function IntelligenceScreen({ insights, onTriggerAction }: Intell
       {/* Bottom Row: Growth Opportunities & Sentiment Analysis */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Top Growth Opportunities (Col-span 6) */}
-        <div className="bg-[#131B2E]/90 border border-[#202E45]/80 p-6 rounded-xl shadow-md lg:col-span-6 flex flex-col justify-between">
+        <div className="bg-[#123127]/90 border border-[#285044]/80 p-6 rounded-xl shadow-md lg:col-span-6 flex flex-col justify-between">
           <div>
             <h4 className="font-sans font-bold text-white text-sm tracking-tight mb-4">Top Growth Opportunities</h4>
             
             <div className="space-y-3">
-              <div className="p-3 bg-[#131B2E] border border-[#202E45]/60 rounded-lg flex items-center justify-between group hover:border-[#E2B659]/30 transition-all cursor-pointer" onClick={() => onTriggerAction('Waste minimization plan')}>
+              <div className="p-3 bg-[#123127] border border-[#285044]/60 rounded-lg flex items-center justify-between group hover:border-[#E6B94F]/30 transition-all cursor-pointer" onClick={() => onTriggerAction('Waste minimization plan')}>
                 <div className="flex items-center gap-3">
                   <span className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center font-mono font-bold text-xs">
                     01
@@ -252,7 +252,7 @@ export default function IntelligenceScreen({ insights, onTriggerAction }: Intell
                 <span className="text-xs font-mono text-emerald-400 font-bold">+18% Efficiency</span>
               </div>
 
-              <div className="p-3 bg-[#131B2E] border border-[#202E45]/60 rounded-lg flex items-center justify-between group hover:border-[#E2B659]/30 transition-all cursor-pointer" onClick={() => onTriggerAction('Pricing optimization plan')}>
+              <div className="p-3 bg-[#123127] border border-[#285044]/60 rounded-lg flex items-center justify-between group hover:border-[#E6B94F]/30 transition-all cursor-pointer" onClick={() => onTriggerAction('Pricing optimization plan')}>
                 <div className="flex items-center gap-3">
                   <span className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center font-mono font-bold text-xs">
                     02
@@ -265,9 +265,9 @@ export default function IntelligenceScreen({ insights, onTriggerAction }: Intell
                 <span className="text-xs font-mono text-amber-500 font-bold">+₹12,500 / mo</span>
               </div>
 
-              <div className="p-3 bg-[#131B2E] border border-[#202E45]/60 rounded-lg flex items-center justify-between group hover:border-[#E2B659]/30 transition-all cursor-pointer" onClick={() => onTriggerAction('Grill station prep strategy')}>
+              <div className="p-3 bg-[#123127] border border-[#285044]/60 rounded-lg flex items-center justify-between group hover:border-[#E6B94F]/30 transition-all cursor-pointer" onClick={() => onTriggerAction('Grill station prep strategy')}>
                 <div className="flex items-center gap-3">
-                  <span className="w-8 h-8 rounded-lg bg-[#E2B659]/10 text-[#E2B659] flex items-center justify-center font-mono font-bold text-xs">
+                  <span className="w-8 h-8 rounded-lg bg-[#E6B94F]/10 text-[#E6B94F] flex items-center justify-center font-mono font-bold text-xs">
                     03
                   </span>
                   <div>
@@ -275,18 +275,18 @@ export default function IntelligenceScreen({ insights, onTriggerAction }: Intell
                     <p className="text-[10px] font-mono text-gray-400 mt-0.5">Reduces overall table turnover speed</p>
                   </div>
                 </div>
-                <span className="text-xs font-mono text-[#E2B659] font-bold">-8m Turnover</span>
+                <span className="text-xs font-mono text-[#E6B94F] font-bold">-8m Turnover</span>
               </div>
             </div>
           </div>
 
-          <div className="text-[10px] font-mono text-gray-500 mt-5 pt-3 border-t border-[#202E45]/30 uppercase">
+          <div className="text-[10px] font-mono text-gray-500 mt-5 pt-3 border-t border-[#285044]/30 uppercase">
             * Opportunities are derived from menu logs and stock supply data.
           </div>
         </div>
 
         {/* Sentiment Analysis (Col-span 6) */}
-        <div className="bg-[#131B2E]/90 border border-[#202E45]/80 p-6 rounded-xl shadow-md lg:col-span-6 flex flex-col justify-between">
+        <div className="bg-[#123127]/90 border border-[#285044]/80 p-6 rounded-xl shadow-md lg:col-span-6 flex flex-col justify-between">
           <div>
             <div className="flex justify-between items-center mb-4">
               <h4 className="font-sans font-bold text-white text-sm tracking-tight">AI Sentiment Analysis</h4>
@@ -296,7 +296,7 @@ export default function IntelligenceScreen({ insights, onTriggerAction }: Intell
             </div>
 
             <div className="space-y-4">
-              <div className="p-3 bg-[#1A233D]/40 border border-[#202E45]/60 rounded-lg">
+              <div className="p-3 bg-[#1A3E33]/40 border border-[#285044]/60 rounded-lg">
                 <span className="text-[9px] font-mono font-bold text-emerald-400 uppercase tracking-widest block mb-1">Top Compliment (Reviews)</span>
                 <p className="text-xs text-gray-300 italic font-sans">
                   "The atmosphere is sophisticated yet cozy. The staff seemed to know exactly what I needed before I even asked."
@@ -304,7 +304,7 @@ export default function IntelligenceScreen({ insights, onTriggerAction }: Intell
                 <span className="text-[9px] font-mono text-gray-500 uppercase mt-1.5 block">Categories: SERVICE, AMBIANCE • 5 Stars</span>
               </div>
 
-              <div className="p-3 bg-[#1A233D]/40 border border-[#202E45]/60 rounded-lg">
+              <div className="p-3 bg-[#1A3E33]/40 border border-[#285044]/60 rounded-lg">
                 <div className="flex justify-between items-start mb-1">
                   <span className="text-[9px] font-mono font-bold text-amber-500 uppercase tracking-widest block">Needs Attention (Recent)</span>
                   <span className="text-[9px] font-mono text-gray-400">Tuesday, 21:12</span>
@@ -315,18 +315,18 @@ export default function IntelligenceScreen({ insights, onTriggerAction }: Intell
                 <span className="text-[9px] font-mono text-gray-500 uppercase mt-1.5 block">Categories: LATENCY • 4 Stars</span>
 
                 {/* AI Draft Response Simulator */}
-                <div className="mt-3.5 pt-3 border-t border-[#202E45]/40">
+                <div className="mt-3.5 pt-3 border-t border-[#285044]/40">
                   <button
                     onClick={handleGenerateReply}
                     disabled={isGeneratingDraft}
-                    className="px-2.5 py-1 bg-[#E2B659]/10 hover:bg-[#E2B659]/20 text-[#E2B659] border border-[#E2B659]/30 text-[10px] font-mono font-semibold rounded cursor-pointer transition-colors flex items-center gap-1.5"
+                    className="px-2.5 py-1 bg-[#E6B94F]/10 hover:bg-[#E6B94F]/20 text-[#E6B94F] border border-[#E6B94F]/30 text-[10px] font-mono font-semibold rounded cursor-pointer transition-colors flex items-center gap-1.5"
                   >
                     <MessageSquare size={10} />
                     <span>{isGeneratingDraft ? 'GENERATING DRAFT...' : 'GENERATE AI DRAFT RESPONSE'}</span>
                   </button>
 
                   {draftReply && (
-                    <div className="mt-2.5 p-3 bg-gray-950 border border-[#202E45]/60 rounded text-[11px] text-gray-400 font-mono leading-relaxed relative">
+                    <div className="mt-2.5 p-3 bg-gray-950 border border-[#285044]/60 rounded text-[11px] text-gray-400 font-mono leading-relaxed relative">
                       <span className="absolute right-2 top-2 text-[8px] text-amber-500 font-bold uppercase tracking-wider">Draft Reply</span>
                       <p>{draftReply}</p>
                       <div className="mt-2 flex gap-1.5">

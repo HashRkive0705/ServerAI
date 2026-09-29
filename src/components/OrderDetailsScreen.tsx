@@ -68,24 +68,24 @@ export default function OrderDetailsScreen({
   };
 
   return (
-    <div id="orders_page_container" className="h-[calc(100vh-80px)] flex animate-fade-in select-none selection:bg-[#E2B659] selection:text-black">
+    <div id="orders_page_container" className="h-[calc(100vh-80px)] flex animate-fade-in select-none selection:bg-[#E6B94F] selection:text-black">
       {/* Left Panel: Live Order Feed */}
-      <div id="orders_list_panel" className="w-[380px] border-r border-[#202E45]/40 flex flex-col h-full bg-[#0B0F19]">
-        <div className="p-5 border-b border-[#202E45]/40 space-y-4">
+      <div id="orders_list_panel" className="w-[380px] border-r border-[#285044]/40 flex flex-col h-full bg-[#0A211B]">
+        <div className="p-5 border-b border-[#285044]/40 space-y-4">
           <div className="flex justify-between items-center">
             <h3 className="font-sans font-bold text-white text-base tracking-tight">Active Orders</h3>
             <span className="font-mono text-[10px] text-gray-500 uppercase tracking-widest">{filteredOrders.length} tickets</span>
           </div>
 
           {/* Tab Filter */}
-          <div className="flex flex-wrap gap-1 bg-[#131B2E] p-1 rounded-lg">
+          <div className="flex flex-wrap gap-1 bg-[#123127] p-1 rounded-lg">
             {(['All', 'Pending', 'Preparing', 'Ready', 'Served'] as const).map((opt) => (
               <button
                 key={opt}
                 onClick={() => setFilter(opt)}
                 className={`flex-1 text-[10px] font-mono font-bold py-1.5 px-2 rounded cursor-pointer transition-colors text-center ${
                   filter === opt 
-                    ? 'bg-[#E2B659] text-[#0B0F19]' 
+                    ? 'bg-[#E6B94F] text-[#0A211B]' 
                     : 'text-gray-400 hover:text-white'
                 }`}
               >
@@ -96,7 +96,7 @@ export default function OrderDetailsScreen({
         </div>
 
         {/* Tickets Feed scrollable */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar divide-y divide-[#202E45]/30">
+        <div className="flex-1 overflow-y-auto custom-scrollbar divide-y divide-[#285044]/30">
           {filteredOrders.length === 0 ? (
             <div className="p-8 text-center text-gray-500 font-sans text-xs">
               No orders found in {filter} status.
@@ -110,13 +110,13 @@ export default function OrderDetailsScreen({
                   onClick={() => setSelectedOrderId(ord.id)}
                   className={`w-full text-left p-5 transition-colors block cursor-pointer ${
                     isSelected 
-                      ? 'bg-[#152035]/60 border-l-4 border-[#E2B659]' 
-                      : 'hover:bg-[#111827]/30'
+                      ? 'bg-[#16382E]/60 border-l-4 border-[#E6B94F]' 
+                      : 'hover:bg-[#102A24]/30'
                   }`}
                 >
                   <div className="flex justify-between items-start">
                     <div>
-                      <span className="font-mono text-xs font-bold text-[#E2B659]">{ord.id}</span>
+                      <span className="font-mono text-xs font-bold text-[#E6B94F]">{ord.id}</span>
                       <h4 className="font-sans font-semibold text-white text-sm mt-1">{ord.customerName}</h4>
                     </div>
                     <span className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded border ${getStatusColor(ord.status)}`}>
@@ -141,22 +141,22 @@ export default function OrderDetailsScreen({
       </div>
 
       {/* Right Panel: Active Order Ticket Detail (Screen 4 Style) */}
-      <div id="order_detail_panel" className="flex-1 overflow-y-auto custom-scrollbar p-8 bg-[#080B12]/40 flex flex-col justify-between">
+      <div id="order_detail_panel" className="flex-1 overflow-y-auto custom-scrollbar p-8 bg-[#071612]/40 flex flex-col justify-between">
         {selectedOrder ? (
           <div className="space-y-6">
             {/* Ticket Header block */}
-            <div className="flex justify-between items-start border-b border-[#202E45]/40 pb-5">
+            <div className="flex justify-between items-start border-b border-[#285044]/40 pb-5">
               <div>
                 <div className="flex items-center gap-2.5">
-                  <span className="font-mono text-lg font-black text-[#E2B659] tracking-tight">{selectedOrder.id}</span>
+                  <span className="font-mono text-lg font-black text-[#E6B94F] tracking-tight">{selectedOrder.id}</span>
                   <span className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded border uppercase ${getStatusColor(selectedOrder.status)}`}>
                     {selectedOrder.status}
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-6 text-xs text-gray-400 mt-2 font-mono">
-                  <span className="flex items-center gap-1.5"><User size={14} className="text-[#E2B659]" /> Customer: <strong className="text-white">{selectedOrder.customerName}</strong></span>
-                  <span className="flex items-center gap-1.5"><MapPin size={14} className="text-[#E2B659]" /> Table: <strong className="text-white">{selectedOrder.tableNo}</strong></span>
-                  <span className="flex items-center gap-1.5"><ClipboardList size={14} className="text-[#E2B659]" /> Server: <strong className="text-white">{selectedOrder.waiterName}</strong></span>
+                  <span className="flex items-center gap-1.5"><User size={14} className="text-[#E6B94F]" /> Customer: <strong className="text-white">{selectedOrder.customerName}</strong></span>
+                  <span className="flex items-center gap-1.5"><MapPin size={14} className="text-[#E6B94F]" /> Table: <strong className="text-white">{selectedOrder.tableNo}</strong></span>
+                  <span className="flex items-center gap-1.5"><ClipboardList size={14} className="text-[#E6B94F]" /> Server: <strong className="text-white">{selectedOrder.waiterName}</strong></span>
                 </div>
               </div>
 
@@ -165,7 +165,7 @@ export default function OrderDetailsScreen({
                 {selectedOrder.status !== 'Served' && (
                   <button
                     onClick={() => handleBumpStatus(selectedOrder)}
-                    className="px-4 py-2 bg-[#E2B659] hover:bg-[#c99a3c] text-black text-xs font-mono font-bold rounded-lg flex items-center gap-1.5 cursor-pointer transition-colors shadow-md shadow-[#E2B659]/5"
+                    className="px-4 py-2 bg-[#E6B94F] hover:bg-[#C99B35] text-black text-xs font-mono font-bold rounded-lg flex items-center gap-1.5 cursor-pointer transition-colors shadow-md shadow-[#E6B94F]/5"
                   >
                     <Check size={14} strokeWidth={3} />
                     <span>BUMP TO {selectedOrder.status === 'Pending' ? 'PREPARING' : selectedOrder.status === 'Preparing' ? 'READY' : 'SERVED'}</span>
@@ -173,7 +173,7 @@ export default function OrderDetailsScreen({
                 )}
                 <button
                   onClick={() => onAlertServer(selectedOrder.id, selectedOrder.waiterName)}
-                  className="p-2 bg-[#131B2E] hover:bg-[#202E45] border border-[#202E45]/80 rounded-lg text-gray-400 hover:text-white transition-colors cursor-pointer"
+                  className="p-2 bg-[#123127] hover:bg-[#285044] border border-[#285044]/80 rounded-lg text-gray-400 hover:text-white transition-colors cursor-pointer"
                   title="Alert Server"
                 >
                   <Bell size={15} />
@@ -182,13 +182,13 @@ export default function OrderDetailsScreen({
             </div>
 
             {/* Preparation Progression Timeline */}
-            <div className="bg-[#131B2E]/90 border border-[#202E45]/60 p-5 rounded-xl">
+            <div className="bg-[#123127]/90 border border-[#285044]/60 p-5 rounded-xl">
               <h4 className="text-xs font-mono font-bold text-gray-400 uppercase tracking-wider mb-4">Preparation Progression Flow</h4>
               <div className="relative flex items-center justify-between px-2">
                 {/* Horizontal progress bar background */}
-                <div className="absolute left-6 right-6 h-1 bg-[#1A253D] -translate-y-2 z-0"></div>
+                <div className="absolute left-6 right-6 h-1 bg-[#1B4035] -translate-y-2 z-0"></div>
                 <div 
-                  className="absolute left-6 h-1 bg-[#E2B659] -translate-y-2 z-0 transition-all duration-500"
+                  className="absolute left-6 h-1 bg-[#E6B94F] -translate-y-2 z-0 transition-all duration-500"
                   style={{ width: `${((getStatusStepIndex(selectedOrder.status) - 1) / 3) * 100}%` }}
                 ></div>
 
@@ -209,9 +209,9 @@ export default function OrderDetailsScreen({
                       <div 
                         className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-mono font-bold border transition-colors ${
                           isCompleted 
-                            ? 'bg-[#E2B659] text-[#0B0F19] border-[#E2B659]' 
-                            : 'bg-[#131B2E] text-gray-500 border-[#202E45]'
-                        } ${isActive ? 'ring-4 ring-[#E2B659]/10' : ''}`}
+                            ? 'bg-[#E6B94F] text-[#0A211B] border-[#E6B94F]' 
+                            : 'bg-[#123127] text-gray-500 border-[#285044]'
+                        } ${isActive ? 'ring-4 ring-[#E6B94F]/10' : ''}`}
                       >
                         {isCompleted && currentStep > stepIndex ? <Check size={12} strokeWidth={3} /> : stepIndex}
                       </div>
@@ -226,19 +226,19 @@ export default function OrderDetailsScreen({
             {/* Special Instructions block */}
             {selectedOrder.specialInstructions && (
               <div className="bg-[#1C160F] border border-[#3E2F1F] p-4.5 rounded-xl flex gap-3.5">
-                <span className="w-8 h-8 rounded-lg bg-[#E2B659]/10 text-[#E2B659] flex items-center justify-center shrink-0">
+                <span className="w-8 h-8 rounded-lg bg-[#E6B94F]/10 text-[#E6B94F] flex items-center justify-center shrink-0">
                   <Sparkles size={16} />
                 </span>
                 <div>
-                  <h4 className="text-xs font-mono font-bold text-[#E2B659] uppercase tracking-wider">Chef Special Instructions</h4>
+                  <h4 className="text-xs font-mono font-bold text-[#E6B94F] uppercase tracking-wider">Chef Special Instructions</h4>
                   <p className="text-xs text-gray-300 leading-relaxed mt-1">{selectedOrder.specialInstructions}</p>
                 </div>
               </div>
             )}
 
             {/* Items table */}
-            <div className="bg-[#131B2E]/90 border border-[#202E45]/60 rounded-xl overflow-hidden">
-              <div className="p-4 bg-[#1A253D]/40 border-b border-[#202E45]/40 flex justify-between text-xs font-mono font-bold text-gray-400 uppercase tracking-wider">
+            <div className="bg-[#123127]/90 border border-[#285044]/60 rounded-xl overflow-hidden">
+              <div className="p-4 bg-[#1B4035]/40 border-b border-[#285044]/40 flex justify-between text-xs font-mono font-bold text-gray-400 uppercase tracking-wider">
                 <span>Ordered Item</span>
                 <div className="flex gap-16">
                   <span className="w-16 text-center">Qty</span>
@@ -247,7 +247,7 @@ export default function OrderDetailsScreen({
                 </div>
               </div>
 
-              <div className="divide-y divide-[#202E45]/30">
+              <div className="divide-y divide-[#285044]/30">
                 {selectedOrder.items.map((item, idx) => (
                   <div key={idx} className="p-4 flex justify-between items-center text-xs font-sans">
                     <span className="text-gray-200 font-semibold">{item.name}</span>
@@ -263,7 +263,7 @@ export default function OrderDetailsScreen({
 
             {/* Cost Summary ticket details */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
-              <div className="p-5 bg-[#131B2E]/40 border border-[#202E45]/40 rounded-xl space-y-2.5 text-xs font-mono">
+              <div className="p-5 bg-[#123127]/40 border border-[#285044]/40 rounded-xl space-y-2.5 text-xs font-mono">
                 <div className="flex justify-between text-gray-400">
                   <span>Subtotal:</span>
                   <span className="text-gray-200">₹{selectedOrder.total}</span>
@@ -272,17 +272,17 @@ export default function OrderDetailsScreen({
                   <span>CGST & SGST (18%):</span>
                   <span className="text-gray-200">₹{Math.round(selectedOrder.total * 0.18)}</span>
                 </div>
-                <div className="flex justify-between text-gray-400 pb-2 border-b border-[#202E45]/30">
+                <div className="flex justify-between text-gray-400 pb-2 border-b border-[#285044]/30">
                   <span>Service Charge (5%):</span>
                   <span className="text-gray-200">₹{Math.round(selectedOrder.total * 0.05)}</span>
                 </div>
-                <div className="flex justify-between font-sans text-sm font-bold pt-1 text-[#E2B659]">
+                <div className="flex justify-between font-sans text-sm font-bold pt-1 text-[#E6B94F]">
                   <span>Grand Total:</span>
                   <span className="font-mono text-base">₹{Math.round(selectedOrder.total * 1.23).toLocaleString()}</span>
                 </div>
               </div>
 
-              <div className="p-5 bg-[#131B2E]/40 border border-[#202E45]/40 rounded-xl flex flex-col justify-between">
+              <div className="p-5 bg-[#123127]/40 border border-[#285044]/40 rounded-xl flex flex-col justify-between">
                 <div>
                   <span className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-wider block">Payment Details</span>
                   <div className="mt-3 flex items-center justify-between text-xs font-mono">
@@ -306,7 +306,7 @@ export default function OrderDetailsScreen({
                 <div className="flex gap-2 mt-4 md:mt-0">
                   <button 
                     onClick={() => alert(`Receipt printed for ${selectedOrder.id}`)}
-                    className="flex-1 bg-[#1A253D] hover:bg-[#202E45] border border-[#202E45]/80 text-[10px] font-mono font-bold py-2 rounded flex items-center justify-center gap-1.5 text-white cursor-pointer transition-colors"
+                    className="flex-1 bg-[#1B4035] hover:bg-[#285044] border border-[#285044]/80 text-[10px] font-mono font-bold py-2 rounded flex items-center justify-center gap-1.5 text-white cursor-pointer transition-colors"
                   >
                     <Printer size={12} />
                     <span>PRINT INVOICE</span>

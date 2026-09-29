@@ -1,21 +1,46 @@
-import { useState } from 'react';
-import { ChefHat, Check, Clock, AlertTriangle, MessageSquare, MapPin } from 'lucide-react';
-import { Order } from '../types';
+import { useMemo } from 'react';
+import {
+  ChefHat,
+  Check,
+  Clock,
+  AlertTriangle,
+  MapPin,
+  UserCheck,
+  UserX,
+  CalendarX,
+  LogIn,
+  LogOut
+} from 'lucide-react';
+import { Order, Staff, StaffAttendance } from '../types';
 
 interface KitchenDisplayScreenProps {
   orders: Order[];
+  staff: Staff[];
+  attendance: StaffAttendance[];
+  userRole: string;
   onCompleteItem: (orderId: string, itemName: string) => void;
   onUpdateOrderStatus: (orderId: string, status: Order['status']) => void;
+  onToggleStaffShift: (staffId: string) => void;
+  onSetStaffAttendance: (
+    staffId: string,
+    status: StaffAttendance['status']
+  ) => void;
 }
 
 export default function KitchenDisplayScreen({
   orders,
+  staff,
+  attendance,
+  userRole,
   onCompleteItem,
-  onUpdateOrderStatus
+  onUpdateOrderStatus,
+  onToggleStaffShift,
+  onSetStaffAttendance
 }: KitchenDisplayScreenProps) {
-  const activeOrders = orders.filter(o => o.status === 'Preparing' || o.status === 'Pending');
+  const activeOrders = orders.filter(
+    o => o.status === 'Preparing' || o.status === 'Pending'
+  );
 
-  // Group food items from all preparing orders
   const kitchenItems: {
     orderId: string;
     customerName: string;
@@ -43,7 +68,7 @@ export default function KitchenDisplayScreen({
   const getStation = (itemName: string) => {
     const baked = ['Naan', 'Roti', 'Tandoori'];
     const bevDessert = ['Lassi', 'Jamun', 'Coffee'];
-    
+
     if (baked.some(b => itemName.includes(b))) return 'TANDOOR & OVEN';
     if (bevDessert.some(bd => itemName.includes(bd))) return 'BAR & PASTRY';
     return 'HOT LINE CORE';
@@ -53,42 +78,75 @@ export default function KitchenDisplayScreen({
     onUpdateOrderStatus(orderId, 'Ready');
   };
 
+  const isManager = userRole === 'admin' || userRole === 'manager';
+
+  const today = new Date().toISOString().split('T')[0];
+
+  const getAttendance = (staffId: string) =>
+    attendance.find(record => record.staffId === staffId && record.date === today);
+
+  const onDutyCount = useMemo(
+    () => staff.filter(member => member.status === 'ON SHIFT').length,
+    [staff]
+  );
+
+  const formatAttendanceTime = (value: string | null | undefined) => {
+    if (!value) return '—';
+
+    return new Date(value).toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  };
+
   return (
-    <div id="kitchen_screen" className="space-y-8 animate-fade-in p-8 selection:bg-[#E2B659] selection:text-black">
+    <div
+      id="kitchen_screen"
+      className="space-y-8 animate-fade-in p-8 selection:bg-[#E6B94F] selection:text-black"
+    >
       {/* Header Panel */}
-      <div className="flex justify-between items-center border-b border-[#202E45]/40 pb-5">
+      <div className="flex justify-between items-center border-b border-[#285044]/40 pb-5">
         <div>
           <div className="flex items-center gap-2">
-            <span className="p-1.5 bg-[#E2B659]/10 border border-[#E2B659]/20 text-[#E2B659] rounded-lg">
+            <span className="p-1.5 bg-[#E6B94F]/10 border border-[#E6B94F]/20 text-[#E6B94F] rounded-lg">
               <ChefHat size={18} />
             </span>
-            <span className="font-mono text-xs font-bold text-[#E2B659] uppercase tracking-wider">Back Of House</span>
+            <span className="font-mono text-xs font-bold text-[#E6B94F] uppercase tracking-wider">
+              Back Of House
+            </span>
           </div>
           <h2 className="font-sans text-2xl font-bold text-white tracking-tight mt-1.5">
             Kitchen Display System (KDS)
           </h2>
           <p className="text-sm text-gray-400 mt-1">
-            Real-time culinary ticket monitoring, prep timers, and station line optimization.
+            Real-time culinary ticket monitoring, prep timers, station line optimization, and staff attendance.
           </p>
         </div>
 
         <div className="flex gap-4 text-xs font-mono">
-          <span className="flex items-center gap-1.5 text-[#E2B659] bg-[#E2B659]/10 px-3 py-1 rounded-full border border-[#E2B659]/30">
-            <Clock size={12} /> Live Tick Time: 19:25
+          <span className="flex items-center gap-1.5 text-[#E6B94F] bg-[#E6B94F]/10 px-3 py-1 rounded-full border border-[#E6B94F]/30">
+            <Clock size={12} /> Live Kitchen
           </span>
         </div>
       </div>
 
       {/* Grid of Station Lanes */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Hot Line Core */}
-        {['HOT LINE CORE', 'TANDOOR & OVEN', 'BAR & PASTRY'].map((station) => {
-          const itemsForStation = kitchenItems.filter(item => getStation(item.itemName) === station);
+        {['HOT LINE CORE', 'TANDOOR & OVEN', 'BAR & PASTRY'].map(station => {
+          const itemsForStation = kitchenItems.filter(
+            item => getStation(item.itemName) === station
+          );
+
           return (
-            <div key={station} className="bg-[#131B2E]/90 border border-[#202E45]/80 rounded-xl overflow-hidden flex flex-col justify-between min-h-[450px]">
+            <div
+              key={station}
+              className="bg-[#123127]/90 border border-[#285044]/80 rounded-xl overflow-hidden flex flex-col justify-between min-h-[450px]"
+            >
               <div>
-                <div className="p-4 bg-[#1A253D]/40 border-b border-[#202E45]/40 flex justify-between items-center">
-                  <h4 className="font-mono text-xs font-bold text-[#E2B659] tracking-wider">{station}</h4>
+                <div className="p-4 bg-[#1B4035]/40 border-b border-[#285044]/40 flex justify-between items-center">
+                  <h4 className="font-mono text-xs font-bold text-[#E6B94F] tracking-wider">
+                    {station}
+                  </h4>
                   <span className="text-[10px] font-mono bg-amber-500/10 text-amber-500 px-2 py-0.5 rounded-full border border-amber-500/20 font-bold uppercase">
                     {itemsForStation.length} items
                   </span>
@@ -101,12 +159,20 @@ export default function KitchenDisplayScreen({
                     </div>
                   ) : (
                     itemsForStation.map((item, idx) => (
-                      <div key={idx} className="p-4 bg-[#111827]/50 border border-[#202E45]/40 rounded-xl space-y-3 relative group hover:border-[#E2B659]/30 transition-all">
+                      <div
+                        key={idx}
+                        className="p-4 bg-[#102A24]/50 border border-[#285044]/40 rounded-xl space-y-3 relative group hover:border-[#E6B94F]/30 transition-all"
+                      >
                         <div className="flex justify-between items-start">
                           <div>
-                            <span className="text-[10px] font-mono text-gray-500 font-bold block">{item.orderId}</span>
+                            <span className="text-[10px] font-mono text-gray-500 font-bold block">
+                              {item.orderId}
+                            </span>
                             <h5 className="text-sm font-sans font-extrabold text-white mt-0.5">
-                              {item.quantity}x <span className="text-[#E2B659]">{item.itemName}</span>
+                              {item.quantity}x{' '}
+                              <span className="text-[#E6B94F]">
+                                {item.itemName}
+                              </span>
                             </h5>
                           </div>
                           <span className="text-[10px] font-mono font-bold text-gray-400 flex items-center gap-1">
@@ -114,13 +180,15 @@ export default function KitchenDisplayScreen({
                           </span>
                         </div>
 
-                        <div className="flex justify-between items-center pt-2.5 border-t border-[#202E45]/30">
+                        <div className="flex justify-between items-center pt-2.5 border-t border-[#285044]/30">
                           <span className="text-[10px] font-mono text-gray-400 flex items-center gap-1">
                             <MapPin size={10} /> {item.tableNo}
                           </span>
 
                           <button
-                            onClick={() => onCompleteItem(item.orderId, item.itemName)}
+                            onClick={() =>
+                              onCompleteItem(item.orderId, item.itemName)
+                            }
                             className="p-1 px-2.5 bg-emerald-500/10 hover:bg-emerald-500 text-emerald-400 hover:text-black border border-emerald-500/20 rounded text-[9px] font-mono font-bold cursor-pointer transition-colors"
                           >
                             DONE
@@ -139,8 +207,7 @@ export default function KitchenDisplayScreen({
                 </div>
               </div>
 
-              {/* Back of house footer details */}
-              <div className="p-4 border-t border-[#202E45]/30 bg-[#080B12]/40 text-[9px] font-mono text-gray-500 uppercase tracking-tight">
+              <div className="p-4 border-t border-[#285044]/30 bg-[#071612]/40 text-[9px] font-mono text-gray-500 uppercase tracking-tight">
                 * Complete items sequentially to trigger automated servers dispatch alert.
               </div>
             </div>
@@ -148,21 +215,179 @@ export default function KitchenDisplayScreen({
         })}
       </div>
 
+      {/* Staff Attendance */}
+      <section className="bg-[#0D251F] border border-[#285044]/80 rounded-xl overflow-hidden">
+        <div className="p-5 border-b border-[#285044]/50 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <UserCheck size={18} className="text-[#E6B94F]" />
+              <span className="font-mono text-xs font-bold text-[#E6B94F] uppercase tracking-wider">
+                Staff Attendance
+              </span>
+            </div>
+            <h3 className="text-xl font-bold text-white mt-1">
+              Staff On Duty
+            </h3>
+            <p className="text-xs text-gray-400 mt-1">
+              {onDutyCount} of {staff.length} staff currently on shift.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] font-mono text-gray-500 uppercase">
+              Today
+            </span>
+            <span className="px-3 py-1.5 rounded-lg bg-[#E6B94F]/10 border border-[#E6B94F]/20 text-[#E6B94F] text-xs font-mono font-bold">
+              {today}
+            </span>
+          </div>
+        </div>
+
+        <div className="p-5 grid grid-cols-1 xl:grid-cols-2 gap-4">
+          {staff.length === 0 ? (
+            <div className="xl:col-span-2 text-center py-10 text-sm text-gray-500">
+              No staff records available.
+            </div>
+          ) : (
+            staff.map(member => {
+              const record = getAttendance(member.id);
+
+              return (
+                <div
+                  key={member.id}
+                  className="bg-[#102A24]/70 border border-[#285044]/50 rounded-xl p-4"
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-full bg-[#1B4035] border border-[#285044] flex items-center justify-center overflow-hidden shrink-0">
+                        {member.avatar ? (
+                          <img
+                            src={member.avatar}
+                            alt={member.name}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span className="text-sm font-bold text-[#E6B94F]">
+                            {member.name.charAt(0).toUpperCase()}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="min-w-0">
+                        <h4 className="text-sm font-bold text-white truncate">
+                          {member.name}
+                        </h4>
+                        <p className="text-[10px] font-mono text-gray-500 uppercase mt-0.5">
+                          {member.role} · {member.section}
+                        </p>
+                      </div>
+                    </div>
+
+                    <span
+                      className={`shrink-0 px-2 py-1 rounded-full text-[9px] font-mono font-bold uppercase border ${
+                        member.status === 'ON SHIFT'
+                          ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                          : 'bg-gray-500/10 text-gray-400 border-gray-500/20'
+                      }`}
+                    >
+                      {member.status}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 mt-4">
+                    <div className="bg-[#071612]/70 rounded-lg p-2 border border-[#285044]/30">
+                      <span className="block text-[8px] font-mono text-gray-500 uppercase">
+                        Status
+                      </span>
+                      <span className="block text-[10px] text-white font-semibold mt-1">
+                        {record?.status ?? 'Not marked'}
+                      </span>
+                    </div>
+                    <div className="bg-[#071612]/70 rounded-lg p-2 border border-[#285044]/30">
+                      <span className="block text-[8px] font-mono text-gray-500 uppercase">
+                        Check In
+                      </span>
+                      <span className="block text-[10px] text-white font-semibold mt-1">
+                        {formatAttendanceTime(record?.checkIn)}
+                      </span>
+                    </div>
+                    <div className="bg-[#071612]/70 rounded-lg p-2 border border-[#285044]/30">
+                      <span className="block text-[8px] font-mono text-gray-500 uppercase">
+                        Check Out
+                      </span>
+                      <span className="block text-[10px] text-white font-semibold mt-1">
+                        {formatAttendanceTime(record?.checkOut)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {isManager ? (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4">
+                      <button
+                        onClick={() => onSetStaffAttendance(member.id, 'Present')}
+                        className="flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg bg-emerald-500/10 hover:bg-emerald-500 hover:text-black text-emerald-400 border border-emerald-500/20 text-[9px] font-mono font-bold transition-colors cursor-pointer"
+                      >
+                        <UserCheck size={12} /> PRESENT
+                      </button>
+
+                      <button
+                        onClick={() => onSetStaffAttendance(member.id, 'Absent')}
+                        className="flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg bg-red-500/10 hover:bg-red-500 hover:text-white text-red-400 border border-red-500/20 text-[9px] font-mono font-bold transition-colors cursor-pointer"
+                      >
+                        <UserX size={12} /> ABSENT
+                      </button>
+
+                      <button
+                        onClick={() => onSetStaffAttendance(member.id, 'Leave')}
+                        className="flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg bg-amber-500/10 hover:bg-amber-500 hover:text-black text-amber-400 border border-amber-500/20 text-[9px] font-mono font-bold transition-colors cursor-pointer"
+                      >
+                        <CalendarX size={12} /> LEAVE
+                      </button>
+
+                      <button
+                        onClick={() => onToggleStaffShift(member.id)}
+                        className="flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg bg-[#E6B94F]/10 hover:bg-[#E6B94F] hover:text-black text-[#E6B94F] border border-[#E6B94F]/20 text-[9px] font-mono font-bold transition-colors cursor-pointer"
+                      >
+                        {member.status === 'ON SHIFT' ? (
+                          <>
+                            <LogOut size={12} /> CHECK OUT
+                          </>
+                        ) : (
+                          <>
+                            <LogIn size={12} /> CHECK IN
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="mt-4 flex items-center gap-2 text-[9px] font-mono text-gray-500 uppercase">
+                      <Check size={12} /> Attendance is managed by a manager or admin.
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      </section>
+
       {/* Quick Tick Dispatch controller */}
       <div className="bg-[#1C160F] border border-[#3E2F1F] p-4.5 rounded-xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h4 className="text-xs font-mono font-bold text-[#E2B659] uppercase tracking-wider">Fast-track dispatch runner</h4>
+          <h4 className="text-xs font-mono font-bold text-[#E6B94F] uppercase tracking-wider">
+            Fast-track dispatch runner
+          </h4>
           <p className="text-xs text-gray-300 leading-relaxed mt-1">
             If all dish components are completed, you can manually override the ticket timeline and dispatch instantly.
           </p>
         </div>
-        
-        <div className="flex gap-2">
+
+        <div className="flex gap-2 flex-wrap">
           {activeOrders.map(ord => (
             <button
               key={ord.id}
               onClick={() => handleBumpToReady(ord.id)}
-              className="px-3 py-1.5 bg-[#E2B659] hover:bg-[#c99a3c] text-black font-semibold font-mono text-[10px] rounded cursor-pointer transition-colors"
+              className="px-3 py-1.5 bg-[#E6B94F] hover:bg-[#C99B35] text-black font-semibold font-mono text-[10px] rounded cursor-pointer transition-colors"
             >
               DISPATCH {ord.id}
             </button>

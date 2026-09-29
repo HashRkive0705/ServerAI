@@ -1,7 +1,21 @@
-import { ArrowUpRight, TrendingUp, ShoppingBag, Users, AlertTriangle, HelpCircle, Clock, Sparkles } from 'lucide-react';
-import { Order, Staff, InventoryItem, AIInsight } from '../types';
+import {
+  Sparkles,
+  TrendingUp,
+  AlertTriangle,
+  HelpCircle,
+  ArrowUpRight
+} from 'lucide-react';
+import {
+  Order,
+  Staff,
+  InventoryItem,
+  AIInsight,
+  Reservation,
+   StaffAttendance
+} from '../types';
 
 interface DashboardScreenProps {
+  reservations?: Reservation[];
   orders: Order[];
   staff: Staff[];
   inventory: InventoryItem[];
@@ -10,6 +24,7 @@ interface DashboardScreenProps {
   onToggleStaffShift: (staffId: string) => void;
   onSimulateRush: () => void;
   isSimulating: boolean;
+  attendance: StaffAttendance[];
 }
 
 export default function DashboardScreen({
@@ -17,6 +32,7 @@ export default function DashboardScreen({
   staff,
   inventory,
   insights,
+   reservations=[],
   onNavigate,
   onToggleStaffShift,
   onSimulateRush,
@@ -24,11 +40,17 @@ export default function DashboardScreen({
 }: DashboardScreenProps) {
   // Compute metrics
   const totalRevenue = orders
-    .filter(o => o.paymentStatus === 'Paid')
-    .reduce((sum, o) => sum + o.total, 0) + 124500; // base + active session
+  .filter(o => o.paymentStatus === 'Paid')
+  .reduce(
+    (sum, o) => sum + Number(o.total || 0),
+    0
+  )
 
   const activeOrdersCount = orders.filter(o => o.status !== 'Served').length;
-  
+  const upcomingReservationsCount =
+  reservations.filter(
+    r => r.status !== 'Cancelled'
+  ).length;
   const occupiedTablesCount = orders.filter(o => o.status !== 'Served').length + 4; // simulated
   const totalTables = 14;
 
@@ -60,7 +82,7 @@ export default function DashboardScreen({
   ];
 
   return (
-    <div id="dashboard_screen" className="space-y-8 animate-fade-in p-4 sm:p-6 md:p-8 selection:bg-[#E2B659] selection:text-black">
+    <div id="dashboard_screen" className="space-y-8 animate-fade-in p-4 sm:p-6 md:p-8 selection:bg-[#E6B94F] selection:text-black">
       {/* Welcome Banner */}
       <div id="dashboard_banner" className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
@@ -68,7 +90,7 @@ export default function DashboardScreen({
             Good evening, Julian.
           </h2>
           <p className="text-sm text-gray-400 mt-1">
-            Here's what's happening at <span className="text-[#E2B659] font-medium">The Golden Clove</span> tonight.
+            Here's what's happening at <span className="text-[#E6B94F] font-medium">The Golden Clove</span> tonight.
           </p>
         </div>
 
@@ -77,8 +99,8 @@ export default function DashboardScreen({
           onClick={onSimulateRush}
           className={`px-4 py-2 rounded-lg text-xs font-mono font-bold flex items-center gap-2 border transition-all cursor-pointer ${
             isSimulating 
-              ? 'bg-[#E2B659] text-black border-[#E2B659] animate-pulse' 
-              : 'bg-[#152035] text-white border-[#202E45] hover:border-[#E2B659]/50'
+              ? 'bg-[#E6B94F] text-black border-[#E6B94F] animate-pulse' 
+              : 'bg-[#16382E] text-white border-[#285044] hover:border-[#E6B94F]/50'
           }`}
         >
           <Sparkles size={14} className={isSimulating ? 'animate-spin' : ''} />
@@ -89,7 +111,7 @@ export default function DashboardScreen({
       {/* KPI Metrics Row */}
       <div id="dashboard_metrics_row" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
         {/* Metric 1: Today's Revenue */}
-        <div id="metric_revenue" className="bg-[#131B2E]/90 border border-[#202E45]/80 p-5 rounded-xl shadow-md flex flex-col justify-between h-36">
+        <div id="metric_revenue" className="bg-[#123127]/90 border border-[#285044]/80 p-5 rounded-xl shadow-md flex flex-col justify-between h-36">
           <div className="flex justify-between items-start">
             <span className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-wider">Today's Revenue</span>
             <span className="text-emerald-500 bg-emerald-500/10 text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded border border-emerald-500/20 flex items-center gap-0.5">
@@ -103,7 +125,7 @@ export default function DashboardScreen({
         </div>
 
         {/* Metric 2: Active Orders */}
-        <div id="metric_active_orders" className="bg-[#131B2E]/90 border border-[#202E45]/80 p-5 rounded-xl shadow-md flex flex-col justify-between h-36">
+        <div id="metric_active_orders" className="bg-[#123127]/90 border border-[#285044]/80 p-5 rounded-xl shadow-md flex flex-col justify-between h-36">
           <div className="flex justify-between items-start">
             <span className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-wider">Active Orders</span>
             <span className="text-amber-500 bg-amber-500/10 text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded border border-amber-500/20 flex items-center gap-1">
@@ -117,7 +139,7 @@ export default function DashboardScreen({
         </div>
 
         {/* Metric 3: Occupied Tables */}
-        <div id="metric_tables" className="bg-[#131B2E]/90 border border-[#202E45]/80 p-5 rounded-xl shadow-md flex flex-col justify-between h-36">
+        <div id="metric_tables" className="bg-[#123127]/90 border border-[#285044]/80 p-5 rounded-xl shadow-md flex flex-col justify-between h-36">
           <div className="flex justify-between items-start">
             <span className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-wider">Occupied Tables</span>
             <span className="text-gray-400 font-mono text-xs font-semibold">{occupiedTablesCount} / {totalTables}</span>
@@ -130,9 +152,9 @@ export default function DashboardScreen({
               <span className="text-xs text-gray-400 font-sans">capacity</span>
             </div>
             {/* Visual Progress Bar */}
-            <div className="w-full bg-[#202E45] h-2 rounded-full mt-2.5 overflow-hidden">
+            <div className="w-full bg-[#285044] h-2 rounded-full mt-2.5 overflow-hidden">
               <div 
-                className="bg-[#E2B659] h-full rounded-full transition-all duration-500" 
+                className="bg-[#E6B94F] h-full rounded-full transition-all duration-500" 
                 style={{ width: `${(occupiedTablesCount / totalTables) * 100}%` }}
               ></div>
             </div>
@@ -142,7 +164,7 @@ export default function DashboardScreen({
         {/* Metric 4: Low Stock Alert Card */}
         <button 
           onClick={() => onNavigate('inventory')}
-          className="bg-[#1C161F] hover:bg-[#251D2A] border border-[#3E1F2A] p-5 rounded-xl shadow-md flex flex-col justify-between h-36 cursor-pointer text-left transition-all duration-200 group relative overflow-hidden"
+          className="bg-[#0A211B] hover:bg-[#123127] border border-[#285044] p-5 rounded-xl shadow-md flex flex-col justify-between h-36 cursor-pointer text-left transition-all duration-200 group relative overflow-hidden"
         >
           <div className="flex justify-between items-start">
             <span className="text-[10px] font-mono font-bold text-red-400 uppercase tracking-wider flex items-center gap-1">
@@ -173,7 +195,7 @@ export default function DashboardScreen({
       {/* Performance Grid Row */}
       <div id="performance_grid" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Weekly Chart Panel (Col-span 7) */}
-        <div id="chart_weekly" className="bg-[#131B2E]/90 border border-[#202E45]/80 p-6 rounded-xl shadow-md lg:col-span-7 flex flex-col justify-between min-h-[380px]">
+        <div id="chart_weekly" className="bg-[#123127]/90 border border-[#285044]/80 p-6 rounded-xl shadow-md lg:col-span-7 flex flex-col justify-between min-h-[380px]">
           <div>
             <div className="flex justify-between items-start">
               <div>
@@ -184,18 +206,18 @@ export default function DashboardScreen({
             </div>
 
             {/* Custom SVG/CSS Bar Chart */}
-            <div className="mt-8 flex items-end justify-between h-48 px-2 border-b border-[#202E45]/60 pb-2">
+            <div className="mt-8 flex items-end justify-between h-48 px-2 border-b border-[#285044]/60 pb-2">
               {weeklyData.map((data, idx) => (
                 <div key={idx} className="flex flex-col items-center flex-1 group">
                   {/* Tooltip on hover */}
-                  <div className="opacity-0 group-hover:opacity-100 absolute -translate-y-12 bg-gray-950 text-white text-[10px] font-mono py-1 px-1.5 rounded pointer-events-none transition-opacity duration-200 border border-[#202E45] shadow-lg">
+                  <div className="opacity-0 group-hover:opacity-100 absolute -translate-y-12 bg-gray-950 text-white text-[10px] font-mono py-1 px-1.5 rounded pointer-events-none transition-opacity duration-200 border border-[#285044] shadow-lg">
                     {data.revenue}
                   </div>
                   {/* The bar */}
-                  <div className="w-8 relative bg-[#1A253D] hover:bg-[#202E45] rounded-t-md overflow-hidden h-40 flex items-end">
+                  <div className="w-8 relative bg-[#0D2821] hover:bg-[#285044] rounded-t-md overflow-hidden h-40 flex items-end">
                     <div 
                       className={`w-full rounded-t-md transition-all duration-700 ${
-                        data.day === 'Fri' ? 'bg-[#E2B659] shadow-lg shadow-[#E2B659]/10' : 'bg-[#E2B659]/75 hover:bg-[#E2B659]'
+                        data.day === 'Fri' ? 'bg-[#E6B94F] shadow-lg shadow-[#E6B94F]/10' : 'bg-[#E6B94F]/75 hover:bg-[#E6B94F]'
                       }`}
                       style={{ height: `${data.pct}%` }}
                     ></div>
@@ -205,9 +227,9 @@ export default function DashboardScreen({
               ))}
             </div>
           </div>
-          <div className="flex justify-between items-center text-xs text-gray-400 font-sans mt-4 pt-4 border-t border-[#202E45]/30">
+          <div className="flex justify-between items-center text-xs text-gray-400 font-sans mt-4 pt-4 border-t border-[#285044]/30">
             <span>Peak Day: <strong className="text-white">Friday (₹1.25L)</strong></span>
-            <span className="text-[#E2B659] hover:underline cursor-pointer flex items-center gap-1" onClick={() => onNavigate('intelligence')}>
+            <span className="text-[#E6B94F] hover:underline cursor-pointer flex items-center gap-1" onClick={() => onNavigate('intelligence')}>
               View Detailed Forecasting <ArrowUpRight size={14} />
             </span>
           </div>
@@ -218,8 +240,8 @@ export default function DashboardScreen({
           {/* AI Recommendation Card */}
           <div id="ai_recommendation_card" className="bg-[#1C160F] border border-[#3E2F1F] p-6 rounded-xl shadow-md flex-1 flex flex-col justify-between min-h-[180px]">
             <div className="flex justify-between items-start">
-              <span className="text-[10px] font-mono font-bold text-[#E2B659] uppercase tracking-widest flex items-center gap-1">
-                <Sparkles size={12} className="text-[#E2B659] animate-pulse" /> AI Neural Insights
+              <span className="text-[10px] font-mono font-bold text-[#E6B94F] uppercase tracking-widest flex items-center gap-1">
+                <Sparkles size={12} className="text-[#E6B94F] animate-pulse" /> AI Neural Insights
               </span>
               <span className="text-[10px] font-mono text-amber-500 font-semibold uppercase">Predictive model active</span>
             </div>
@@ -237,7 +259,7 @@ export default function DashboardScreen({
 
             <button 
               onClick={() => onNavigate('intelligence')}
-              className="bg-[#E2B659] hover:bg-[#c99a3c] text-black text-xs font-mono font-bold py-2.5 px-4 rounded-lg flex items-center justify-center gap-2 cursor-pointer transition-all w-full shadow-md"
+              className="bg-[#E6B94F] hover:bg-[#C99B35] text-black text-xs font-mono font-bold py-2.5 px-4 rounded-lg flex items-center justify-center gap-2 cursor-pointer transition-all w-full shadow-md"
             >
               <span>REVIEW INTELLIGENCE SUITE</span>
               <ArrowUpRight size={14} />
@@ -245,7 +267,7 @@ export default function DashboardScreen({
           </div>
 
           {/* Average Table Turn Dial Card */}
-          <div id="dial_table_turn" className="bg-[#131B2E]/90 border border-[#202E45]/80 p-6 rounded-xl shadow-md flex items-center justify-between h-[150px]">
+          <div id="dial_table_turn" className="bg-[#123127]/90 border border-[#285044]/80 p-6 rounded-xl shadow-md flex items-center justify-between h-[150px]">
             <div>
               <span className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-wider block">Average Table Turn</span>
               <h4 className="text-2xl font-bold font-sans text-white mt-1.5">54 minutes</h4>
@@ -256,16 +278,16 @@ export default function DashboardScreen({
             {/* Simple Circular Ring Gauge */}
             <div className="relative w-18 h-18 flex items-center justify-center select-none">
               <svg className="w-full h-full transform -rotate-90">
-                <circle cx="36" cy="36" r="30" stroke="#202E45" strokeWidth="4.5" fill="transparent" />
+                <circle cx="36" cy="36" r="30" stroke="#285044" strokeWidth="4.5" fill="transparent" />
                 <circle 
                   cx="36" 
                   cy="36" 
                   r="30" 
-                  stroke="#E2B659" 
+                  stroke="#E6B94F" 
                   strokeWidth="4.5" 
                   fill="transparent" 
                   strokeDasharray="188.4"
-                  strokeDashoffset="37.6" // 80% filled
+                  strokeDashoffset={37.6}
                   strokeLinecap="round"
                 />
               </svg>
@@ -278,7 +300,7 @@ export default function DashboardScreen({
       {/* Hourly Forecast & Staff Row */}
       <div id="hourly_staff_row" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Peak Hours Forecast (Col-span 6) */}
-        <div id="forecast_peak" className="bg-[#131B2E]/90 border border-[#202E45]/80 p-6 rounded-xl shadow-md lg:col-span-6 flex flex-col justify-between">
+        <div id="forecast_peak" className="bg-[#123127]/90 border border-[#285044]/80 p-6 rounded-xl shadow-md lg:col-span-6 flex flex-col justify-between">
           <div>
             <div className="flex justify-between items-start mb-6">
               <div>
@@ -290,20 +312,20 @@ export default function DashboardScreen({
               </span>
             </div>
 
-            <div className="flex items-end justify-between h-40 pt-4 border-b border-[#202E45]/40 pb-2">
+            <div className="flex items-end justify-between h-40 pt-4 border-b border-[#285044]/40 pb-2">
               {peakData.map((data, idx) => (
                 <div key={idx} className="flex flex-col items-center flex-1 group">
-                  <div className="w-5 relative bg-[#18233C] rounded-t-sm h-32 flex items-end">
+                  <div className="w-5 relative bg-[#183B31] rounded-t-sm h-32 flex items-end">
                     <div 
                       className={`w-full rounded-t-sm transition-all duration-500 ${
                         data.isPeak 
-                          ? 'bg-[#E2B659] shadow-md shadow-[#E2B659]/10' 
-                          : 'bg-[#E2B659]/50 hover:bg-[#E2B659]'
+                          ? 'bg-[#E6B94F] shadow-md shadow-[#E6B94F]/10' 
+                          : 'bg-[#E6B94F]/50 hover:bg-[#E6B94F]'
                       }`}
                       style={{ height: `${data.pct}%` }}
                     ></div>
                   </div>
-                  <span className={`text-[9px] font-mono mt-2.5 font-semibold ${data.isPeak ? 'text-[#E2B659]' : 'text-gray-400'}`}>
+                  <span className={`text-[9px] font-mono mt-2.5 font-semibold ${data.isPeak ? 'text-[#E6B94F]' : 'text-gray-400'}`}>
                     {data.hour}
                   </span>
                 </div>
@@ -316,7 +338,7 @@ export default function DashboardScreen({
         </div>
 
         {/* Staff on Duty (Col-span 6) */}
-        <div id="staff_on_duty" className="bg-[#131B2E]/90 border border-[#202E45]/80 p-6 rounded-xl shadow-md lg:col-span-6 flex flex-col justify-between">
+        <div id="staff_on_duty" className="bg-[#123127]/90 border border-[#285044]/80 p-6 rounded-xl shadow-md lg:col-span-6 flex flex-col justify-between">
           <div>
             <div className="flex justify-between items-center mb-5">
               <div>
@@ -328,11 +350,11 @@ export default function DashboardScreen({
               </span>
             </div>
 
-            <div className="divide-y divide-[#202E45]/30 max-h-[180px] overflow-y-auto custom-scrollbar pr-1">
+            <div className="divide-y divide-[#285044]/30 max-h-[180px] overflow-y-auto custom-scrollbar pr-1">
               {staff.map((member) => (
                 <div key={member.id} className="py-2.5 flex items-center justify-between group">
                   <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-full bg-[#1A253D] overflow-hidden border border-[#202E45]">
+                    <div className="w-8 h-8 rounded-full bg-[#0D2821] overflow-hidden border border-[#285044]">
                       <img src={member.avatar} alt={member.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                     </div>
                     <div>

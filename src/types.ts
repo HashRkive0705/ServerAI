@@ -89,7 +89,17 @@ export interface Staff {
   section: string;
   avatar: string;
 }
-
+export interface StaffAttendance {
+  id: string;
+  restaurantId: string;
+  staffId: string;
+  date: string;
+  checkIn: string | null;
+  checkOut: string | null;
+  status: 'Present' | 'Absent' | 'Leave';
+  markedBy: string | null;
+  notes: string | null;
+}
 export interface AIInsight {
   id: string;
   title: string;
@@ -97,3 +107,4 @@ export interface AIInsight {
   impact: string;
   category: 'efficiency' | 'revenue' | 'inventory' | 'staffing';
 }
+export type PortalType = 'staff' | 'guest' | null
