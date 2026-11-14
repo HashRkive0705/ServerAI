@@ -688,7 +688,7 @@ useEffect(() => {
                 table.capacity
               ),
             status:
-  table.status === 'available'
+  ['available', 'Vacant'].includes(table.status)
     ? ('Vacant' as const)
     : ('Occupied' as const),
             currentGuest:
@@ -703,37 +703,7 @@ useEffect(() => {
               b.tableNumber
           )
 
-      console.log(
-        'BEFORE SET TABLES:',
-        JSON.stringify(
-          formattedTables,
-          null,
-          2
-        )
-      )
-
-      setTables(
-        formattedTables
-      )
-
-      console.log(
-        'ACTUAL TABLE STATUSES:',
-        JSON.stringify(
-          data?.map(table => ({
-            id: table.id,
-            tableNumber: table.table_number,
-            status: table.status,
-           currentGuest: table.current_guest 
-          })),
-          null,
-          2
-        )
-      )
-
-      console.log(
-        'Tables loaded from Supabase:',
-        formattedTables
-      )
+      setTables(formattedTables)
     }
 
     loadTables()
@@ -1586,7 +1556,7 @@ useEffect(() => {
 
   const handleUpdateWaitlistStatus = async (id: string, status: WaitlistItem['status']) => {
     const row = waitlist.find(entry => entry.id === id)
-    if (!restaurantId || !row || row.status === status) return
+    if (!restaurantId || !row || row.status === status || status === 'Seated') return
     const { data, error } = await supabase.from('waitlist_entries').update({ status })
       .eq('restaurant_id', restaurantId).eq('id', id).eq('status', row.status)
       .select('id').maybeSingle()
@@ -1597,50 +1567,16 @@ useEffect(() => {
     setWaitlist(rows => rows.map(entry => entry.id === id ? { ...entry, status } : entry))
   }
 
-  const handleSeatParty = (id: string) => handleUpdateWaitlistStatus(id, 'Seated')
-
-  const handleSeatTable = async (
-    tableId: string,
-    guestName: string
-  ) => {
-    console.log(
-      'HANDLE SEAT TABLE CALLED:',
-      tableId,
-      guestName
-    )
-
-    if (!restaurantId) {
-      throw new Error('Restaurant not found.')
-    }
-
-    const { error } = await supabase
-      .from('tables')
-      .update({
-        status: 'occupied',
-        current_guest: guestName
-      })
-      .eq('id', tableId)
-      .eq('restaurant_id', restaurantId)
-
-    if (error) {
-      console.error(
-        'Failed to seat table:',
-        error
-      )
-      throw error
-    }
-
-    setTables(prev =>
-      prev.map(table =>
-        table.id === tableId
-          ? {
-              ...table,
-              status: 'Occupied',
-              currentGuest: guestName
-            }
-          : table
-      )
-    )
+  const handleSeatParty = async (waitlistId: string, tableId: string) => {
+    if (!restaurantId) throw new Error('Restaurant membership required.')
+    const { data, error } = await supabase.rpc('serverai_seat_waitlist', {
+      p_restaurant_id: restaurantId, p_waitlist_id: waitlistId, p_table_id: tableId
+    }).single<{ waitlist_id: string; table_id: string; guest_name: string }>()
+    if (error || !data) throw new Error('Could not seat this party. Refresh and try again.')
+    setWaitlist(rows => rows.map(row => row.id === data.waitlist_id ? { ...row, status: 'Seated' } : row))
+    setTables(rows => rows.map(row => row.id === data.table_id
+      ? { ...row, status: 'Occupied', currentGuest: data.guest_name }
+      : row))
   }
 
   // -------------------------
@@ -1999,9 +1935,6 @@ useEffect(() => {
               }
               orders={orders}
               tables={tables}
-              onSeatTable={
-                handleSeatTable
-              }
             />
           )}
 

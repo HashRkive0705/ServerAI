@@ -13,13 +13,10 @@ interface WaitlistScreenProps {
   waitlist: WaitlistItem[];
   onAddWaitlist: (item: Omit<WaitlistItem, 'id'>) => void;
   onUpdateWaitlistStatus: (id: string, status: WaitlistItem['status']) => void;
-  onSeatParty: (waitlistId: string, tableNo: string) => void;
+  onSeatParty: (waitlistId: string, tableId: string) => Promise<void>;
   orders: Order[];
   tables: RestaurantTable[]
-onSeatTable: (
-  tableId: string,
-  guestName: string
-) => Promise<void>
+
 }
 
 export default function WaitlistScreen({
@@ -28,25 +25,10 @@ export default function WaitlistScreen({
   onUpdateWaitlistStatus,
   onSeatParty,
   orders,
-  tables,
-  onSeatTable
+  tables
 }: WaitlistScreenProps) {
 
-  console.log(
-  'WAITLIST TABLE STATUSES:',
-  JSON.stringify(
-    tables.map(tbl => ({
-      table: tbl.tableNumber,
-      status: tbl.status,
-      currentGuest: tbl.currentGuest
-    })),
-    null,
-    2
-  )
-)
-
   const [selectedWaitlistId, setSelectedWaitlistId] = useState<string>('');
-  const [smsNotification, setSmsNotification] = useState<string>('');
 
   // Waitlist form popup
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -54,14 +36,6 @@ export default function WaitlistScreen({
   const [size, setSize] = useState(2);
   const [notes, setNotes] = useState('');
   const [phone, setPhone] = useState('');
-
-  const handleSmsNotify = (item: WaitlistItem) => {
-    onUpdateWaitlistStatus(item.id, 'Notified');
-    setSmsNotification(`SMS SENT to ${item.name} (${item.phone}): "Your table is ready at Zaykedar! Please proceed to the host desk within 5 minutes."`);
-    setTimeout(() => {
-      setSmsNotification('');
-    }, 4500);
-  };
 
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -102,14 +76,11 @@ export default function WaitlistScreen({
   }
 
   try {
-    await onSeatTable(tableId, party.name);
-
-    onSeatParty(selectedWaitlistId, tableId);
+    await onSeatParty(selectedWaitlistId, tableId);
 
     setSelectedWaitlistId('');
   } catch (error) {
-    console.error('Failed to seat party:', error);
-    alert('Failed to seat party. Please try again.');
+    alert(error instanceof Error ? error.message : 'Failed to seat party. Please try again.');
   }
 };
 
@@ -128,7 +99,7 @@ export default function WaitlistScreen({
             Waitlist & Table Allocations
           </h2>
           <p className="text-sm text-gray-400 mt-1">
-            Track walk-ins, send SMS notifications, and seat parties visually on the interactive digital floor grid.
+            Track walk-ins, record manual contact, and seat parties visually on the interactive digital floor grid.
           </p>
         </div>
 
@@ -140,14 +111,6 @@ export default function WaitlistScreen({
           <span>ADD WALK-IN PARTY</span>
         </button>
       </div>
-
-      {/* SMS notification banners */}
-      {smsNotification && (
-        <div className="bg-[#1C160F] border border-[#3E2F1F] p-4 rounded-xl text-xs font-mono text-[#E6B94F] animate-pulse flex items-center gap-2 shadow-lg">
-          <Sparkles size={14} />
-          <span>{smsNotification}</span>
-        </div>
-      )}
 
       {/* Waitlist Form Modal */}
       {isFormOpen && (
@@ -279,15 +242,15 @@ export default function WaitlistScreen({
                           <div className="flex items-center gap-1.5">
                             {item.status === 'Waiting' && (
                               <button
-                                onClick={(e) => { e.stopPropagation(); handleSmsNotify(item); }}
+                                onClick={(e) => { e.stopPropagation(); onUpdateWaitlistStatus(item.id, 'Notified'); }}
                                 className="px-2 py-1 bg-[#E6B94F]/10 hover:bg-[#E6B94F]/20 border border-[#E6B94F]/20 text-[#E6B94F] text-[9px] font-mono font-bold rounded cursor-pointer transition-colors"
                               >
-                                SMS NOTIFY
+                                MARK CONTACTED
                               </button>
                             )}
                             {item.status === 'Notified' && (
                               <span className="text-[9px] font-mono bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-bold px-1.5 py-0.5 rounded flex items-center gap-0.5">
-                                <Bell size={10} /> NOTIFIED
+                                <Bell size={10} /> CONTACTED
                               </span>
                             )}
                           </div>

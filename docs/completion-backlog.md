@@ -11,11 +11,11 @@ before preparing an overlapping ServerAI migration.
 | --- | --- | --- | --- | ---: | --- |
 | Critical | Recover cloud work and reconcile contract | Shared | Blocked | 12 | Obtain Git bundle or checkout and compare against both baselines |
 | Critical | Fresh metadata and isolated staging | Shared | Blocked | 18 | Restore read-only MCP access and obtain separate staging project; verify refs and catalog |
-| Critical | Signup, role and tenant security | Shared | Candidate in Portal | 24 | Reconcile Portal candidates; test trusted staff enrollment and denied self-promotion |
-| Critical | Shared grants and RLS | Shared | Open | 28 | Stage policy diff; deny anonymous and cross-tenant access to reservations, profiles, guests and attendance |
+| Critical | Signup, role and tenant security | Shared | Portal candidate composed and isolated signup tested | 18 | Reconcile Portal candidates; test trusted staff enrollment and denied self-promotion |
+| Critical | Shared grants and RLS | Shared | Four operational tables hardened in isolated tests | 19 | Stage policy diff; deny anonymous and cross-tenant access to reservations, profiles, guests and attendance |
 | Critical | Type checks, dependencies and CI | Both apps | ServerAI local checks; Portal advisory and CI pending | 10 | Both pinned revisions pass on a clean runner with reviewed advisory results |
-| High | POS and KDS persistence | ServerAI | Client writes implemented; hosted acceptance pending | 20 | Verify order constraint and Realtime publication; two terminals observe committed changes |
-| Critical | Reservations, seating and waitlist | Shared | Reservation writes implemented; waitlist writes implemented; atomic allocation pending | 29 | Confirm stale write, trigger and double-allocation behavior under native concurrency |
+| High | POS and KDS persistence | ServerAI | Isolated order and kitchen persistence passed; hosted acceptance pending | 17 | Verify order constraint and Realtime publication; two terminals observe committed changes |
+| Critical | Reservations, seating and waitlist | Shared | Atomic waitlist RPC and isolated rollback passed; native cross-app races pending | 20 | Confirm stale write, trigger and double-allocation behavior under native concurrency |
 | Critical | OTP and hosted Realtime | Shared | Synthetic only | 40 | Staging provider tests, negative JWT cases, reconnect and scoped payloads |
 | High | Menu and stock | ServerAI | Menu edits implemented; stock ledger pending | 23 | Verify writes, movement ledger and cross-device reads |
 | Critical | Cross-app acceptance, release and pilot | Shared | Open | 88 | Two tenants, two customers, monitoring, rollback, privacy and pilot checks |
