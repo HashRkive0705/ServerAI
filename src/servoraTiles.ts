@@ -1,4 +1,4 @@
-import { VideoTileData } from '../types';
+import type { VideoTileData } from './types';
 
 export const topRowTiles: VideoTileData[] = [
   {

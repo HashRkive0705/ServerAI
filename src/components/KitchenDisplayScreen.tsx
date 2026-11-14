@@ -18,7 +18,7 @@ interface KitchenDisplayScreenProps {
   staff: Staff[];
   attendance: StaffAttendance[];
   userRole: string;
-  onCompleteItem: (orderId: string, itemName: string) => void;
+  onCompleteItem: (orderId: string, lineIndex: number) => void;
   onUpdateOrderStatus: (orderId: string, status: Order['status']) => void;
   onToggleStaffShift: (staffId: string) => void;
   onSetStaffAttendance: (
@@ -46,18 +46,21 @@ export default function KitchenDisplayScreen({
     customerName: string;
     tableNo: string;
     itemName: string;
+    lineIndex: number;
     quantity: number;
     specialInstructions?: string;
     receivedTime: string;
   }[] = [];
 
   activeOrders.forEach(order => {
-    order.items.forEach(item => {
+    order.items.forEach((item, lineIndex) => {
+      if (item.completedAt) return;
       kitchenItems.push({
         orderId: order.id,
         customerName: order.customerName,
         tableNo: order.tableNo,
         itemName: item.name,
+        lineIndex,
         quantity: item.quantity,
         specialInstructions: order.specialInstructions,
         receivedTime: order.time
@@ -158,9 +161,9 @@ export default function KitchenDisplayScreen({
                       Station is quiet. No active items in preparation.
                     </div>
                   ) : (
-                    itemsForStation.map((item, idx) => (
+                    itemsForStation.map(item => (
                       <div
-                        key={idx}
+                        key={`${item.orderId}:${item.lineIndex}`}
                         className="p-4 bg-[#102A24]/50 border border-[#285044]/40 rounded-xl space-y-3 relative group hover:border-[#E6B94F]/30 transition-all"
                       >
                         <div className="flex justify-between items-start">
@@ -187,7 +190,7 @@ export default function KitchenDisplayScreen({
 
                           <button
                             onClick={() =>
-                              onCompleteItem(item.orderId, item.itemName)
+                              onCompleteItem(item.orderId, item.lineIndex)
                             }
                             className="p-1 px-2.5 bg-emerald-500/10 hover:bg-emerald-500 text-emerald-400 hover:text-black border border-emerald-500/20 rounded text-[9px] font-mono font-bold cursor-pointer transition-colors"
                           >
@@ -208,7 +211,7 @@ export default function KitchenDisplayScreen({
               </div>
 
               <div className="p-4 border-t border-[#285044]/30 bg-[#071612]/40 text-[9px] font-mono text-gray-500 uppercase tracking-tight">
-                * Complete items sequentially to trigger automated servers dispatch alert.
+                Mark each item done as it leaves the station.
               </div>
             </div>
           );

@@ -2,6 +2,7 @@ export interface OrderItem {
   name: string;
   price: number;
   quantity: number;
+  completedAt?: string;
 }
 
 export interface Order {
@@ -10,7 +11,7 @@ export interface Order {
   tableNo: string;
   waiterName: string;
   items: OrderItem[];
-  status: 'Pending' | 'Preparing' | 'Ready' | 'Served';
+  status: 'Pending' | 'Preparing' | 'Ready' | 'Served' | 'Cancelled';
   total: number;
   time: string;
   paymentStatus: 'Paid' | 'Unpaid' | 'Pending';
@@ -30,7 +31,7 @@ export interface Reservation {
   time: string;
   partySize: number;
   tableNo: string;
-  status: 'Seated' | 'Expected' | 'Cancelled';
+  status: 'Seated' | 'Expected' | 'Cancelled' | 'Completed';
   phone: string;
   notes?: string;
 }
@@ -108,3 +109,12 @@ export interface AIInsight {
   category: 'efficiency' | 'revenue' | 'inventory' | 'staffing';
 }
 export type PortalType = 'staff' | 'guest' | null
+export interface VideoTileData {
+  id: string;
+  title: string;
+  category: 'cooking' | 'preparation' | 'plating' | 'dining' | 'grill';
+  localSrc: string;
+  remoteSrc: string;
+  poster: string;
+  alt: string;
+}

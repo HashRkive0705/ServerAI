@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './lib/supabase'
+import { completeOrderLine, orderStatusPatch } from './lib/orderWorkflow'
 import { useAuth } from './context/AuthContext'
 
 import LoginScreen from './components/LoginScreen'
@@ -23,16 +24,11 @@ import { BrandOverlay } from './components/servora/BrandOverlay'
 import { PortalActions } from './components/servora/PortalActions'
 import { PortalModal } from './components/servora/PortalModal'
 
-console.log('SERVORA PORTAL MODAL IMPORTED')
-
 import { PortalType } from './types'
 
 import {
-  initialOrders,
-  initialReservations,
   initialStaff,
   initialInsights,
-  initialWaitlist,
   initialGuests
 } from './data'
 
@@ -70,13 +66,11 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState('dashboard')
 
-  console.log('CURRENT ACTIVE TAB:', activeTab)
-
   const [orders, setOrders] =
-    useState<Order[]>(initialOrders)
+    useState<Order[]>([])
 
   const [reservations, setReservations] =
-    useState<Reservation[]>(initialReservations)
+    useState<Reservation[]>([])
 
   const [inventory, setInventory] =
     useState<InventoryItem[]>([])
@@ -91,7 +85,7 @@ export default function App() {
     useState<MenuItem[]>([])
 
   const [waitlist, setWaitlist] =
-    useState<WaitlistItem[]>(initialWaitlist)
+    useState<WaitlistItem[]>([])
 
   const [guests, setGuests] =
     useState<Guest[]>([])
@@ -104,6 +98,28 @@ export default function App() {
 
   const [insights, setInsights] =
     useState<AIInsight[]>([])
+
+  useEffect(() => {
+    let active = true
+    setWaitlist([])
+    if (!restaurantId) return
+    async function loadWaitlist() {
+      const { data, error } = await supabase.from('waitlist_entries')
+        .select('id,name,size,time_added,est_wait_time,status,notes,phone')
+        .eq('restaurant_id', restaurantId).order('created_at', { ascending: false })
+      if (!active) return
+      if (error) {
+        console.error('Unable to load waitlist:', error.code)
+        return
+      }
+      setWaitlist(data.map(row => ({
+        id: row.id, name: row.name, size: row.size, timeAdded: row.time_added,
+        estWaitTime: row.est_wait_time, status: row.status, notes: row.notes, phone: row.phone
+      })))
+    }
+    void loadWaitlist()
+    return () => { active = false }
+  }, [restaurantId])
 
   // -------------------------
   // LOAD AI INSIGHTS
@@ -318,7 +334,7 @@ useEffect(() => {
         items,
         total,
         time,
-        status
+        status, payment_status, payment_method, special_instructions, timeline
       `)
       .eq('restaurant_id', restaurantId)
       .order('created_at', {
@@ -332,20 +348,6 @@ useEffect(() => {
       )
       return
     }
-
-    console.log(
-      'RAW TABLE DATA:',
-      JSON.stringify(
-        data?.map(order => ({
-          id: order.id,
-          tableNumber: order.table_no,
-          status: order.status,
-          currentGuest: order.customer_name,
-        })),
-        null,
-        2
-      )
-    )
 
     const loadedOrders: Order[] =
       (data ?? []).map(order => {
@@ -381,12 +383,12 @@ useEffect(() => {
               order.total ?? calculatedTotal
             ),
           time: order.time ?? '',
-          paymentStatus: 'Unpaid',
-          specialInstructions: '',
+          paymentStatus: order.payment_status ?? 'Unpaid',
+          paymentMethod: order.payment_method ?? undefined,
+          specialInstructions: order.special_instructions ?? undefined,
           timeline: {
-            received:
-              order.time ??
-              new Date().toISOString()
+            received: order.time ?? '',
+            ...order.timeline
           }
         }
       })
@@ -798,75 +800,29 @@ useEffect(() => {
   // ORDER HANDLERS
   // -------------------------
 
-  const handleUpdateOrderStatus = (
-    orderId: string,
-    status: Order['status']
-  ) => {
-    setOrders(prev =>
-      prev.map(order => {
-        if (
-          order.id !== orderId
-        ) {
-          return order
-        }
+  const handleUpdateOrderStatus = async (orderId: string, status: Order['status']) => {
+    const order = orders.find(({ id }) => id === orderId)
+    if (!restaurantId || !order || order.status === status) return
 
-        const timeNow =
-          new Date().toLocaleTimeString(
-            [],
-            {
-              hour: '2-digit',
-              minute: '2-digit'
-            }
-          )
+    const patch = orderStatusPatch(order, status, new Date().toISOString())
+    if (!patch) return
 
-        const timeline = {
-          ...order.timeline
-        }
+    const { data, error } = await supabase.from('orders')
+      .update(patch)
+      .eq('restaurant_id', restaurantId).eq('id', orderId).eq('status', order.status)
+      .select('status, timeline').maybeSingle()
 
-        if (
-          status === 'Preparing'
-        ) {
-          timeline.preparing =
-            timeNow
-        }
+    if (error || !data) {
+      alert('The order changed or could not be saved. Refresh and try again.')
+      return
+    }
 
-        if (
-          status === 'Ready'
-        ) {
-          timeline.ready =
-            timeNow
-        }
-
-        if (
-          status === 'Served'
-        ) {
-          timeline.served =
-            timeNow
-        }
-
-        return {
-          ...order,
-          status,
-          timeline
-        }
-      })
-    )
+    setOrders(current => current.map(saved => saved.id === orderId
+      ? { ...saved, status: data.status, timeline: data.timeline }
+      : saved))
   }
 
-  const handleCancelOrder = (
-    orderId: string
-  ) => {
-    setOrders(prev =>
-      prev.map(order =>
-        order.id === orderId
-          ? {
-              ...order,
-              status: 'Served'
-            }
-          : order
-      )
-    )
-  }
+  const handleCancelOrder = (orderId: string) => handleUpdateOrderStatus(orderId, 'Cancelled')
 
   const handleAlertServer = (
     orderId: string,
@@ -909,12 +865,7 @@ useEffect(() => {
           }
         )
 
-      const orderId =
-        `ORD-${Math.floor(
-          8844 +
-            Math.random() *
-              200
-        )}`
+      const orderId = `ORD-${crypto.randomUUID()}`
 
       const { data, error } =
         await supabase
@@ -932,6 +883,8 @@ useEffect(() => {
             items: items,
             total: total,
             time: timeNow,
+            timeline: { received: timeNow },
+            special_instructions: specialInstructions || null,
             status: 'Pending'
           })
           .select()
@@ -949,11 +902,6 @@ useEffect(() => {
 
         return
       }
-
-      console.log(
-        'Order created in Supabase:',
-        data
-      )
 
       const newOrder: Order = {
         id: orderId,
@@ -1000,51 +948,49 @@ useEffect(() => {
   // KITCHEN HANDLER
   // -------------------------
 
-  const handleCompleteKitchenItem = (
-    orderId: string,
-    name: string
-  ) => {
-    alert(
-      `Kitchen Station completed component ${name} for order ticket ${orderId}.`
-    )
+  const handleCompleteKitchenItem = async (orderId: string, lineIndex: number) => {
+    const order = orders.find(({ id }) => id === orderId)
+    if (!order || !restaurantId) return
+
+    const items = completeOrderLine(order, lineIndex, new Date().toISOString())
+    if (!items) return
+
+    const { data, error } = await supabase.from('orders')
+      .update({ items })
+      .eq('restaurant_id', restaurantId).eq('id', orderId)
+      .eq('status', order.status).eq('items', JSON.stringify(order.items))
+      .select('items').maybeSingle()
+
+    if (error || !data) {
+      alert('The kitchen ticket changed or could not be saved. Refresh and try again.')
+      return
+    }
+    setOrders(current => current.map(saved => saved.id === orderId
+      ? { ...saved, items: data.items }
+      : saved))
   }
 
   // -------------------------
   // RESERVATION HANDLERS
   // -------------------------
 
-  const handleSeatReservation = (
-    reservationId: string
+  const updateReservationStatus = async (
+    id: string,
+    status: 'Seated' | 'Cancelled' | 'Completed'
   ) => {
-    setReservations(prev =>
-      prev.map(reservation =>
-        reservation.id ===
-        reservationId
-          ? {
-              ...reservation,
-              status:
-                'Seated'
-            }
-          : reservation
-      )
-    )
-  }
+    const current = reservations.find(reservation => reservation.id === id)
+    if (!restaurantId || !current || current.status !== (status === 'Completed' ? 'Seated' : 'Expected')) return
 
-  const handleCancelReservation = (
-    reservationId: string
-  ) => {
-    setReservations(prev =>
-      prev.map(reservation =>
-        reservation.id ===
-        reservationId
-          ? {
-              ...reservation,
-              status:
-                'Cancelled'
-            }
-          : reservation
-      )
-    )
+    const { data, error } = await supabase.from('reservations')
+      .update({ status })
+      .eq('restaurant_id', restaurantId).eq('id', id).eq('status', current.status)
+      .select('status').maybeSingle()
+
+    if (error || !data) {
+      alert('The reservation changed or could not be saved. Refresh and try again.')
+      return
+    }
+    setReservations(rows => rows.map(row => row.id === id ? { ...row, status: data.status } : row))
   }
 
   const handleAddReservation =
@@ -1054,11 +1000,6 @@ useEffect(() => {
         'id'
       >
     ) => {
-      console.log(
-        'ADD RESERVATION FUNCTION RUNNING',
-        reservation
-      )
-
       if (!restaurantId) {
         console.error(
           'Restaurant ID is missing'
@@ -1071,15 +1012,7 @@ useEffect(() => {
         return
       }
 
-      const reservationId =
-        `RES-${String(
-          1000 +
-            reservations.length +
-            1
-        ).padStart(
-          4,
-          '0'
-        )}`
+      const reservationId = `RES-${crypto.randomUUID()}`
 
       const { data, error } =
         await supabase
@@ -1112,17 +1045,10 @@ useEffect(() => {
           error
         )
 
-        alert(
-          `Supabase error: ${error.message}`
-        )
+        alert('The reservation could not be saved. Please try again.')
 
         return
       }
-
-      console.log(
-        'RESERVATION SAVED:',
-        data
-      )
 
       const newReservation:
         Reservation = {
@@ -1623,78 +1549,55 @@ useEffect(() => {
       )
     }
 
-  const handleUpdateMenuItem = (
-    updatedItem: MenuItem
-  ) => {
-    setMenuItems(prev =>
-      prev.map(m =>
-        m.id ===
-        updatedItem.id
-          ? updatedItem
-          : m
-      )
-    )
+  const handleUpdateMenuItem = async (item: MenuItem) => {
+    if (!restaurantId) return
+    const { data, error } = await supabase.from('menu_items')
+      .update({
+        name: item.name, price: item.price, description: item.description,
+        category: item.category, is_available: item.isAvailable, image: item.image,
+        prep_time: item.prepTime
+      })
+      .eq('restaurant_id', restaurantId).eq('id', item.id).select('id').maybeSingle()
+    if (error || !data) {
+      alert('The menu item could not be saved. Please try again.')
+      return
+    }
+    setMenuItems(current => current.map(saved => saved.id === item.id ? item : saved))
   }
 
   // -------------------------
   // WAITLIST HANDLERS
   // -------------------------
 
-  const handleAddWaitlist = (
-    item: Omit<
-      WaitlistItem,
-      'id'
-    >
-  ) => {
-    const newItem:
-      WaitlistItem = {
-      ...item,
-      id: `WLT-${String(
-        waitlist.length + 1
-      ).padStart(
-        2,
-        '0'
-      )}`
+  const handleAddWaitlist = async (item: Omit<WaitlistItem, 'id'>) => {
+    if (!restaurantId) return
+    const id = `WLT-${crypto.randomUUID()}`
+    const { error } = await supabase.from('waitlist_entries').insert({
+      id, restaurant_id: restaurantId, name: item.name, size: item.size,
+      time_added: item.timeAdded, est_wait_time: item.estWaitTime,
+      status: item.status, notes: item.notes, phone: item.phone
+    })
+    if (error) {
+      alert('The waitlist entry could not be saved. Please try again.')
+      return
     }
-
-    setWaitlist(prev => [
-      newItem,
-      ...prev
-    ])
+    setWaitlist(rows => [{ id, ...item }, ...rows])
   }
 
-  const handleUpdateWaitlistStatus =
-    (
-      id: string,
-      status: WaitlistItem['status']
-    ) => {
-      setWaitlist(prev =>
-        prev.map(w =>
-          w.id === id
-            ? {
-                ...w,
-                status
-              }
-            : w
-        )
-      )
+  const handleUpdateWaitlistStatus = async (id: string, status: WaitlistItem['status']) => {
+    const row = waitlist.find(entry => entry.id === id)
+    if (!restaurantId || !row || row.status === status) return
+    const { data, error } = await supabase.from('waitlist_entries').update({ status })
+      .eq('restaurant_id', restaurantId).eq('id', id).eq('status', row.status)
+      .select('id').maybeSingle()
+    if (error || !data) {
+      alert('The waitlist changed or could not be saved. Refresh and try again.')
+      return
     }
-
-  const handleSeatParty = (
-    waitlistId: string,
-    _tableNo?: string
-  ) => {
-    setWaitlist(prev =>
-      prev.map(w =>
-        w.id === waitlistId
-          ? {
-              ...w,
-              status: 'Seated'
-            }
-          : w
-      )
-    )
+    setWaitlist(rows => rows.map(entry => entry.id === id ? { ...entry, status } : entry))
   }
+
+  const handleSeatParty = (id: string) => handleUpdateWaitlistStatus(id, 'Seated')
 
   const handleSeatTable = async (
     tableId: string,
@@ -2110,9 +2013,7 @@ useEffect(() => {
               staff={staff}
               attendance={attendance}
               userRole={profile?.role ?? 'staff'}
-              onCompleteItem={(orderId, name) =>
-                handleCompleteKitchenItem(orderId, name)
-              }
+              onCompleteItem={handleCompleteKitchenItem}
               onUpdateOrderStatus={handleUpdateOrderStatus}
               onToggleStaffShift={handleToggleStaffShift}
               onSetStaffAttendance={handleSetStaffAttendance}
@@ -2126,12 +2027,9 @@ useEffect(() => {
               reservations={
                 reservations
               }
-              onSeatReservation={
-                handleSeatReservation
-              }
-              onCancelReservation={
-                handleCancelReservation
-              }
+              onSeatReservation={id => updateReservationStatus(id, 'Seated')}
+              onCancelReservation={id => updateReservationStatus(id, 'Cancelled')}
+              onCompleteReservation={id => updateReservationStatus(id, 'Completed')}
               onAddReservation={
                 handleAddReservation
               }

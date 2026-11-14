@@ -162,7 +162,7 @@ export default function OrderDetailsScreen({
 
               {/* Status control buttons */}
               <div className="flex items-center gap-2">
-                {selectedOrder.status !== 'Served' && (
+                {!['Served', 'Cancelled'].includes(selectedOrder.status) && (
                   <button
                     onClick={() => handleBumpStatus(selectedOrder)}
                     className="px-4 py-2 bg-[#E6B94F] hover:bg-[#C99B35] text-black text-xs font-mono font-bold rounded-lg flex items-center gap-1.5 cursor-pointer transition-colors shadow-md shadow-[#E6B94F]/5"
@@ -312,6 +312,7 @@ export default function OrderDetailsScreen({
                     <span>PRINT INVOICE</span>
                   </button>
                   <button 
+                    disabled={['Served', 'Cancelled'].includes(selectedOrder.status)}
                     onClick={() => onCancelOrder(selectedOrder.id)}
                     className="px-3 bg-red-950/40 hover:bg-red-950/80 border border-red-500/20 text-red-400 rounded flex items-center justify-center cursor-pointer transition-colors"
                     title="Cancel Ticket"

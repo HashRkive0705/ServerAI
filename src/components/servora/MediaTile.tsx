@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { VideoTileData } from '../../types';
+import type { VideoTileData } from '../../types';
 
 interface MediaTileProps {
   tile: VideoTileData;
