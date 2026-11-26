@@ -1,10 +1,11 @@
 # Shared database staging checkpoint
 
-The Portal SQL at bea61d93be3c2b4c4485c9baa91587597bb0ced4 owns safe signup,
-membership immutability, customer ownership, and customer RPCs. The three
-unaltered copies under tests/fixtures pin that contract for CI. Their Git blob
-IDs are 8280bee03615645b9b6a83184bd33790d5477cce (schema),
-21e50c3b09523f1c821cca8ef47c01062d829c18 (first migration), and
+The Portal SQL at a6154ee owns safe signup,
+membership immutability, customer ownership, and customer RPCs. The fixtures under tests/fixtures originate from that contract. The first
+Portal migration now additionally verifies validated single-column identity
+foreign keys to auth.users.id. Review this local reconciliation alongside the
+Portal branch before hosted staging. The original source Git blob IDs are 8280bee03615645b9b6a83184bd33790d5477cce (schema),
+0d9bae81e0ef4c75cf64905f413129e1708e28d1 (first migration), and
 01fc38a9929d42fe7aaf4dabdc0835daf0cd57ef (signup).
 serverai-schema.sql adds synthetic management tables and constraints.
 
@@ -23,8 +24,8 @@ operator acknowledgment; independently verify the staging project ref.
 Take a backup first and preserve the prior release and policy definitions in
 the staging recovery plan. Keep customer access gated until acceptance passes.
 
-The overlay closes direct public access to guests, attendance, orders and
-waitlist, and confines staff reads and writes to their restaurant. Attendance
+The overlay closes direct public access to guests, attendance, orders, waitlist, staff, menu, inventory, procurement,
+recipes and insights, and confines staff reads and writes to their restaurant. Attendance
 writes require manager/admin and an employee at the same restaurant, with the
 authenticated actor recorded. The seating RPC preserves invoker RLS, holds
 the same restaurant advisory lock as Portal allocation, validates capacity
@@ -39,4 +40,28 @@ The isolated test proves rollback and stale-update behavior. It does not
 exercise multiple independent PostgreSQL connections, PostgREST, hosted Auth,
 or Realtime. Test native races between the two apps, validate the order
 constraint, and review remaining grants and function execution outside the
-four operational tables before any launch decision.
+twelve operational tables before any launch decision.
+
+## Integrated acceptance update
+
+The roster now has tenant-scoped reads and manager/admin-only insert/update.
+Anonymous column grants and administrative table grants are revoked on the
+covered tables. Optional menu, inventory, procurement, recipe and insight
+relations are secured when present. Missing optional relations are skipped
+and must be identified in the hosted catalog review. This overlay does not
+claim complete coverage of other tables, views or functions.
+
+The integration suite now creates a customer through the actual Portal RPCs,
+books a table, reads it as same-tenant staff, completes the booking, and checks
+the customer's persisted status, notification and review. Another customer and
+another tenant are denied. This runs inside isolated PGlite with synthetic
+identities. Native concurrent connections and hosted Auth/Realtime remain open.
+
+The expanded overlay denies customers operational access even when a legacy
+profile has a restaurant ID. Roster writes require admin/manager. Public data
+for customer discovery continues through the curated Portal catalog RPC.
+TRUNCATE, REFERENCES and TRIGGER are revoked on the Portal's shared tables.
+Remaining sequence, function, default and inherited grants require the current
+catalog before release. The order guard checks for a Cancelled status check and
+JSONB items/timeline. It refuses incompatible catalogs before policy changes;
+this is an initial compatibility check, not a proof of every runtime constraint.

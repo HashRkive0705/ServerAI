@@ -26,9 +26,34 @@ test('Portal and ServerAI staging candidates compose under browser database role
     await db.exec("SET haysa.environment = 'isolated-staging'")
     await assert.rejects(run(integration), /both reviewed Portal candidates/)
     await db.exec('ROLLBACK')
+    await t.test('unvalidated customer ownership refuses Portal schema changes', async () => {
+      await db.exec("ALTER TABLE public.reservations DROP CONSTRAINT reservations_customer_id_fkey; ALTER TABLE public.reservations ADD CONSTRAINT reservations_customer_id_fkey FOREIGN KEY(customer_id) REFERENCES auth.users(id) NOT VALID")
+      await assert.rejects(run('./fixtures/202610240001_customer_portal.sql'), /Unverified reservations.customer_id/)
+      await db.exec('ROLLBACK')
+      assert.deepEqual((await db.query("SELECT to_regclass('public.customer_notifications') AS relation")).rows,
+        [{ relation: null }])
+      await db.exec('ALTER TABLE public.reservations VALIDATE CONSTRAINT reservations_customer_id_fkey')
+    })
     await run('./fixtures/202610240001_customer_portal.sql')
     await run('./fixtures/202610250002_customer_auth_provisioning.sql')
+    await t.test('incompatible order constraint refuses the overlay before policies change', async () => {
+      await db.exec("ALTER TABLE public.orders DROP CONSTRAINT orders_status_check; ALTER TABLE public.orders ADD CONSTRAINT orders_status_check CHECK(status IN ('Pending','Preparing','Ready','Served'))")
+      await assert.rejects(run(integration), /Order contract requires/)
+      await db.exec('ROLLBACK')
+      assert.deepEqual((await db.query("SELECT policyname FROM pg_policies WHERE tablename='guests'")).rows,
+        [{ policyname: 'old_public_guests' }])
+      await db.exec("ALTER TABLE public.orders DROP CONSTRAINT orders_status_check; ALTER TABLE public.orders ADD CONSTRAINT orders_status_check CHECK(status IN ('Pending','Preparing','Ready','Served','Cancelled'))")
+    })
     await run(integration)
+
+    await t.test('metadata inspection runs read-only and leaves policies unchanged', async () => {
+      const policies = async () => (await db.query(
+        'SELECT tablename,policyname,qual,with_check FROM pg_policies ORDER BY tablename,policyname')).rows
+      const before = await policies()
+      await db.exec(await read('../supabase/staging/contract-check.readonly.sql'))
+      assert.deepEqual(await policies(), before)
+      assert.equal((await db.query<{ value: string }>("SELECT current_setting('transaction_read_only') AS value")).rows[0].value, 'off')
+    })
 
     await t.test('signup ignores a requested staff role and clients cannot change membership', async () => {
       await db.query("INSERT INTO auth.users(id,raw_user_meta_data) VALUES($1,'{\"role\":\"admin\"}')", [id(31)])
@@ -46,12 +71,88 @@ test('Portal and ServerAI staging candidates compose under browser database role
       assert.equal((await useRole(21, tx => tx.query("UPDATE public.reservations SET status='Completed' WHERE id='owned'"))).affectedRows, 1)
     })
 
+    await t.test('customer RPC booking reaches staff completion, notifications and review', async () => {
+      const rpc = (actor: number, name: string, args: unknown[] = []) =>
+        useRole(actor, async tx => {
+          const placeholders = args.map((_, index) => '$' + (index + 1)).join(',')
+          const result = await tx.query<{ value: any }>(
+            'SELECT public.' + name + '(' + placeholders + ') AS value', args)
+          return result.rows[0].value
+        })
+      await db.query(
+        "INSERT INTO haysa_private.booking_policy(restaurant_id,enabled,opens_at,closes_at) VALUES($1,true,'12:00','23:30')",
+        [id(1)])
+      await rpc(11, 'customer_portal_save_profile', ['Synthetic integration customer', 'Chennai'])
+      const tomorrow = new Date()
+      tomorrow.setUTCDate(tomorrow.getUTCDate() + 1)
+      tomorrow.setUTCHours(13, 30, 0, 0)
+      const booking = await rpc(11, 'customer_portal_create_reservation',
+        [id(71), id(1), tomorrow.toISOString(), 2, 'Synthetic cross-app acceptance'])
+      assert.equal(booking.customer_id, id(11))
+      assert.equal((await useRole(21, tx => tx.query(
+        'SELECT id FROM public.reservations WHERE id=$1', [booking.id]))).rows.length, 1)
+      assert.equal((await useRole(22, tx => tx.query(
+        'SELECT id FROM public.reservations WHERE id=$1', [booking.id]))).rows.length, 0)
+      await assert.rejects(rpc(12, 'customer_portal_cancel_reservation', [booking.id, booking.version]))
+      await useRole(21, tx => tx.query(
+        "UPDATE public.reservations SET status='Seated' WHERE id=$1", [booking.id]))
+      await useRole(21, tx => tx.query(
+        "UPDATE public.reservations SET status='Completed' WHERE id=$1", [booking.id]))
+      const history = await rpc(11, 'customer_portal_reservations')
+      assert.equal(history.find((row: any) => row.id === booking.id).status, 'Completed')
+      const notifications = await rpc(11, 'customer_portal_notifications')
+      assert.ok(notifications.some((row: any) => row.reservation_id === booking.id && row.kind === 'completed'))
+      await rpc(11, 'customer_portal_review', [booking.id, 5, 'Synthetic integration review'])
+      assert.equal((await rpc(11, 'customer_portal_reservations'))
+        .find((row: any) => row.id === booking.id).review.rating, 5)
+      assert.equal((await rpc(11, 'customer_portal_loyalty')).enabled, false)
+      await assert.rejects(rpc(12, 'customer_portal_review', [booking.id, 5, 'Unauthorized']))
+    })
+
     await t.test('anonymous and customer guest access is denied; staff sees only its venue', async () => {
       await assert.rejects(useRole(null, tx => tx.query('SELECT name FROM public.guests')), /permission denied/)
       assert.deepEqual((await useRole(11, tx => tx.query('SELECT id FROM public.guests'))).rows, [])
       assert.deepEqual((await useRole(21, tx => tx.query('SELECT id FROM public.guests'))).rows, [{ id: 'guest-a' }])
       assert.equal((await useRole(21, tx => tx.query("UPDATE public.guests SET name='Altered' WHERE id='guest-b'"))).affectedRows, 0)
       await assert.rejects(useRole(21, tx => tx.query('TRUNCATE public.guests')), /permission denied/)
+    })
+
+    await t.test('staff roster denies anonymous, customer and cross-tenant writes', async () => {
+      await assert.rejects(useRole(null, tx => tx.query('SELECT * FROM public.staff')), /permission denied/)
+      assert.deepEqual((await useRole(11, tx => tx.query('SELECT id FROM public.staff'))).rows, [])
+      assert.deepEqual((await useRole(21, tx => tx.query('SELECT id FROM public.staff'))).rows, [{ id: 'employee-a' }])
+      await assert.rejects(useRole(11, tx => tx.query(
+        "INSERT INTO public.staff VALUES('forged',$1)", [id(1)])), /row-level security/)
+      assert.equal((await useRole(21, tx => tx.query(
+        "UPDATE public.staff SET id='forged' WHERE id='employee-b'"))).affectedRows, 0)
+      await assert.rejects(useRole(21, tx => tx.query(
+        "UPDATE public.staff SET restaurant_id=$1 WHERE id='employee-a'", [id(2)])), /row-level security/)
+      await useRole(21, tx => tx.query("INSERT INTO public.staff VALUES('managed',$1)", [id(1)]))
+      assert.deepEqual((await useRole(22, tx => tx.query("SELECT id FROM public.staff WHERE id='managed'"))).rows, [])
+      await db.exec("DELETE FROM public.staff WHERE id='managed'")
+    })
+
+    await t.test('operational policies require staff and preserve manager-only roster writes', async () => {
+      await db.query("INSERT INTO auth.users(id) VALUES($1)", [id(32)])
+      // A legacy customer with a tenant must still have no operational access.
+      await db.query('UPDATE public.profiles SET restaurant_id=$1 WHERE id=$2', [id(1),id(32)])
+      const relations = ['staff','menu_items','inventory_items','inventory_movements',
+        'purchase_orders','recipes','recipe_ingredients','ai_insights']
+      for (const relation of relations) {
+        await assert.rejects(useRole(null, tx => tx.query(`SELECT id FROM public.${relation}`)), /permission denied/)
+        assert.deepEqual((await useRole(32, tx => tx.query(`SELECT id FROM public.${relation}`))).rows, [])
+        const expected = relation === 'staff' ? 'employee-a' : 'item-a'
+        assert.deepEqual((await useRole(21, tx => tx.query(`SELECT id FROM public.${relation}`))).rows, [{ id: expected }])
+        await assert.rejects(useRole(21, tx => tx.query(`UPDATE public.${relation} SET restaurant_id=$1 WHERE id=$2`, [id(2),expected])), /row-level security/)
+        await assert.rejects(useRole(21, tx => tx.query(`TRUNCATE public.${relation}`)), /permission denied/)
+      }
+      await db.query("UPDATE public.profiles SET role='staff' WHERE id=$1", [id(32)])
+      await assert.rejects(useRole(32, tx => tx.query("INSERT INTO public.staff VALUES('unauthorized',$1)", [id(1)])), /row-level security/)
+      await useRole(21, tx => tx.query("INSERT INTO public.staff VALUES('new-employee',$1)", [id(1)]))
+      assert.deepEqual((await useRole(22, tx => tx.query("SELECT id FROM public.staff WHERE id='new-employee'"))).rows, [])
+      for (const relation of ['profiles','customer_profiles','reservations','tables','restaurants']) {
+        await assert.rejects(useRole(21, tx => tx.query(`TRUNCATE public.${relation} CASCADE`)), /permission denied/)
+      }
     })
 
     await t.test('attendance validates tenant, staff reference, actor and manager role', async () => {
@@ -63,6 +164,10 @@ test('Portal and ServerAI staging candidates compose under browser database role
       await assert.rejects(insert(11,1,'employee-a',11), /row-level security/)
       await db.query("UPDATE public.profiles SET role='staff',restaurant_id=$1 WHERE id=$2", [id(1),id(31)])
       await assert.rejects(insert(31,1,'employee-a',31), /row-level security/)
+      await assert.rejects(useRole(31, tx => tx.query(
+        "INSERT INTO public.staff VALUES('self-provisioned',$1)", [id(1)])), /row-level security/)
+      assert.equal((await useRole(31, tx => tx.query(
+        "UPDATE public.staff SET id='renamed' WHERE id='employee-a'"))).affectedRows, 0)
       await insert(21,1,'employee-a',21)
       assert.deepEqual((await useRole(22, tx => tx.query('SELECT id FROM public.staff_attendance'))).rows, [])
     })

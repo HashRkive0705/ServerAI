@@ -14,16 +14,56 @@ BEGIN
      ) THEN
     RAISE EXCEPTION 'Apply both reviewed Portal candidates before ServerAI integration';
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_constraint c
+    JOIN pg_catalog.pg_attribute source ON source.attrelid = c.conrelid AND c.conkey = ARRAY[source.attnum]
+    JOIN pg_catalog.pg_attribute target ON target.attrelid = c.confrelid AND c.confkey = ARRAY[target.attnum]
+    WHERE c.conrelid = 'public.reservations'::regclass AND c.contype = 'f'
+      AND c.confrelid = 'auth.users'::regclass AND c.convalidated
+      AND source.attname = 'customer_id' AND target.attname = 'id'
+  ) THEN
+    RAISE EXCEPTION 'Validated customer ownership relationship required';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_constraint
+    WHERE conrelid = 'public.orders'::regclass AND contype = 'c'
+      AND pg_catalog.pg_get_constraintdef(oid) LIKE '%status%'
+      AND pg_catalog.pg_get_constraintdef(oid) LIKE '%Cancelled%'
+  ) OR (SELECT count(*) FROM pg_catalog.pg_attribute
+      WHERE attrelid = 'public.orders'::regclass
+        AND attname IN ('items','timeline') AND atttypid = 'jsonb'::regtype
+        AND NOT attisdropped) <> 2 THEN
+    RAISE EXCEPTION 'Order contract requires Cancelled status and JSONB items/timeline; reconcile actual catalog first';
+  END IF;
+
 END $$;
 
--- Replace permissive policies on these operational tables. Other shared tables
--- retain the Portal policies and require separate grant/catalog reconciliation.
+-- Resolve management authority from the caller's own immutable profile.
+CREATE FUNCTION haysa_private.is_manager(tenant uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path = '' AS $$
+  SELECT EXISTS (SELECT 1 FROM public.profiles p
+    WHERE p.id = auth.uid() AND p.restaurant_id = tenant
+      AND p.role::text IN ('admin','manager'));
+$$;
+REVOKE ALL ON FUNCTION haysa_private.is_manager(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION haysa_private.is_manager(uuid) TO authenticated;
+
+-- Replace operational policies that previously relied only on tenant membership.
+-- Requiring a staff role also denies customers accidentally assigned a tenant.
 DO $$
 DECLARE
   relation_name text;
   existing record;
 BEGIN
-  FOREACH relation_name IN ARRAY ARRAY['guests','staff_attendance','waitlist_entries','orders'] LOOP
+  FOREACH relation_name IN ARRAY ARRAY['guests','staff','staff_attendance','waitlist_entries','orders',
+    'menu_items','inventory_items','inventory_movements','purchase_orders',
+    'recipes','recipe_ingredients','ai_insights'] LOOP
+    IF to_regclass(format('public.%I', relation_name)) IS NULL THEN
+      IF relation_name IN ('guests','staff','staff_attendance','waitlist_entries','orders') THEN
+        RAISE EXCEPTION 'Missing required operational relation: %', relation_name;
+      END IF;
+      CONTINUE;
+    END IF;
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', relation_name);
     FOR existing IN SELECT policyname FROM pg_catalog.pg_policies
        WHERE schemaname = 'public' AND tablename = relation_name LOOP
@@ -37,12 +77,25 @@ BEGIN
     END LOOP;
     EXECUTE format('GRANT SELECT, INSERT, UPDATE ON public.%I TO authenticated', relation_name);
     EXECUTE format('CREATE POLICY haysa_staff_read ON public.%I FOR SELECT TO authenticated USING (haysa_private.is_staff(restaurant_id))', relation_name);
-    IF relation_name <> 'staff_attendance' THEN
+    IF relation_name NOT IN ('staff','staff_attendance') THEN
       EXECUTE format('CREATE POLICY haysa_staff_insert ON public.%I FOR INSERT TO authenticated WITH CHECK (haysa_private.is_staff(restaurant_id))', relation_name);
       EXECUTE format('CREATE POLICY haysa_staff_update ON public.%I FOR UPDATE TO authenticated USING (haysa_private.is_staff(restaurant_id)) WITH CHECK (haysa_private.is_staff(restaurant_id))', relation_name);
     END IF;
   END LOOP;
 END $$;
+
+-- Roster rows feed attendance authorization. Only trusted managers can write
+-- them, and their restaurant predicate must hold for both the old and new row.
+CREATE POLICY haysa_manager_staff_insert ON public.staff FOR INSERT TO authenticated
+  WITH CHECK (haysa_private.is_manager(restaurant_id));
+CREATE POLICY haysa_manager_staff_update ON public.staff FOR UPDATE TO authenticated
+  USING (haysa_private.is_manager(restaurant_id))
+  WITH CHECK (haysa_private.is_manager(restaurant_id));
+
+-- RLS does not constrain TRUNCATE. Remove administration privileges retained
+-- by the Portal-era table grants without changing its scoped CRUD policies.
+REVOKE TRUNCATE, REFERENCES, TRIGGER ON public.profiles, public.customer_profiles,
+  public.reservations, public.tables, public.restaurants FROM PUBLIC, anon, authenticated;
 
 CREATE FUNCTION haysa_private.can_manage_attendance(tenant uuid, member_id text)
 RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path = '' AS $$

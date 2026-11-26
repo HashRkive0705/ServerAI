@@ -14,16 +14,28 @@ BEGIN
   END LOOP;
   -- Existing customer_id must reference the verified Auth identity, not an
   -- unknown CRM/profile mapping. Otherwise a reviewed adapter is necessary.
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint c JOIN pg_attribute a
-      ON a.attrelid=c.conrelid AND a.attnum=ANY(c.conkey)
+  IF NOT EXISTS (
+      SELECT 1 FROM pg_catalog.pg_constraint c
+      JOIN pg_catalog.pg_attribute source
+        ON source.attrelid=c.conrelid AND c.conkey=ARRAY[source.attnum]
+      JOIN pg_catalog.pg_attribute target
+        ON target.attrelid=c.confrelid AND c.confkey=ARRAY[target.attnum]
       WHERE c.conrelid='public.reservations'::regclass AND c.contype='f'
-      AND c.confrelid='auth.users'::regclass AND a.attname='customer_id') THEN
+        AND c.confrelid='auth.users'::regclass AND c.convalidated
+        AND source.attname='customer_id' AND target.attname='id'
+  ) THEN
     RAISE EXCEPTION 'Unverified reservations.customer_id -> auth.users relationship';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint c JOIN pg_attribute a
-      ON a.attrelid=c.conrelid AND a.attnum=ANY(c.conkey)
+  IF NOT EXISTS (
+      SELECT 1 FROM pg_catalog.pg_constraint c
+      JOIN pg_catalog.pg_attribute source
+        ON source.attrelid=c.conrelid AND c.conkey=ARRAY[source.attnum]
+      JOIN pg_catalog.pg_attribute target
+        ON target.attrelid=c.confrelid AND c.confkey=ARRAY[target.attnum]
       WHERE c.conrelid='public.profiles'::regclass AND c.contype='f'
-      AND c.confrelid='auth.users'::regclass AND a.attname='id') THEN
+        AND c.confrelid='auth.users'::regclass AND c.convalidated
+        AND source.attname='id' AND target.attname='id'
+  ) THEN
     RAISE EXCEPTION 'Unverified profiles.id -> auth.users relationship';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public'

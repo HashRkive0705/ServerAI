@@ -25,3 +25,17 @@ INSERT INTO public.waitlist_entries VALUES
 ('party-b','00000000-0000-0000-0000-000000000002','Party B',2,'Waiting');
 INSERT INTO public.orders(id, restaurant_id, status, items) VALUES
 ('order-a','00000000-0000-0000-0000-000000000001','Pending','[{"name":"Soup","quantity":1,"price":10}]');
+
+-- Minimal operational shapes exercise policies, not a claimed production export.
+DO $$
+DECLARE relation_name text;
+BEGIN
+  FOREACH relation_name IN ARRAY ARRAY['menu_items','inventory_items','inventory_movements',
+    'purchase_orders','recipes','recipe_ingredients','ai_insights'] LOOP
+    EXECUTE format('CREATE TABLE public.%I (id text PRIMARY KEY, restaurant_id uuid NOT NULL REFERENCES public.restaurants, name text)', relation_name);
+    EXECUTE format('GRANT ALL ON public.%I TO anon,authenticated',relation_name);
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY',relation_name);
+    EXECUTE format('CREATE POLICY legacy_tenant_only ON public.%I TO authenticated USING (restaurant_id = (SELECT restaurant_id FROM public.profiles WHERE id=auth.uid())) WITH CHECK (restaurant_id = (SELECT restaurant_id FROM public.profiles WHERE id=auth.uid()))',relation_name);
+    EXECUTE format('INSERT INTO public.%I VALUES (''item-a'',''00000000-0000-0000-0000-000000000001'',''A''),(''item-b'',''00000000-0000-0000-0000-000000000002'',''B'')',relation_name);
+  END LOOP;
+END $$;

@@ -1,6 +1,7 @@
 -- Catalog inspection only. Run against a verified connection with read-only access.
 BEGIN READ ONLY;
-SELECT current_setting('transaction_read_only') AS transaction_read_only;
+SELECT current_database(), current_user,
+       current_setting('transaction_read_only') AS transaction_read_only;
 SELECT c.oid::regclass AS relation, a.attname AS column_name,
        pg_catalog.format_type(a.atttypid,a.atttypmod) AS type,
        a.attnotnull AS required, pg_catalog.pg_get_expr(d.adbin,d.adrelid) AS column_default
@@ -13,8 +14,13 @@ WHERE n.nspname='public' AND c.relname IN ('orders','reservations','tables','wai
 ORDER BY relation,a.attnum;
 SELECT conrelid::regclass AS relation, conname, pg_catalog.pg_get_constraintdef(oid) AS definition
 FROM pg_catalog.pg_constraint
-WHERE conrelid IN ('public.orders'::regclass,'public.reservations'::regclass,'public.tables'::regclass,
-  'public.waitlist_entries'::regclass,'public.staff_attendance'::regclass,'public.profiles'::regclass)
+WHERE conrelid IN (
+  SELECT c.oid FROM pg_catalog.pg_class c
+  JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+  WHERE n.nspname='public'
+    AND c.relname IN ('orders','reservations','tables','waitlist_entries',
+      'staff_attendance','staff','profiles','customer_profiles','guests')
+)
 ORDER BY relation,conname;
 SELECT c.oid::regclass AS relation,t.tgname,t.tgenabled,pg_catalog.pg_get_triggerdef(t.oid) AS definition
 FROM pg_catalog.pg_trigger t JOIN pg_catalog.pg_class c ON c.oid=t.tgrelid
@@ -31,4 +37,20 @@ WHERE n.nspname='public' AND c.relname IN ('orders','reservations','tables','wai
 ORDER BY c.relname;
 SELECT pubname,tablename FROM pg_catalog.pg_publication_tables
 WHERE schemaname='public' AND tablename IN ('orders','reservations','tables','waitlist_entries','customer_notifications');
+-- Definitions can contain embedded literals. Review privately before sharing.
+SELECT n.nspname,p.proname,p.prosecdef,p.proconfig,p.proacl,
+       pg_catalog.pg_get_userbyid(p.proowner) AS owner,
+       pg_catalog.pg_get_functiondef(p.oid) AS definition
+FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
+WHERE p.prokind='f' AND (n.nspname='haysa_private'
+  OR (n.nspname='public' AND (p.proname='handle_new_user'
+    OR p.proname LIKE 'customer_portal_%' OR p.proname LIKE 'serverai_%')))
+ORDER BY n.nspname,p.proname,p.oid;
+SELECT parent.rolname AS granted_role, child.rolname AS member,
+       membership.admin_option
+FROM pg_catalog.pg_auth_members membership
+JOIN pg_catalog.pg_roles parent ON parent.oid=membership.roleid
+JOIN pg_catalog.pg_roles child ON child.oid=membership.member
+WHERE parent.rolname IN ('anon','authenticated','haysa_customer_api')
+   OR child.rolname IN ('anon','authenticated','authenticator','haysa_customer_api');
 ROLLBACK;
