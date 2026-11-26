@@ -77,3 +77,8 @@ or the seating RPC behind. The read-only catalog report includes indirect
 role memberships, bypass flags, effective administrative grants, column ACLs
 and default ACLs. This is a staging safeguard; hosted verification and review
 of other relations, functions and sequence privileges remain required.
+
+Browser membership in privileged API, superuser, BYPASSRLS or covered table
+owner roles is rejected conservatively, including NOINHERIT memberships.
+The gate checks column-level REFERENCES as well as table-level privileges.
+Regression tests cover NOINHERIT API membership and inherited column grants.

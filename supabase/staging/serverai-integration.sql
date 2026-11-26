@@ -9,6 +9,14 @@ BEGIN
       WHERE rolname IN ('anon','authenticated') AND (rolsuper OR rolbypassrls)) THEN
     RAISE EXCEPTION 'Browser roles must not bypass row-level security';
   END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_roles browser CROSS JOIN pg_catalog.pg_roles privileged
+    WHERE browser.rolname IN ('anon','authenticated')
+      AND (privileged.rolsuper OR privileged.rolbypassrls OR privileged.rolname='haysa_customer_api')
+      AND pg_catalog.pg_has_role(browser.oid, privileged.oid, 'MEMBER')
+  ) THEN
+    RAISE EXCEPTION 'Browser roles must not be members of privileged database roles';
+  END IF;
   IF to_regprocedure('haysa_private.is_staff(uuid)') IS NULL
      OR to_regprocedure('public.customer_portal_reservations()') IS NULL
      OR NOT EXISTS (
@@ -185,9 +193,9 @@ BEGIN
       'recipes','recipe_ingredients','ai_insights')
   LOOP
     FOREACH browser_role IN ARRAY ARRAY['anon','authenticated'] LOOP
-      IF pg_catalog.pg_has_role(browser_role, relation.relowner, 'USAGE')
+      IF pg_catalog.pg_has_role(browser_role, relation.relowner, 'MEMBER')
          OR pg_catalog.has_table_privilege(browser_role, relation.oid, 'TRUNCATE')
-         OR pg_catalog.has_table_privilege(browser_role, relation.oid, 'REFERENCES')
+         OR pg_catalog.has_any_column_privilege(browser_role, relation.oid, 'REFERENCES')
          OR pg_catalog.has_table_privilege(browser_role, relation.oid, 'TRIGGER') THEN
         RAISE EXCEPTION 'Unsafe effective administrative privileges for % on %; review inherited grants and ownership', browser_role, relation.name;
       END IF;

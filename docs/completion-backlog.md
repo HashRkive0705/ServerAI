@@ -13,7 +13,7 @@ before preparing an overlapping ServerAI migration.
 | Critical | Recover cloud work and reconcile contract | Shared | Blocked | 12 | Obtain Git bundle or checkout and compare against both baselines |
 | Critical | Fresh metadata and isolated staging | Shared | Blocked | 18 | Restore read-only MCP access and obtain separate staging project; verify refs and catalog |
 | Critical | Signup, role and tenant security | Shared | Portal candidate composed and isolated signup tested | 18 | Reconcile Portal candidates; test trusted staff enrollment and denied self-promotion |
-| Critical | Shared grants and RLS | Shared | Twelve operational tables and roster roles hardened; hosted catalog pending | 15 | Stage policy diff; deny anonymous and cross-tenant access to reservations, profiles, guests and attendance |
+| Critical | Shared grants and RLS | Shared | Operational RLS, inherited privilege and privileged membership gates tested; hosted catalog pending | 15 | Stage policy diff; deny anonymous and cross-tenant access to reservations, profiles, guests and attendance |
 | Critical | Type checks, dependencies and CI | Both apps | ServerAI local checks; Portal advisory and CI pending | 10 | Both pinned revisions pass on a clean runner with reviewed advisory results |
 | High | POS and KDS persistence | ServerAI | Isolated order and kitchen persistence passed; hosted acceptance pending | 17 | Verify order constraint and Realtime publication; two terminals observe committed changes |
 | Critical | Reservations, seating and waitlist | Shared | Customer RPC to staff completion and review tested; native cross-app races pending | 17 | Confirm stale write, trigger and double-allocation behavior under native concurrency |
@@ -39,3 +39,18 @@ Reservation updates compare the previous status and rely on existing database
 triggers for table and guest synchronization. Verify trigger effects in staging.
 No hosted write, deployment, provider verification or cross-device acceptance
 is recorded by this checkpoint.
+
+## Security verification checkpoint (2026-11-27)
+
+The local composed Portal/ServerAI suite passes 19 checks, including signup
+self-promotion denial, cross-tenant access, customer booking through staff
+completion and review, inherited TRUNCATE rollback, privileged NOINHERIT
+membership rejection, and inherited column REFERENCES rejection. Type checks
+and production build pass; npm audit reports zero vulnerabilities. These are
+local synthetic checks, not hosted acceptance.
+
+Hosted catalog review, separate staging project identity, native PostgreSQL
+concurrency, real JWT/PostgREST, Auth delivery and Realtime acceptance remain
+blocked by unavailable staging access/runtime. No production SQL was applied.
+The cloud management/forecasting branch is still absent from GitHub; preserve
+its original commits if recovered before integration.

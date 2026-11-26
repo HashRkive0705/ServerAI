@@ -60,6 +60,18 @@ test('Portal and ServerAI staging candidates compose under browser database role
       await db.exec('ROLLBACK')
       await db.exec('ALTER ROLE authenticated NOBYPASSRLS')
     })
+    await t.test('NOINHERIT membership cannot expose the privileged customer API role', async () => {
+      await db.exec('ALTER ROLE authenticated NOINHERIT; GRANT haysa_customer_api TO authenticated')
+      await assert.rejects(run(integration), /must not be members of privileged/)
+      await db.exec('ROLLBACK')
+      await db.exec('REVOKE haysa_customer_api FROM authenticated; ALTER ROLE authenticated INHERIT')
+    })
+    await t.test('inherited column REFERENCES grants cannot bypass the administrative gate', async () => {
+      await db.exec('CREATE ROLE legacy_reference NOLOGIN; GRANT legacy_reference TO authenticated; GRANT REFERENCES(id) ON public.guests TO legacy_reference')
+      await assert.rejects(run(integration), /Unsafe effective administrative privileges/)
+      await db.exec('ROLLBACK')
+      await db.exec('REVOKE REFERENCES(id) ON public.guests FROM legacy_reference; REVOKE legacy_reference FROM authenticated; DROP ROLE legacy_reference')
+    })
     await run(integration)
 
     await t.test('metadata inspection runs read-only and leaves policies unchanged', async () => {

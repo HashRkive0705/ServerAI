@@ -62,9 +62,9 @@ FROM pg_catalog.pg_roles browser CROSS JOIN pg_catalog.pg_roles inherited
 WHERE browser.rolname IN ('anon','authenticated') AND browser.oid <> inherited.oid
   AND pg_catalog.pg_has_role(browser.oid,inherited.oid,'MEMBER');
 SELECT browser.rolname, c.oid::regclass AS relation,
-       pg_catalog.pg_has_role(browser.oid,c.relowner,'USAGE') AS inherits_owner,
+       pg_catalog.pg_has_role(browser.oid,c.relowner,'MEMBER') AS member_of_owner,
        pg_catalog.has_table_privilege(browser.oid,c.oid,'TRUNCATE') AS can_truncate,
-       pg_catalog.has_table_privilege(browser.oid,c.oid,'REFERENCES') AS can_reference,
+       pg_catalog.has_any_column_privilege(browser.oid,c.oid,'REFERENCES') AS can_reference,
        pg_catalog.has_table_privilege(browser.oid,c.oid,'TRIGGER') AS can_trigger
 FROM pg_catalog.pg_roles browser CROSS JOIN pg_catalog.pg_class c
 JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
