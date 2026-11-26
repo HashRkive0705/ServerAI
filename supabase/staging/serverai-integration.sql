@@ -5,6 +5,10 @@ BEGIN
   IF current_setting('haysa.environment', true) IS DISTINCT FROM 'isolated-staging' THEN
     RAISE EXCEPTION 'ServerAI integration requires isolated staging';
   END IF;
+  IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles
+      WHERE rolname IN ('anon','authenticated') AND (rolsuper OR rolbypassrls)) THEN
+    RAISE EXCEPTION 'Browser roles must not bypass row-level security';
+  END IF;
   IF to_regprocedure('haysa_private.is_staff(uuid)') IS NULL
      OR to_regprocedure('public.customer_portal_reservations()') IS NULL
      OR NOT EXISTS (
@@ -167,4 +171,27 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.serverai_seat_waitlist(uuid,text,text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.serverai_seat_waitlist(uuid,text,text) TO authenticated;
+-- Table REVOKE cannot remove privileges inherited from another role. Refuse
+-- the entire candidate rather than silently leave an RLS-bypassing grant.
+DO $$
+DECLARE relation record; browser_role text;
+BEGIN
+  FOR relation IN SELECT c.oid, c.relowner, c.oid::regclass AS name
+    FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='public' AND c.relname IN (
+      'profiles','customer_profiles','reservations','tables','restaurants',
+      'guests','staff','staff_attendance','waitlist_entries','orders',
+      'menu_items','inventory_items','inventory_movements','purchase_orders',
+      'recipes','recipe_ingredients','ai_insights')
+  LOOP
+    FOREACH browser_role IN ARRAY ARRAY['anon','authenticated'] LOOP
+      IF pg_catalog.pg_has_role(browser_role, relation.relowner, 'USAGE')
+         OR pg_catalog.has_table_privilege(browser_role, relation.oid, 'TRUNCATE')
+         OR pg_catalog.has_table_privilege(browser_role, relation.oid, 'REFERENCES')
+         OR pg_catalog.has_table_privilege(browser_role, relation.oid, 'TRIGGER') THEN
+        RAISE EXCEPTION 'Unsafe effective administrative privileges for % on %; review inherited grants and ownership', browser_role, relation.name;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
 COMMIT;

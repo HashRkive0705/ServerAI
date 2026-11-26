@@ -65,3 +65,15 @@ Remaining sequence, function, default and inherited grants require the current
 catalog before release. The order guard checks for a Cancelled status check and
 JSONB items/timeline. It refuses incompatible catalogs before policy changes;
 this is an initial compatibility check, not a proof of every runtime constraint.
+
+## Effective privilege gate
+
+The candidate rejects browser roles configured with SUPERUSER or BYPASSRLS.
+After revoking direct administrative grants it checks effective ownership,
+TRUNCATE, REFERENCES and TRIGGER privileges on covered tables, including
+inherited grants. Any unsafe result rolls back the entire candidate. The
+isolated suite proves inherited TRUNCATE rejects without leaving new policies
+or the seating RPC behind. The read-only catalog report includes indirect
+role memberships, bypass flags, effective administrative grants, column ACLs
+and default ACLs. This is a staging safeguard; hosted verification and review
+of other relations, functions and sequence privileges remain required.

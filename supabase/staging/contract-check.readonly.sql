@@ -53,4 +53,27 @@ JOIN pg_catalog.pg_roles parent ON parent.oid=membership.roleid
 JOIN pg_catalog.pg_roles child ON child.oid=membership.member
 WHERE parent.rolname IN ('anon','authenticated','haysa_customer_api')
    OR child.rolname IN ('anon','authenticated','authenticator','haysa_customer_api');
+-- Include indirect role memberships, role bypass flags and effective grants.
+SELECT rolname,rolsuper,rolbypassrls,rolinherit FROM pg_catalog.pg_roles
+WHERE rolname IN ('anon','authenticated','authenticator','haysa_customer_api');
+SELECT browser.rolname AS browser_role, inherited.rolname AS reachable_role,
+       pg_catalog.pg_has_role(browser.oid,inherited.oid,'USAGE') AS inherited_now
+FROM pg_catalog.pg_roles browser CROSS JOIN pg_catalog.pg_roles inherited
+WHERE browser.rolname IN ('anon','authenticated') AND browser.oid <> inherited.oid
+  AND pg_catalog.pg_has_role(browser.oid,inherited.oid,'MEMBER');
+SELECT browser.rolname, c.oid::regclass AS relation,
+       pg_catalog.pg_has_role(browser.oid,c.relowner,'USAGE') AS inherits_owner,
+       pg_catalog.has_table_privilege(browser.oid,c.oid,'TRUNCATE') AS can_truncate,
+       pg_catalog.has_table_privilege(browser.oid,c.oid,'REFERENCES') AS can_reference,
+       pg_catalog.has_table_privilege(browser.oid,c.oid,'TRIGGER') AS can_trigger
+FROM pg_catalog.pg_roles browser CROSS JOIN pg_catalog.pg_class c
+JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+WHERE browser.rolname IN ('anon','authenticated') AND n.nspname='public'
+  AND c.relkind IN ('r','p');
+SELECT n.nspname,c.relname,a.attname,a.attacl
+FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid=a.attrelid
+JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+WHERE n.nspname='public' AND a.attnum>0 AND NOT a.attisdropped AND a.attacl IS NOT NULL;
+SELECT defaclrole::regrole,defaclnamespace::regnamespace,defaclobjtype,defaclacl
+FROM pg_catalog.pg_default_acl;
 ROLLBACK;

@@ -44,6 +44,22 @@ test('Portal and ServerAI staging candidates compose under browser database role
         [{ policyname: 'old_public_guests' }])
       await db.exec("ALTER TABLE public.orders DROP CONSTRAINT orders_status_check; ALTER TABLE public.orders ADD CONSTRAINT orders_status_check CHECK(status IN ('Pending','Preparing','Ready','Served','Cancelled'))")
     })
+    await t.test('inherited administrative grants reject and roll back the entire overlay', async () => {
+      await db.exec('CREATE ROLE legacy_operator NOLOGIN; GRANT legacy_operator TO authenticated; GRANT TRUNCATE ON public.guests TO legacy_operator')
+      await assert.rejects(run(integration), /Unsafe effective administrative privileges/)
+      await db.exec('ROLLBACK')
+      assert.deepEqual((await db.query("SELECT policyname FROM pg_policies WHERE tablename='guests'")).rows,
+        [{ policyname: 'old_public_guests' }])
+      assert.deepEqual((await db.query("SELECT to_regprocedure('public.serverai_seat_waitlist(uuid,text,text)') AS rpc")).rows,
+        [{ rpc: null }])
+      await db.exec('REVOKE TRUNCATE ON public.guests FROM legacy_operator; REVOKE legacy_operator FROM authenticated; DROP ROLE legacy_operator')
+    })
+    await t.test('browser roles with BYPASSRLS are rejected before any policy change', async () => {
+      await db.exec('ALTER ROLE authenticated BYPASSRLS')
+      await assert.rejects(run(integration), /Browser roles must not bypass/)
+      await db.exec('ROLLBACK')
+      await db.exec('ALTER ROLE authenticated NOBYPASSRLS')
+    })
     await run(integration)
 
     await t.test('metadata inspection runs read-only and leaves policies unchanged', async () => {
