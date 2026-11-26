@@ -20,14 +20,14 @@ const booking = (request, venue) => `SELECT public.customer_portal_create_reserv
   '${id(request)}', '${id(venue)}',
   to_char((now() AT TIME ZONE 'UTC')::date + interval '1 day 13 hours 30 minutes', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 2);`
 
-async function waitForCompetitor() {
+async function waitForCompetitor(waitEvent) {
   for (let attempt = 0; attempt < 40; attempt++) {
     if (await scalar(`SELECT EXISTS (SELECT FROM pg_stat_activity
       WHERE application_name = 'haysa-booking-competitor'
-        AND wait_event_type = 'Lock' AND wait_event = 'advisory')`)) return
+        AND wait_event_type = 'Lock' AND wait_event = '${waitEvent}')`)) return
     await delay(100)
   }
-  assert.fail('Competing allocation did not wait for the restaurant lock')
+  assert.fail(`Competing operation did not wait for the ${waitEvent} lock`)
 }
 
 try {
@@ -44,6 +44,7 @@ try {
     './fixtures/202610240001_customer_portal.sql',
     './fixtures/202610250002_customer_auth_provisioning.sql',
     '../supabase/staging/serverai-integration.sql',
+    '../supabase/staging/serverai-inventory-receipts.sql',
   ]) await admin.query(await read(file))
   const report = await admin.query(await read('../supabase/staging/security-acceptance.readonly.sql'))
   assert.deepEqual(report.flatMap(result => result.rows), [])
@@ -59,7 +60,7 @@ try {
   await admin.query(`BEGIN; ${actor(12)} ${booking(72, 2)} COMMIT;`)
   const outcome = competitor.query(`BEGIN; ${actor(12)} ${booking(73, 1)} COMMIT;`)
     .then(() => null, error => error)
-  await waitForCompetitor()
+  await waitForCompetitor('advisory')
   await holder.query('COMMIT')
   const denied = await outcome
   assert.equal(denied?.code, '23P01', denied?.message)
@@ -94,14 +95,26 @@ try {
   const seating = competitor.query(`BEGIN; ${actor(22)}
     SELECT public.serverai_seat_waitlist('${id(2)}', 'party-race', 'synthetic-table-b'); COMMIT;`)
     .then(() => null, error => error)
-  await waitForCompetitor()
+  await waitForCompetitor('advisory')
   await holder.query('COMMIT')
   assert.equal((await seating)?.code, '23P01')
   assert.equal(await scalar(`SELECT status || ':' || current_guest FROM public.tables
     WHERE id = 'synthetic-table-b'`), 'Occupied:Party B')
   assert.equal(await scalar(`SELECT string_agg(status, ':' ORDER BY id)
     FROM public.waitlist_entries WHERE id IN ('party-b', 'party-race')`), 'Seated:Waiting')
-  console.log('Native PostgreSQL migrations, lifecycle, tenant isolation, booking and atomic seating passed')
+  await competitor.query('ROLLBACK')
+  await holder.query(`BEGIN; ${actor(21)}
+    SELECT public.serverai_receive_inventory('${id(1)}', 'item-a', 4, '${id(86)}');`)
+  const receipt = competitor.query(`BEGIN; ${actor(21)}
+    SELECT public.serverai_receive_inventory('${id(1)}', 'item-a', 7, '${id(87)}'); COMMIT;`)
+    .then(() => null, error => error)
+  await waitForCompetitor('transactionid')
+  await holder.query('COMMIT')
+  assert.equal(await receipt, null)
+  assert.equal(await scalar("SELECT current_stock FROM public.inventory_items WHERE id = 'item-a'"), '12')
+  assert.equal(await scalar(`SELECT sum(quantity_change) FROM public.inventory_movements
+    WHERE id IN ('${id(86)}', '${id(87)}')`), '11')
+  console.log('Native PostgreSQL migrations, reservation lifecycle, atomic seating and inventory receipts passed')
 } finally {
   await Promise.allSettled([holder.end(), competitor.end(), admin.end()])
 }

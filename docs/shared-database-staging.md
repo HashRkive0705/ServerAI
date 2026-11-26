@@ -117,7 +117,7 @@ record that dependency before applying the Portal or ServerAI candidates.
    succeeded and retain the previous application revisions.
 3. Run the reviewed Portal SQL files `202610240001_customer_portal.sql` and
    `202610250002_customer_auth_provisioning.sql`, followed by
-   `serverai-integration.sql`, in that order. Use one verified staging
+   `serverai-integration.sql` and `serverai-inventory-receipts.sql`, in that order. Use one verified staging
    connection with `-X -v ON_ERROR_STOP=1`, set
    `haysa.environment = 'isolated-staging'` in that session, and run each file
    once. Each file owns its transaction. Stop on the first failure. If a
@@ -140,6 +140,10 @@ record that dependency before applying the Portal or ServerAI candidates.
    staff JWT, including a valid local recipe and foreign menu and inventory
    inputs. Confirm the reservation triggers still synchronize guest and table
    state and that direct trigger RPC calls are denied.
+   Receive stock in two staff sessions and retry one receipt with its
+   original request ID. Confirm stock increases once per distinct receipt,
+   two movements are visible only within the owning restaurant, and a denied
+   or failed receipt leaves neither a stock change nor a movement.
 6. Race two independent customer sessions for the last eligible table at
    the same slot. Verify one allocation commits and the failed request leaves
    no orphaned reservation or side effects. Repeat with waitlist seating
@@ -160,7 +164,14 @@ The native test runs the shared fixtures, both Portal candidates, the ServerAI
 overlay, and the privilege acceptance report. It uses independent connections
 to verify booking contention, independent venue allocation, and atomic
 waitlist seating. It also exercises staff completion, customer notifications,
-and review persistence. The identities are synthetic.
+review persistence, and concurrent inventory receipts. The identities are synthetic.
+
+Apply the receipt migration before enabling the updated ServerAI restock UI
+in staging. The receipt uses invoker RLS and records a manual restock in the
+existing movement table. A retry with the same request ID and inputs returns
+current stock without incrementing it again. The browser retains the request
+ID while the screen is open. Purchase-order receiving, consumption, and
+full ledger reconciliation are separate workflows.
 
 Use an empty PostgreSQL 17 cluster listening on loopback. With Docker, from
 the repository root after `npm ci`:

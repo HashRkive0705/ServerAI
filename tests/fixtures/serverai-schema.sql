@@ -30,7 +30,7 @@ INSERT INTO public.orders(id, restaurant_id, status, items) VALUES
 DO $$
 DECLARE relation_name text;
 BEGIN
-  FOREACH relation_name IN ARRAY ARRAY['menu_items','inventory_items','inventory_movements',
+  FOREACH relation_name IN ARRAY ARRAY['menu_items',
     'purchase_orders','recipes','recipe_ingredients','ai_insights'] LOOP
     EXECUTE format('CREATE TABLE public.%I (id text PRIMARY KEY, restaurant_id uuid NOT NULL REFERENCES public.restaurants, name text)', relation_name);
     EXECUTE format('GRANT ALL ON public.%I TO anon,authenticated',relation_name);
@@ -39,3 +39,19 @@ BEGIN
     EXECUTE format('INSERT INTO public.%I VALUES (''item-a'',''00000000-0000-0000-0000-000000000001'',''A''),(''item-b'',''00000000-0000-0000-0000-000000000002'',''B'')',relation_name);
   END LOOP;
 END $$;
+
+CREATE TABLE public.inventory_items (
+  id text PRIMARY KEY, restaurant_id uuid NOT NULL REFERENCES public.restaurants, name text NOT NULL,
+  current_stock numeric NOT NULL, min_stock numeric NOT NULL, status text NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE public.inventory_movements (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), restaurant_id uuid NOT NULL REFERENCES public.restaurants,
+  inventory_item_id text NOT NULL REFERENCES public.inventory_items,
+  quantity_change numeric NOT NULL, reason text NOT NULL
+);
+INSERT INTO public.inventory_items (id, restaurant_id, name, current_stock, min_stock, status) VALUES
+('item-a','00000000-0000-0000-0000-000000000001','A',1,5,'Low Stock'),
+('item-b','00000000-0000-0000-0000-000000000002','B',8,5,'In Stock');
+INSERT INTO public.inventory_movements (id, restaurant_id, inventory_item_id, quantity_change, reason)
+VALUES ('00000000-0000-0000-0000-000000000082','00000000-0000-0000-0000-000000000001','item-a',1,'Opening balance');

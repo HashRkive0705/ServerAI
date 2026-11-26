@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from './lib/supabase'
 import { completeOrderLine, orderStatusPatch } from './lib/orderWorkflow'
 import { useAuth } from './context/AuthContext'
@@ -1129,171 +1129,36 @@ useEffect(() => {
   // INVENTORY HANDLERS
   // -------------------------
 
-  const handleRestockItem =
-    async (
-      id: string,
-      amount: number
-    ) => {
-      if (!restaurantId) {
-        alert(
-          'Restaurant not found.'
-        )
+  const pendingInventoryReceipts = useRef(new Map<string, string>())
 
-        throw new Error(
-          'Restaurant not found.'
-        )
-      }
-
-      if (
-        !amount ||
-        amount <= 0
-      ) {
-        alert(
-          'Please enter a valid restock quantity.'
-        )
-
-        throw new Error(
-          'Invalid restock quantity.'
-        )
-      }
-
-      const {
-        data: item,
-        error: fetchError
-      } = await supabase
-        .from('inventory_items')
-        .select(
-          'id, current_stock, min_stock'
-        )
-        .eq(
-          'id',
-          id
-        )
-        .eq(
-          'restaurant_id',
-          restaurantId
-        )
-        .single()
-
-      if (
-        fetchError ||
-        !item
-      ) {
-        console.error(
-          'Failed to find inventory item:',
-          fetchError
-        )
-
-        alert(
-          'Could not find this inventory item.'
-        )
-
-        throw new Error(
-          'Inventory item not found.'
-        )
-      }
-
-      const newStock =
-        Number(
-          item.current_stock
-        ) +
-        Number(amount)
-
-      const minStock =
-        Number(
-          item.min_stock
-        )
-
-      let newStatus:
-        InventoryItem['status']
-
-      if (
-        newStock <= 0
-      ) {
-        newStatus =
-          'Out of Stock'
-      } else if (
-        newStock <=
-        minStock
-      ) {
-        newStatus =
-          'Low Stock'
-      } else {
-        newStatus =
-          'In Stock'
-      }
-
-      const {
-        data: updatedItem,
-        error: updateError
-      } = await supabase
-        .from('inventory_items')
-        .update({
-          current_stock:
-            newStock,
-          status:
-            newStatus
-        })
-        .eq(
-          'id',
-          id
-        )
-        .eq(
-          'restaurant_id',
-          restaurantId
-        )
-        .select(
-          'id, current_stock, min_stock, status'
-        )
-        .single()
-
-      if (
-        updateError ||
-        !updatedItem
-      ) {
-        console.error(
-          'Failed to restock inventory item:',
-          updateError
-        )
-
-        alert(
-          'Failed to restock item. Please try again.'
-        )
-
-        throw new Error(
-          'Failed to update inventory.'
-        )
-      }
-
-      setInventory(prev =>
-        prev.map(i =>
-          i.id === id
-            ? {
-                ...i,
-                currentStock:
-                  Number(
-                    updatedItem.current_stock
-                  ),
-                minStock:
-                  Number(
-                    updatedItem.min_stock
-                  ),
-                status:
-                  updatedItem.status
-              }
-            : i
-        )
-      )
-
-      alert(
-        `Successfully restocked ${amount} ${
-          inventory.find(
-            i => i.id === id
-          )?.unit ??
-          'units'
-        }.`
-      )
+  const handleRestockItem = async (id: string, amount: number) => {
+    if (!restaurantId || !Number.isFinite(amount) || amount <= 0) {
+      throw new Error('Select an inventory item and enter a positive quantity.')
     }
+
+    const key = JSON.stringify([restaurantId, id, amount])
+    const requestId = pendingInventoryReceipts.current.get(key) ?? crypto.randomUUID()
+    pendingInventoryReceipts.current.set(key, requestId)
+    const { data, error } = await supabase.rpc('serverai_receive_inventory', {
+      p_restaurant_id: restaurantId,
+      p_item_id: id,
+      p_quantity: amount,
+      p_request_id: requestId
+    }).single<{ id: string; current_stock: number; min_stock: number; status: InventoryItem['status'] }>()
+
+    if (error || !data) {
+      console.error('Failed to restock inventory item:', error)
+      throw new Error('The receipt could not be confirmed. Retry with the same quantity.')
+    }
+
+    pendingInventoryReceipts.current.delete(key)
+    setInventory(items => items.map(item => item.id === data.id ? {
+      ...item,
+      currentStock: Number(data.current_stock),
+      minStock: Number(data.min_stock),
+      status: data.status
+    } : item))
+  }
 
   const handlePlacePurchaseOrder =
     async (

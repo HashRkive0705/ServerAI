@@ -227,7 +227,7 @@ test('Portal and ServerAI staging candidates compose under browser database role
       for (const relation of relations) {
         await assert.rejects(useRole(null, tx => tx.query(`SELECT id FROM public.${relation}`)), /permission denied/)
         assert.deepEqual((await useRole(32, tx => tx.query(`SELECT id FROM public.${relation}`))).rows, [])
-        const expected = relation === 'staff' ? 'employee-a' : 'item-a'
+        const expected = relation === 'staff' ? 'employee-a' : relation === 'inventory_movements' ? id(82) : 'item-a'
         assert.deepEqual((await useRole(21, tx => tx.query(`SELECT id FROM public.${relation}`))).rows, [{ id: expected }])
         await assert.rejects(useRole(21, tx => tx.query(`UPDATE public.${relation} SET restaurant_id=$1 WHERE id=$2`, [id(2),expected])), /row-level security/)
         await assert.rejects(useRole(21, tx => tx.query(`TRUNCATE public.${relation}`)), /permission denied/)
@@ -239,6 +239,26 @@ test('Portal and ServerAI staging candidates compose under browser database role
       for (const relation of ['profiles','customer_profiles','reservations','tables','restaurants']) {
         await assert.rejects(useRole(21, tx => tx.query(`TRUNCATE public.${relation} CASCADE`)), /permission denied/)
       }
+    })
+
+    await t.test('inventory receipts are tenant scoped, idempotent and atomic', async () => {
+      await run('../supabase/staging/serverai-inventory-receipts.sql')
+      const receive = (user: number | null, tenant: number, item: string, quantity: number | string, request: number) =>
+        useRole(user, tx => tx.query('SELECT * FROM public.serverai_receive_inventory($1,$2,$3,$4)',
+          [id(tenant), item, quantity, id(request)]))
+      await assert.rejects(receive(null, 1, 'item-a', 5, 83), /permission denied/)
+      await assert.rejects(receive(11, 1, 'item-a', 5, 83), /Staff membership/)
+      await assert.rejects(receive(22, 1, 'item-a', 5, 83), /Staff membership/)
+      await assert.rejects(receive(21, 1, 'item-b', 5, 83), /unavailable/)
+      await assert.rejects(receive(21, 1, 'item-a', 'NaN', 83), /positive finite/)
+      const expected = [{ id: 'item-a', current_stock: '6', min_stock: '5', status: 'In Stock' }]
+      assert.deepEqual((await receive(21, 1, 'item-a', 5, 83)).rows, expected)
+      assert.deepEqual((await receive(21, 1, 'item-a', 5, 83)).rows, expected)
+      await assert.rejects(receive(21, 1, 'item-a', 6, 83), /already used/)
+      await db.exec('ALTER TABLE public.inventory_items ADD CHECK (current_stock < 10)')
+      await assert.rejects(receive(21, 1, 'item-a', 10, 84), /check constraint/)
+      assert.deepEqual((await db.query('SELECT quantity_change FROM public.inventory_movements WHERE id IN ($1,$2) ORDER BY id',
+        [id(83), id(84)])).rows, [{ quantity_change: '5' }])
     })
 
     await t.test('attendance validates tenant, staff reference, actor and manager role', async () => {
