@@ -96,6 +96,16 @@ test('Portal and ServerAI staging candidates compose under browser database role
         [{ proconfig: null }])
       await db.exec('REVOKE EXECUTE ON FUNCTION public.set_updated_at() FROM legacy_trigger; DROP ROLE legacy_trigger')
     })
+    await t.test('anonymous membership cannot retain operational or Portal column grants', async () => {
+      await db.exec('CREATE ROLE legacy_guest_reader NOLOGIN; GRANT legacy_guest_reader TO anon')
+      for (const relation of ['public.guests', 'public.customer_notifications']) {
+        await db.exec(`GRANT SELECT (id) ON ${relation} TO legacy_guest_reader`)
+        await assert.rejects(run(integration), /Unsafe inherited anonymous grants/)
+        await db.exec('ROLLBACK')
+        await db.exec(`REVOKE SELECT (id) ON ${relation} FROM legacy_guest_reader`)
+      }
+      await db.exec('DROP ROLE legacy_guest_reader')
+    })
     await run(integration)
 
     await t.test('legacy identity helper respects caller RLS and anonymous grants are removed', async () => {

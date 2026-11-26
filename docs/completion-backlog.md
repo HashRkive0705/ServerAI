@@ -11,12 +11,12 @@ before preparing an overlapping ServerAI migration.
 | Priority | Work | Owner | State | Remaining hours | Dependency and exit criteria |
 | --- | --- | --- | --- | ---: | --- |
 | Critical | Recover cloud work and reconcile contract | Shared | Blocked | 12 | Obtain Git bundle or checkout and compare against both baselines |
-| Critical | Fresh metadata and isolated staging | Shared | Production metadata reviewed; staging preflight and recovery procedure drafted | 12 | Provision separate staging, verify identity and rehearse recovery |
+| Critical | Fresh metadata and isolated staging | Shared | Native test and staging setup documented; hosted project unavailable in current session | 11 | Obtain isolated project access and baseline schema artifacts, verify identity and rehearse recovery |
 | Critical | Signup, role and tenant security | Shared | Production trigger fingerprint matched; Portal candidate tested locally | 14 | Reconcile Portal revisions and test trusted staff enrollment and denied self-promotion with Auth JWTs |
 | Critical | Shared grants and RLS | Shared | Legacy function privilege changes and direct anonymous grants covered by staging candidate | 12 | Verify hosted recipe RPC, trigger behavior and cross-tenant access with real Auth identities |
 | Critical | Type checks, dependencies and CI | Both apps | ServerAI local checks; Portal advisory and CI pending | 10 | Both pinned revisions pass on a clean runner with reviewed advisory results |
 | High | POS and KDS persistence | ServerAI | Isolated order and kitchen persistence passed; hosted acceptance pending | 17 | Verify order constraint and Realtime publication; two terminals observe committed changes |
-| Critical | Reservations, seating and waitlist | Shared | Customer RPC to staff completion and review tested; native cross-app races pending | 17 | Confirm stale write, trigger and double-allocation behavior under native concurrency |
+| Critical | Reservations, seating and waitlist | Shared | Native booking and waitlist contention covered; hosted cross-app races pending | 13 | Verify legacy triggers and Portal-versus-waitlist allocation with hosted identities |
 | Critical | OTP and hosted Realtime | Shared | Synthetic only | 40 | Staging provider tests, negative JWT cases, reconnect and scoped payloads |
 | High | Menu and stock | ServerAI | Menu edits implemented; stock ledger pending | 23 | Verify writes, movement ledger and cross-device reads |
 | Critical | Cross-app acceptance, release and pilot | Shared | Open | 88 | Two tenants, two customers, monitoring, rollback, privacy and pilot checks |
@@ -31,9 +31,9 @@ before preparing an overlapping ServerAI migration.
 | Medium | Grounded assistants | Shared | Open | 36 | Role-scoped server access, safe fallback and evaluation |
 | Low | Full-product acceptance and documentation | Shared | Open | 20 | Complete performance and recovery acceptance |
 
-Estimated remaining engineering effort is **715 hours** across both apps and
+Estimated remaining engineering effort is **710 hours** across both apps and
 shared work. The three revised staging and authorization items account for
-38 hours. These estimates exclude time waiting for staging access and provider
+37 hours. These estimates exclude time waiting for staging access and provider
 availability.
 
 The hosted orders constraint permits Cancelled, and both items and timeline

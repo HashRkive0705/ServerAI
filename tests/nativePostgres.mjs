@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { setTimeout as delay } from 'node:timers/promises'
+import { Client } from 'pg'
+
+const port = Number(process.env.HAYSA_NATIVE_PG_PORT ?? '55432')
+assert.ok(Number.isInteger(port) && port > 0 && port <= 65535, 'Invalid local PostgreSQL port')
+const connect = application_name => new Client({
+  host: '127.0.0.1', port, user: 'postgres', database: 'haysa_native_test',
+  application_name, connectionTimeoutMillis: 5000, statement_timeout: 10000,
+})
+const admin = connect('haysa-test-admin')
+const holder = connect('haysa-booking-holder')
+const competitor = connect('haysa-booking-competitor')
+const scalar = async sql => Object.values((await admin.query(sql)).rows[0])[0]
+const read = path => readFile(new URL(path, import.meta.url), 'utf8')
+const id = number => '00000000-0000-0000-0000-' + String(number).padStart(12, '0')
+const actor = number => `SET LOCAL ROLE authenticated; SET LOCAL request.jwt.claim.sub = '${id(number)}';`
+const booking = (request, venue) => `SELECT public.customer_portal_create_reservation(
+  '${id(request)}', '${id(venue)}',
+  to_char((now() AT TIME ZONE 'UTC')::date + interval '1 day 13 hours 30 minutes', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 2);`
+
+async function waitForCompetitor() {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    if (await scalar(`SELECT EXISTS (SELECT FROM pg_stat_activity
+      WHERE application_name = 'haysa-booking-competitor'
+        AND wait_event_type = 'Lock' AND wait_event = 'advisory')`)) return
+    await delay(100)
+  }
+  assert.fail('Competing allocation did not wait for the restaurant lock')
+}
+
+try {
+  await admin.connect()
+  assert.equal(await scalar(`SELECT to_regclass('public.reservations') IS NULL
+    AND to_regrole('authenticated') IS NULL AND to_regrole('anon') IS NULL`), true,
+  'Use a fresh disposable PostgreSQL cluster and empty haysa_native_test database')
+  assert.equal(await scalar(`SELECT current_setting('server_version_num')::int / 10000`), 17)
+
+  await admin.query("SET haysa.environment = 'isolated-staging'")
+  for (const file of [
+    './fixtures/shared-schema.sql',
+    './fixtures/serverai-schema.sql',
+    './fixtures/202610240001_customer_portal.sql',
+    './fixtures/202610250002_customer_auth_provisioning.sql',
+    '../supabase/staging/serverai-integration.sql',
+  ]) await admin.query(await read(file))
+  const report = await admin.query(await read('../supabase/staging/security-acceptance.readonly.sql'))
+  assert.deepEqual(report.flatMap(result => result.rows), [])
+
+  await admin.query(`INSERT INTO haysa_private.booking_policy(restaurant_id,enabled,opens_at,closes_at)
+    SELECT id,true,'12:00','23:30' FROM public.restaurants;
+    BEGIN; ${actor(11)} SELECT public.customer_portal_save_profile('Customer A','Chennai'); COMMIT;
+    BEGIN; ${actor(12)} SELECT public.customer_portal_save_profile('Customer B','Delhi'); COMMIT;`)
+  await holder.connect()
+  await competitor.connect()
+  await holder.query(`BEGIN; ${actor(11)} ${booking(71, 1)}`)
+  // A separate venue remains available while venue A's booking is uncommitted.
+  await admin.query(`BEGIN; ${actor(12)} ${booking(72, 2)} COMMIT;`)
+  const outcome = competitor.query(`BEGIN; ${actor(12)} ${booking(73, 1)} COMMIT;`)
+    .then(() => null, error => error)
+  await waitForCompetitor()
+  await holder.query('COMMIT')
+  const denied = await outcome
+  assert.equal(denied?.code, '23P01', denied?.message)
+  assert.match(denied.message, /This time is no longer available/)
+  assert.equal(await scalar(`SELECT count(*) || ':' || count(DISTINCT restaurant_id) FROM public.reservations`), '2:2')
+  assert.equal(await scalar(`SELECT count(*) FROM public.reservations WHERE request_id = '${id(73)}'`), '0')
+  await admin.query(`BEGIN; ${actor(22)}`)
+  assert.equal(await scalar(`SELECT count(*) FROM public.reservations WHERE request_id = '${id(71)}'`), '0')
+  await admin.query('ROLLBACK')
+
+  const reservation = await scalar(`SELECT id FROM public.reservations WHERE request_id = '${id(71)}'`)
+  await admin.query(`BEGIN; ${actor(21)}`)
+  for (const status of ['Seated', 'Completed']) {
+    const update = await admin.query('UPDATE public.reservations SET status = $1 WHERE id = $2',
+      [status, reservation])
+    assert.equal(update.rowCount, 1)
+  }
+  await admin.query('COMMIT')
+  await admin.query(`BEGIN; ${actor(11)}`)
+  const { rows: [{ value: notifications }] } = await admin.query(
+    'SELECT public.customer_portal_notifications() AS value')
+  assert.ok(notifications.some(row => row.reservation_id === reservation && row.kind === 'completed'))
+  await admin.query('SELECT public.customer_portal_review($1, 5, $2)', [reservation, 'Synthetic review'])
+  await admin.query('COMMIT')
+  assert.equal(await scalar('SELECT count(*) FROM public.customer_reviews'), '1')
+
+  await competitor.query('ROLLBACK')
+  await admin.query(`INSERT INTO public.waitlist_entries(id, restaurant_id, name, size, status)
+    VALUES ('party-race', '${id(2)}', 'Competing party', 2, 'Waiting')`)
+  await holder.query(`BEGIN; ${actor(22)}
+    SELECT public.serverai_seat_waitlist('${id(2)}', 'party-b', 'synthetic-table-b');`)
+  const seating = competitor.query(`BEGIN; ${actor(22)}
+    SELECT public.serverai_seat_waitlist('${id(2)}', 'party-race', 'synthetic-table-b'); COMMIT;`)
+    .then(() => null, error => error)
+  await waitForCompetitor()
+  await holder.query('COMMIT')
+  assert.equal((await seating)?.code, '23P01')
+  assert.equal(await scalar(`SELECT status || ':' || current_guest FROM public.tables
+    WHERE id = 'synthetic-table-b'`), 'Occupied:Party B')
+  assert.equal(await scalar(`SELECT string_agg(status, ':' ORDER BY id)
+    FROM public.waitlist_entries WHERE id IN ('party-b', 'party-race')`), 'Seated:Waiting')
+  console.log('Native PostgreSQL migrations, lifecycle, tenant isolation, booking and atomic seating passed')
+} finally {
+  await Promise.allSettled([holder.end(), competitor.end(), admin.end()])
+}

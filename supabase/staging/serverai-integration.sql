@@ -186,10 +186,6 @@ BEGIN
       WHERE attrelid = relation AND attnum > 0 AND NOT attisdropped LOOP
       EXECUTE format('REVOKE ALL (%I) ON TABLE %s FROM PUBLIC, anon', column_name, relation);
     END LOOP;
-    IF pg_catalog.has_any_column_privilege('anon', relation, 'SELECT,INSERT,UPDATE,REFERENCES')
-       OR pg_catalog.has_table_privilege('anon', relation, 'DELETE') THEN
-      RAISE EXCEPTION 'Unsafe inherited anonymous grants for %', relation;
-    END IF;
   END LOOP;
 END $$;
 
@@ -274,8 +270,17 @@ BEGIN
       'profiles','customer_profiles','reservations','tables','restaurants',
       'guests','staff','staff_attendance','waitlist_entries','orders',
       'menu_items','inventory_items','inventory_movements','purchase_orders',
-      'recipes','recipe_ingredients','ai_insights')
+      'recipes','recipe_ingredients','ai_insights','customer_notifications',
+      'customer_reviews','customer_loyalty_ledger')
   LOOP
+    IF relation.name <> 'public.restaurants'::regclass AND EXISTS (
+      SELECT 1 FROM pg_catalog.pg_roles reachable
+      WHERE pg_catalog.pg_has_role('anon', reachable.oid, 'MEMBER')
+        AND (pg_catalog.has_any_column_privilege(reachable.oid, relation.oid, 'SELECT,INSERT,UPDATE,REFERENCES')
+          OR pg_catalog.has_table_privilege(reachable.oid, relation.oid, 'DELETE,TRUNCATE,TRIGGER'))
+    ) THEN
+      RAISE EXCEPTION 'Unsafe inherited anonymous grants for %', relation.name;
+    END IF;
     FOREACH browser_role IN ARRAY ARRAY['anon','authenticated'] LOOP
       IF pg_catalog.pg_has_role(browser_role, relation.relowner, 'MEMBER')
          OR pg_catalog.has_table_privilege(browser_role, relation.oid, 'TRUNCATE')

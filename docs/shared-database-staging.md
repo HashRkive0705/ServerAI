@@ -91,6 +91,17 @@ Use synthetic data and staging-only Auth users. Point both applications at the
 staging URL and publishable key, and verify both URLs in browser network logs.
 Keep database and Auth admin credentials in the staging secret store.
 
+For a new project, first apply the reconciled shared baseline using reviewed
+schema-only migrations. Include the HAYSA tables, constraints, application
+functions, and required Realtime publication membership. Let Supabase
+provision its managed Auth schema. The PGlite fixtures under
+`tests/fixtures` include a synthetic Auth substitute for local testing.
+Once the baseline is present, configure staging Auth redirect URLs and a
+test delivery provider, then create the temporary identities and venues
+specified below. Keep the verified project ref, schema revision, and test
+fixture IDs with the run record. If the reconciled baseline is unavailable,
+record that dependency before applying the Portal or ServerAI candidates.
+
 1. Verify the database host against the staging project's direct connection
    details. Reject the production ref `llavoxzbtriwkecdqpns` and any endpoint
    whose project identity cannot be verified. Run
@@ -112,6 +123,9 @@ Keep database and Auth admin credentials in the staging secret store.
    once. Each file owns its transaction. Stop on the first failure. If a
    preceding file already committed, restore the staging baseline before
    replaying the set. Re-run the report after migration and after recovery.
+   After migration, also run
+   [the privilege acceptance report](../supabase/staging/security-acceptance.readonly.sql)
+   and investigate every finding before continuing.
 4. Use two synthetic restaurants, a manager and a staff user for each, and
    two verified customer Auth identities. Provision staff through a trusted
    staging operator. Use each user's real access token for application and
@@ -139,3 +153,31 @@ browser execution of the trigger functions, and switches the two identity
 helpers and recipe RPC to security invoker. Authenticated RPC calls keep their
 existing signatures and use the caller's RLS. The legacy recipe body keeps its
 existing behavior of skipping ingredients outside the caller's restaurant.
+
+## Disposable PostgreSQL verification
+
+The native test runs the shared fixtures, both Portal candidates, the ServerAI
+overlay, and the privilege acceptance report. It uses independent connections
+to verify booking contention, independent venue allocation, and atomic
+waitlist seating. It also exercises staff completion, customer notifications,
+and review persistence. The identities are synthetic.
+
+Use an empty PostgreSQL 17 cluster listening on loopback. With Docker, from
+the repository root after `npm ci`:
+
+```sh
+docker run --rm --detach --name haysa-native-pg \
+  -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=haysa_native_test \
+  -p 127.0.0.1:55432:5432 postgres:17
+docker exec haysa-native-pg pg_isready -U postgres -d haysa_native_test
+node tests/nativePostgres.mjs
+docker stop haysa-native-pg
+```
+
+Run the test after the readiness command accepts connections. For a native
+installation, create the empty `haysa_native_test` database in a fresh
+cluster, use the `postgres` test role, and set `HAYSA_NATIVE_PG_PORT` if
+the loopback port differs. Start with a fresh cluster for every run because
+role names are cluster-wide. CI runs the same script against a disposable
+PostgreSQL 17 service. Supabase Auth, PostgREST, hosted Realtime, and a
+Portal-versus-waitlist race still require separate acceptance.
