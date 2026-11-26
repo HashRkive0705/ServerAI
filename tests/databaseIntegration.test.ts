@@ -72,7 +72,38 @@ test('Portal and ServerAI staging candidates compose under browser database role
       await db.exec('ROLLBACK')
       await db.exec('REVOKE REFERENCES(id) ON public.guests FROM legacy_reference; REVOKE legacy_reference FROM authenticated; DROP ROLE legacy_reference')
     })
+    await db.exec(`
+      ALTER TABLE public.tables ADD COLUMN updated_at timestamptz NOT NULL DEFAULT now();
+      CREATE FUNCTION public.set_updated_at() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        NEW.updated_at := now();
+        RETURN NEW;
+      END;
+      $$;
+      CREATE TRIGGER set_tables_updated_at BEFORE UPDATE ON public.tables
+        FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+    `)
+    await t.test('inherited trigger execution rejects the overlay and rolls back hardening', async () => {
+      await db.exec('CREATE ROLE legacy_trigger NOLOGIN; GRANT legacy_trigger TO authenticated; GRANT EXECUTE ON FUNCTION public.set_updated_at() TO legacy_trigger')
+      await assert.rejects(run(integration), /Unsafe inherited trigger function execution/)
+      await db.exec('ROLLBACK')
+      assert.deepEqual((await db.query("SELECT proconfig FROM pg_proc WHERE oid='public.set_updated_at()'::regprocedure")).rows,
+        [{ proconfig: null }])
+      await db.exec('REVOKE EXECUTE ON FUNCTION public.set_updated_at() FROM legacy_trigger; DROP ROLE legacy_trigger')
+    })
     await run(integration)
+
+    await t.test('browser roles cannot execute the hardened function and existing triggers still fire', async () => {
+      const { rows } = await db.query(`
+        SELECT proconfig, has_function_privilege('anon', oid, 'EXECUTE') AS anon_execute,
+               has_function_privilege('authenticated', oid, 'EXECUTE') AS authenticated_execute
+        FROM pg_proc WHERE oid='public.set_updated_at()'::regprocedure
+      `)
+      assert.deepEqual(rows, [{ proconfig: ['search_path=""'], anon_execute: false, authenticated_execute: false }])
+      const update = await useRole(21, tx => tx.query(
+        "UPDATE public.tables SET updated_at='2000-01-01' WHERE id='synthetic-table-a' RETURNING updated_at = now() AS refreshed"))
+      assert.deepEqual(update.rows, [{ refreshed: true }])
+    })
 
     await t.test('metadata inspection runs read-only and leaves policies unchanged', async () => {
       const policies = async () => (await db.query(

@@ -11,9 +11,9 @@ before preparing an overlapping ServerAI migration.
 | Priority | Work | Owner | State | Remaining hours | Dependency and exit criteria |
 | --- | --- | --- | --- | ---: | --- |
 | Critical | Recover cloud work and reconcile contract | Shared | Blocked | 12 | Obtain Git bundle or checkout and compare against both baselines |
-| Critical | Fresh metadata and isolated staging | Shared | Blocked | 18 | Restore read-only MCP access and obtain separate staging project; verify refs and catalog |
+| Critical | Fresh metadata and isolated staging | Shared | Production metadata reviewed; isolated staging pending | 18 | Obtain a separate staging project and verify its ref and catalog |
 | Critical | Signup, role and tenant security | Shared | Portal candidate composed and isolated signup tested | 18 | Reconcile Portal candidates; test trusted staff enrollment and denied self-promotion |
-| Critical | Shared grants and RLS | Shared | Operational RLS, inherited privilege and privileged membership gates tested; hosted catalog pending | 15 | Stage policy diff; deny anonymous and cross-tenant access to reservations, profiles, guests and attendance |
+| Critical | Shared grants and RLS | Shared | Production policies reviewed; staging overlay tested locally | 15 | Stage policy diff; deny anonymous and cross-tenant access to reservations, profiles, guests and attendance |
 | Critical | Type checks, dependencies and CI | Both apps | ServerAI local checks; Portal advisory and CI pending | 10 | Both pinned revisions pass on a clean runner with reviewed advisory results |
 | High | POS and KDS persistence | ServerAI | Isolated order and kitchen persistence passed; hosted acceptance pending | 17 | Verify order constraint and Realtime publication; two terminals observe committed changes |
 | Critical | Reservations, seating and waitlist | Shared | Customer RPC to staff completion and review tested; native cross-app races pending | 17 | Confirm stale write, trigger and double-allocation behavior under native concurrency |
@@ -31,9 +31,8 @@ before preparing an overlapping ServerAI migration.
 | Medium | Grounded assistants | Shared | Open | 36 | Role-scoped server access, safe fallback and evaluation |
 | Low | Full-product acceptance and documentation | Shared | Open | 20 | Complete performance and recovery acceptance |
 
-Current write contract targets the catalog seen in the prior read-only audit.
-Order cancellation sends Cancelled and must be checked against the deployed
-orders constraint before release. Kitchen completion uses a JSONB compare and
+The hosted orders constraint permits Cancelled, and both items and timeline
+are JSONB. Kitchen completion uses a JSONB compare and
 swap so a stale station cannot overwrite another station's completed lines.
 Reservation updates compare the previous status and rely on existing database
 triggers for table and guest synchronization. Verify trigger effects in staging.
@@ -49,8 +48,15 @@ membership rejection, and inherited column REFERENCES rejection. Type checks
 and production build pass; npm audit reports zero vulnerabilities. These are
 local synthetic checks, not hosted acceptance.
 
-Hosted catalog review, separate staging project identity, native PostgreSQL
-concurrency, real JWT/PostgREST, Auth delivery and Realtime acceptance remain
-blocked by unavailable staging access/runtime. No production SQL was applied.
+Read-only MCP access is verified for `llavoxzbtriwkecdqpns`. The hosted signup
+trigger fingerprint matches the Portal replacement preflight. Its current body
+still accepts a role from signup metadata. Public policies still allow broad
+access to guest, reservation and customer profile rows. Orders, reservations,
+tables and waitlist entries are in the Realtime publication. This confirms
+publication membership. Delivery and tenant scoping still need staging tests.
+
+Separate staging project identity, native PostgreSQL concurrency, real
+JWT/PostgREST, Auth delivery and Realtime acceptance remain pending. The
+production review used catalog reads and Supabase advisors.
 The cloud management/forecasting branch is still absent from GitHub; preserve
 its original commits if recovered before integration.

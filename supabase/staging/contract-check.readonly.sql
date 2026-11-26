@@ -43,7 +43,9 @@ SELECT n.nspname,p.proname,p.prosecdef,p.proconfig,p.proacl,
        pg_catalog.pg_get_functiondef(p.oid) AS definition
 FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
 WHERE p.prokind='f' AND (n.nspname='haysa_private'
-  OR (n.nspname='public' AND (p.proname='handle_new_user'
+  OR (n.nspname='public' AND (p.proname IN ('handle_new_user','set_updated_at',
+    'sync_ai_reservation_insights','sync_reservation_to_guest_and_table',
+    'create_recipe','get_my_restaurant_id','get_my_role')
     OR p.proname LIKE 'customer_portal_%' OR p.proname LIKE 'serverai_%')))
 ORDER BY n.nspname,p.proname,p.oid;
 SELECT parent.rolname AS granted_role, child.rolname AS member,

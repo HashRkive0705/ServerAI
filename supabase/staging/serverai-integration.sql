@@ -50,6 +50,39 @@ BEGIN
 
 END $$;
 
+-- These functions are invoked by existing triggers. Their reviewed bodies
+-- qualify application objects and need no caller-controlled search path.
+DO $$
+DECLARE
+  signature text;
+  trigger_function oid;
+BEGIN
+  FOREACH signature IN ARRAY ARRAY[
+    'public.set_updated_at()',
+    'public.sync_ai_reservation_insights()',
+    'public.sync_reservation_to_guest_and_table()'
+  ] LOOP
+    trigger_function := pg_catalog.to_regprocedure(signature);
+    IF trigger_function IS NULL THEN
+      CONTINUE;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_proc
+       WHERE oid = trigger_function AND prorettype = 'pg_catalog.trigger'::regtype) THEN
+      RAISE EXCEPTION 'Expected a trigger function for %', signature;
+    END IF;
+    EXECUTE format('ALTER FUNCTION %s SET search_path = %L', signature, '');
+    EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC, anon, authenticated', signature);
+    IF EXISTS (
+      SELECT 1 FROM pg_catalog.pg_roles browser CROSS JOIN pg_catalog.pg_roles reachable
+      WHERE browser.rolname IN ('anon','authenticated')
+        AND pg_catalog.pg_has_role(browser.oid, reachable.oid, 'MEMBER')
+        AND pg_catalog.has_function_privilege(reachable.oid, trigger_function, 'EXECUTE')
+    ) THEN
+      RAISE EXCEPTION 'Unsafe inherited trigger function execution for %', signature;
+    END IF;
+  END LOOP;
+END $$;
+
 -- Resolve management authority from the caller's own immutable profile.
 CREATE FUNCTION haysa_private.is_manager(tenant uuid)
 RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path = '' AS $$
