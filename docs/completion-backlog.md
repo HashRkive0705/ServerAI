@@ -11,9 +11,9 @@ before preparing an overlapping ServerAI migration.
 | Priority | Work | Owner | State | Remaining hours | Dependency and exit criteria |
 | --- | --- | --- | --- | ---: | --- |
 | Critical | Recover cloud work and reconcile contract | Shared | Blocked | 12 | Obtain Git bundle or checkout and compare against both baselines |
-| Critical | Fresh metadata and isolated staging | Shared | Production metadata reviewed; isolated staging pending | 18 | Obtain a separate staging project and verify its ref and catalog |
-| Critical | Signup, role and tenant security | Shared | Portal candidate composed and isolated signup tested | 18 | Reconcile Portal candidates; test trusted staff enrollment and denied self-promotion |
-| Critical | Shared grants and RLS | Shared | Production policies reviewed; staging overlay tested locally | 15 | Stage policy diff; deny anonymous and cross-tenant access to reservations, profiles, guests and attendance |
+| Critical | Fresh metadata and isolated staging | Shared | Production metadata reviewed; staging preflight and recovery procedure drafted | 12 | Provision separate staging, verify identity and rehearse recovery |
+| Critical | Signup, role and tenant security | Shared | Production trigger fingerprint matched; Portal candidate tested locally | 14 | Reconcile Portal revisions and test trusted staff enrollment and denied self-promotion with Auth JWTs |
+| Critical | Shared grants and RLS | Shared | Legacy function privilege changes and direct anonymous grants covered by staging candidate | 12 | Verify hosted recipe RPC, trigger behavior and cross-tenant access with real Auth identities |
 | Critical | Type checks, dependencies and CI | Both apps | ServerAI local checks; Portal advisory and CI pending | 10 | Both pinned revisions pass on a clean runner with reviewed advisory results |
 | High | POS and KDS persistence | ServerAI | Isolated order and kitchen persistence passed; hosted acceptance pending | 17 | Verify order constraint and Realtime publication; two terminals observe committed changes |
 | Critical | Reservations, seating and waitlist | Shared | Customer RPC to staff completion and review tested; native cross-app races pending | 17 | Confirm stale write, trigger and double-allocation behavior under native concurrency |
@@ -31,6 +31,11 @@ before preparing an overlapping ServerAI migration.
 | Medium | Grounded assistants | Shared | Open | 36 | Role-scoped server access, safe fallback and evaluation |
 | Low | Full-product acceptance and documentation | Shared | Open | 20 | Complete performance and recovery acceptance |
 
+Estimated remaining engineering effort is **715 hours** across both apps and
+shared work. The three revised staging and authorization items account for
+38 hours. These estimates exclude time waiting for staging access and provider
+availability.
+
 The hosted orders constraint permits Cancelled, and both items and timeline
 are JSONB. Kitchen completion uses a JSONB compare and
 swap so a stale station cannot overwrite another station's completed lines.
@@ -41,7 +46,7 @@ is recorded by this checkpoint.
 
 ## Security verification checkpoint (2026-11-27)
 
-The local composed Portal/ServerAI suite passes 19 checks, including signup
+The local composed Portal/ServerAI suite passes 22 checks, including signup
 self-promotion denial, cross-tenant access, customer booking through staff
 completion and review, inherited TRUNCATE rollback, privileged NOINHERIT
 membership rejection, and inherited column REFERENCES rejection. Type checks

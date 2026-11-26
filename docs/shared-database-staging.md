@@ -82,3 +82,60 @@ Browser membership in privileged API, superuser, BYPASSRLS or covered table
 owner roles is rejected conservatively, including NOINHERIT memberships.
 The gate checks column-level REFERENCES as well as table-level privileges.
 Regression tests cover NOINHERIT API membership and inherited column grants.
+
+## Isolated staging release procedure
+
+Provision a separate Supabase project with the required region and plan. Record
+its project ref, the two application revisions and the baseline schema revision.
+Use synthetic data and staging-only Auth users. Point both applications at the
+staging URL and publishable key, and verify both URLs in browser network logs.
+Keep database and Auth admin credentials in the staging secret store.
+
+1. Verify the database host against the staging project's direct connection
+   details. Reject the production ref `llavoxzbtriwkecdqpns` and any endpoint
+   whose project identity cannot be verified. Run
+   [the read-only report](../supabase/staging/contract-check.readonly.sql)
+   with `psql -X -v ON_ERROR_STOP=1`. Compare identity FKs, signup trigger
+   fingerprint, function definitions and dependencies, status checks, effective
+   ACLs, and publication membership with the reviewed baseline.
+2. Take a staging restore point before applying the first candidate. On a
+   disposable staging project, rehearse recovery by recreating the baseline
+   and reseeding synthetic data. If using a managed backup for recovery, confirm
+   it covers the database roles, policies, Auth-related objects and publication,
+   and rehearse restoration on an isolated target. Record which recovery path
+   succeeded and retain the previous application revisions.
+3. Run the reviewed Portal SQL files `202610240001_customer_portal.sql` and
+   `202610250002_customer_auth_provisioning.sql`, followed by
+   `serverai-integration.sql`, in that order. Use one verified staging
+   connection with `-X -v ON_ERROR_STOP=1`, set
+   `haysa.environment = 'isolated-staging'` in that session, and run each file
+   once. Each file owns its transaction. Stop on the first failure. If a
+   preceding file already committed, restore the staging baseline before
+   replaying the set. Re-run the report after migration and after recovery.
+4. Use two synthetic restaurants, a manager and a staff user for each, and
+   two verified customer Auth identities. Provision staff through a trusted
+   staging operator. Use each user's real access token for application and
+   PostgREST checks. Confirm signup metadata cannot assign a staff role and
+   that customers cannot update their own role or restaurant. Verify anonymous
+   callers, the other customer, and the other restaurant cannot access or
+   mutate protected rows. Confirm attendance writes enforce both manager
+   authority and the employee's restaurant.
+5. Book through the Portal, confirm same-restaurant visibility, seat and
+   complete in ServerAI, then verify the customer's notification and review
+   through the Portal. Check own-profile helpers and recipe creation with a
+   staff JWT, including a valid local recipe and foreign menu and inventory
+   inputs. Confirm the reservation triggers still synchronize guest and table
+   state and that direct trigger RPC calls are denied.
+6. Race two independent customer sessions for the last eligible table at
+   the same slot. Verify one allocation commits and the failed request leaves
+   no orphaned reservation or side effects. Repeat with waitlist seating
+   competing against booking, and verify a different restaurant can allocate
+   independently. Capture redacted HTTP outcomes and committed row counts.
+   Verify Realtime delivers only permitted changes after reconnect.
+
+The signup candidate pins the fourth mutable search path finding. The
+integration candidate pins the three remaining trigger search paths, blocks
+browser execution of the trigger functions, and switches the two identity
+helpers and recipe RPC to security invoker. Authenticated RPC calls keep their
+existing signatures and use the caller's RLS. The legacy recipe body keeps its
+existing behavior of skipping ingredients outside the caller's restaurant.

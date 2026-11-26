@@ -1591,7 +1591,7 @@ useEffect(() => {
       return
     }
 
-    const guestId = `GST-${Date.now()}`
+    const guestId = `GST-${crypto.randomUUID()}`
 
     const { data, error } = await supabase
       .from('guests')
@@ -1645,23 +1645,23 @@ useEffect(() => {
       return
     }
 
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('guests')
       .update({
         preferences
       })
       .eq('id', id)
       .eq('restaurant_id', restaurantId)
+      .select('preferences')
+      .maybeSingle()
 
-    if (error) {
+    if (error || !data) {
       console.error(
         'Failed to update guest preferences:',
         error
       )
 
-      alert(
-        `Failed to update preferences: ${error.message}`
-      )
+      alert('The guest preferences could not be saved. Refresh and try again.')
 
       return
     }

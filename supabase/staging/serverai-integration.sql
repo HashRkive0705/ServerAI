@@ -60,7 +60,8 @@ BEGIN
   FOREACH signature IN ARRAY ARRAY[
     'public.set_updated_at()',
     'public.sync_ai_reservation_insights()',
-    'public.sync_reservation_to_guest_and_table()'
+    'public.sync_reservation_to_guest_and_table()',
+    'public.handle_new_user()'
   ] LOOP
     trigger_function := pg_catalog.to_regprocedure(signature);
     IF trigger_function IS NULL THEN
@@ -79,6 +80,35 @@ BEGIN
         AND pg_catalog.has_function_privilege(reachable.oid, trigger_function, 'EXECUTE')
     ) THEN
       RAISE EXCEPTION 'Unsafe inherited trigger function execution for %', signature;
+    END IF;
+  END LOOP;
+END $$;
+
+-- Preserve authenticated legacy RPC calls while enforcing the caller's RLS.
+-- The reviewed bodies qualify application objects and use the caller's UID.
+DO $$
+DECLARE
+  signature text;
+  rpc oid;
+BEGIN
+  FOREACH signature IN ARRAY ARRAY[
+    'public.get_my_role()',
+    'public.get_my_restaurant_id()',
+    'public.create_recipe(text,text,jsonb)'
+  ] LOOP
+    rpc := pg_catalog.to_regprocedure(signature);
+    IF rpc IS NULL THEN
+      CONTINUE;
+    END IF;
+    EXECUTE format('ALTER FUNCTION %s SECURITY INVOKER SET search_path = %L', signature, '');
+    EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC, anon', signature);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO authenticated', signature);
+    IF EXISTS (
+      SELECT 1 FROM pg_catalog.pg_roles reachable
+      WHERE pg_catalog.pg_has_role('anon', reachable.oid, 'MEMBER')
+        AND pg_catalog.has_function_privilege(reachable.oid, rpc, 'EXECUTE')
+    ) THEN
+      RAISE EXCEPTION 'Unsafe anonymous execution for %', signature;
     END IF;
   END LOOP;
 END $$;
@@ -141,6 +171,27 @@ CREATE POLICY haysa_manager_staff_update ON public.staff FOR UPDATE TO authentic
 -- by the Portal-era table grants without changing its scoped CRUD policies.
 REVOKE TRUNCATE, REFERENCES, TRIGGER ON public.profiles, public.customer_profiles,
   public.reservations, public.tables, public.restaurants FROM PUBLIC, anon, authenticated;
+
+DO $$
+DECLARE
+  relation regclass;
+  column_name name;
+BEGIN
+  FOREACH relation IN ARRAY ARRAY[
+    'public.profiles'::regclass, 'public.customer_profiles'::regclass,
+    'public.reservations'::regclass, 'public.tables'::regclass
+  ] LOOP
+    EXECUTE format('REVOKE ALL ON TABLE %s FROM PUBLIC, anon', relation);
+    FOR column_name IN SELECT attname FROM pg_catalog.pg_attribute
+      WHERE attrelid = relation AND attnum > 0 AND NOT attisdropped LOOP
+      EXECUTE format('REVOKE ALL (%I) ON TABLE %s FROM PUBLIC, anon', column_name, relation);
+    END LOOP;
+    IF pg_catalog.has_any_column_privilege('anon', relation, 'SELECT,INSERT,UPDATE,REFERENCES')
+       OR pg_catalog.has_table_privilege('anon', relation, 'DELETE') THEN
+      RAISE EXCEPTION 'Unsafe inherited anonymous grants for %', relation;
+    END IF;
+  END LOOP;
+END $$;
 
 CREATE FUNCTION haysa_private.can_manage_attendance(tenant uuid, member_id text)
 RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path = '' AS $$

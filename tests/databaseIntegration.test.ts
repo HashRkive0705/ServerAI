@@ -82,6 +82,11 @@ test('Portal and ServerAI staging candidates compose under browser database role
       $$;
       CREATE TRIGGER set_tables_updated_at BEFORE UPDATE ON public.tables
         FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+      CREATE FUNCTION public.get_my_role() RETURNS text
+        LANGUAGE sql STABLE SECURITY DEFINER AS $$
+          SELECT role::text FROM public.profiles WHERE id = auth.uid()
+        $$;
+      GRANT SELECT (phone) ON public.reservations TO anon;
     `)
     await t.test('inherited trigger execution rejects the overlay and rolls back hardening', async () => {
       await db.exec('CREATE ROLE legacy_trigger NOLOGIN; GRANT legacy_trigger TO authenticated; GRANT EXECUTE ON FUNCTION public.set_updated_at() TO legacy_trigger')
@@ -92,6 +97,18 @@ test('Portal and ServerAI staging candidates compose under browser database role
       await db.exec('REVOKE EXECUTE ON FUNCTION public.set_updated_at() FROM legacy_trigger; DROP ROLE legacy_trigger')
     })
     await run(integration)
+
+    await t.test('legacy identity helper respects caller RLS and anonymous grants are removed', async () => {
+      const { rows } = await db.query(`
+        SELECT prosecdef, proconfig,
+               has_any_column_privilege('anon', 'public.reservations', 'SELECT') AS anon_read
+        FROM pg_proc WHERE oid='public.get_my_role()'::regprocedure
+      `)
+      assert.deepEqual(rows, [{ prosecdef: false, proconfig: ['search_path=""'], anon_read: false }])
+      await assert.rejects(useRole(null, tx => tx.query('SELECT public.get_my_role()')), /permission denied/)
+      assert.deepEqual((await useRole(21, tx => tx.query('SELECT public.get_my_role() AS role'))).rows,
+        [{ role: 'manager' }])
+    })
 
     await t.test('browser roles cannot execute the hardened function and existing triggers still fire', async () => {
       const { rows } = await db.query(`
