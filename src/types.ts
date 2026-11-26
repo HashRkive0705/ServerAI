@@ -11,9 +11,10 @@ export interface Order {
   tableNo: string;
   waiterName: string;
   items: OrderItem[];
-  status: 'Pending' | 'Preparing' | 'Ready' | 'Served' | 'Cancelled';
+  status: 'Pending' | 'Preparing' | 'Ready' | 'Served' | 'Completed' | 'Cancelled';
   total: number;
   time: string;
+  createdAt?: string;
   paymentStatus: 'Paid' | 'Unpaid' | 'Pending';
   paymentMethod?: string;
   specialInstructions?: string;

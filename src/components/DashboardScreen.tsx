@@ -1,6 +1,5 @@
 import {
   Sparkles,
-  TrendingUp,
   AlertTriangle,
   HelpCircle,
   ArrowUpRight
@@ -13,73 +12,37 @@ import {
   Reservation,
    StaffAttendance
 } from '../types';
+import { dashboardMetrics } from '../lib/dashboardMetrics';
 
 interface DashboardScreenProps {
   reservations?: Reservation[];
   orders: Order[];
+  tables: { occupied: boolean }[];
   staff: Staff[];
   inventory: InventoryItem[];
   insights: AIInsight[];
   onNavigate: (tab: string) => void;
   onToggleStaffShift: (staffId: string) => void;
-  onSimulateRush: () => void;
-  isSimulating: boolean;
   attendance: StaffAttendance[];
 }
 
 export default function DashboardScreen({
   orders,
+  tables,
   staff,
   inventory,
   insights,
-   reservations=[],
   onNavigate,
   onToggleStaffShift,
-  onSimulateRush,
-  isSimulating
 }: DashboardScreenProps) {
-  // Compute metrics
-  const totalRevenue = orders
-  .filter(o => o.paymentStatus === 'Paid')
-  .reduce(
-    (sum, o) => sum + Number(o.total || 0),
-    0
-  )
-
-  const activeOrdersCount = orders.filter(o => o.status !== 'Served').length;
-  const upcomingReservationsCount =
-  reservations.filter(
-    r => r.status !== 'Cancelled'
-  ).length;
-  const occupiedTablesCount = orders.filter(o => o.status !== 'Served').length + 4; // simulated
-  const totalTables = 14;
+  const { sales, todayRevenue, activeOrders, occupiedTables, occupancyPercent } = dashboardMetrics(orders, tables);
+  const peakSalesDay = sales.reduce((peak, day) => day.total > peak.total ? day : peak);
+  const rupees = (amount: number) => amount.toLocaleString('en-IN', { style: 'currency', currency: 'INR' });
 
   const lowStockItems = inventory.filter(i => i.status === 'Critical' || i.status === 'Low Stock' || i.status === 'Out of Stock');
   const criticalCount = inventory.filter(i => i.status === 'Critical' || i.status === 'Out of Stock').length;
 
   const activeStaff = staff.filter(s => s.status === 'ON SHIFT');
-
-  // Weekly bar height factors
-  const weeklyData = [
-    { day: 'Mon', revenue: '₹42K', pct: 45 },
-    { day: 'Tue', revenue: '₹55K', pct: 58 },
-    { day: 'Wed', revenue: '₹78K', pct: 75 },
-    { day: 'Thu', revenue: '₹92K', pct: 88 },
-    { day: 'Fri', revenue: '₹125K', pct: 100 },
-    { day: 'Sat', revenue: '₹118K', pct: 94 },
-    { day: 'Sun', revenue: '₹84K', pct: 80 }
-  ];
-
-  // Peak Hours data
-  const peakData = [
-    { hour: '5 PM', pct: 20 },
-    { hour: '6 PM', pct: 45 },
-    { hour: '7 PM', pct: 85 },
-    { hour: '8 PM', pct: 100, isPeak: true },
-    { hour: '9 PM', pct: 75 },
-    { hour: '10 PM', pct: 40 },
-    { hour: '11 PM', pct: 15 }
-  ];
 
   return (
     <div id="dashboard_screen" className="space-y-8 animate-fade-in p-4 sm:p-6 md:p-8 selection:bg-[#E6B94F] selection:text-black">
@@ -87,25 +50,13 @@ export default function DashboardScreen({
       <div id="dashboard_banner" className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h2 className="font-sans text-2xl font-bold text-white tracking-tight">
-            Good evening, Julian.
+            Restaurant dashboard
           </h2>
           <p className="text-sm text-gray-400 mt-1">
-            Here's what's happening at <span className="text-[#E6B94F] font-medium">The Golden Clove</span> tonight.
+            Orders, table occupancy and stock for your restaurant
           </p>
         </div>
 
-        {/* Quick Simulator Tool */}
-        <button
-          onClick={onSimulateRush}
-          className={`px-4 py-2 rounded-lg text-xs font-mono font-bold flex items-center gap-2 border transition-all cursor-pointer ${
-            isSimulating 
-              ? 'bg-[#E6B94F] text-black border-[#E6B94F] animate-pulse' 
-              : 'bg-[#16382E] text-white border-[#285044] hover:border-[#E6B94F]/50'
-          }`}
-        >
-          <Sparkles size={14} className={isSimulating ? 'animate-spin' : ''} />
-          <span>{isSimulating ? 'SIMULATING RUSH...' : 'SIMULATE FRIDAY RUSH'}</span>
-        </button>
       </div>
 
       {/* KPI Metrics Row */}
@@ -114,13 +65,10 @@ export default function DashboardScreen({
         <div id="metric_revenue" className="bg-[#123127]/90 border border-[#285044]/80 p-5 rounded-xl shadow-md flex flex-col justify-between h-36">
           <div className="flex justify-between items-start">
             <span className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-wider">Today's Revenue</span>
-            <span className="text-emerald-500 bg-emerald-500/10 text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded border border-emerald-500/20 flex items-center gap-0.5">
-              <TrendingUp size={10} /> +12%
-            </span>
           </div>
           <div className="mt-4">
-            <h3 className="text-2xl font-bold font-sans text-white">₹{totalRevenue.toLocaleString()}</h3>
-            <p className="text-[10px] font-mono text-gray-500 mt-1 uppercase tracking-tight">Est. gross earnings</p>
+            <h3 className="text-2xl font-bold font-sans text-white">{rupees(todayRevenue)}</h3>
+            <p className="text-[10px] font-mono text-gray-500 mt-1 uppercase tracking-tight">Paid orders opened today</p>
           </div>
         </div>
 
@@ -133,7 +81,7 @@ export default function DashboardScreen({
             </span>
           </div>
           <div className="mt-4">
-            <h3 className="text-3xl font-extrabold font-sans text-white">{activeOrdersCount}</h3>
+            <h3 className="text-3xl font-extrabold font-sans text-white">{activeOrders}</h3>
             <p className="text-[10px] font-mono text-gray-500 mt-1 uppercase tracking-tight">Being prepped in kitchen</p>
           </div>
         </div>
@@ -142,12 +90,12 @@ export default function DashboardScreen({
         <div id="metric_tables" className="bg-[#123127]/90 border border-[#285044]/80 p-5 rounded-xl shadow-md flex flex-col justify-between h-36">
           <div className="flex justify-between items-start">
             <span className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-wider">Occupied Tables</span>
-            <span className="text-gray-400 font-mono text-xs font-semibold">{occupiedTablesCount} / {totalTables}</span>
+            <span className="text-gray-400 font-mono text-xs font-semibold">{occupiedTables} / {tables.length}</span>
           </div>
           <div className="mt-4">
             <div className="flex items-baseline gap-1">
               <h3 className="text-2xl font-bold font-sans text-white">
-                {Math.round((occupiedTablesCount / totalTables) * 100)}%
+                {occupancyPercent}%
               </h3>
               <span className="text-xs text-gray-400 font-sans">capacity</span>
             </div>
@@ -155,7 +103,7 @@ export default function DashboardScreen({
             <div className="w-full bg-[#285044] h-2 rounded-full mt-2.5 overflow-hidden">
               <div 
                 className="bg-[#E6B94F] h-full rounded-full transition-all duration-500" 
-                style={{ width: `${(occupiedTablesCount / totalTables) * 100}%` }}
+                style={{ width: `${occupancyPercent}%` }}
               ></div>
             </div>
           </div>
@@ -200,37 +148,37 @@ export default function DashboardScreen({
             <div className="flex justify-between items-start">
               <div>
                 <h4 className="font-sans font-bold text-white text-sm tracking-tight">Weekly Sales Performance</h4>
-                <p className="text-xs text-gray-400 mt-1">Daily gross revenue comparison across the week</p>
+                <p className="text-xs text-gray-400 mt-1">Paid orders by opening date over the last seven days</p>
               </div>
               <span className="text-gray-500 hover:text-white cursor-pointer"><HelpCircle size={14} /></span>
             </div>
 
             {/* Custom SVG/CSS Bar Chart */}
             <div className="mt-8 flex items-end justify-between h-48 px-2 border-b border-[#285044]/60 pb-2">
-              {weeklyData.map((data, idx) => (
-                <div key={idx} className="flex flex-col items-center flex-1 group">
+              {sales.map(data => (
+                <div key={data.date} className="flex flex-col items-center flex-1 group" aria-label={data.label + " " + rupees(data.total)}>
                   {/* Tooltip on hover */}
                   <div className="opacity-0 group-hover:opacity-100 absolute -translate-y-12 bg-gray-950 text-white text-[10px] font-mono py-1 px-1.5 rounded pointer-events-none transition-opacity duration-200 border border-[#285044] shadow-lg">
-                    {data.revenue}
+                    {rupees(data.total)}
                   </div>
                   {/* The bar */}
                   <div className="w-8 relative bg-[#0D2821] hover:bg-[#285044] rounded-t-md overflow-hidden h-40 flex items-end">
                     <div 
                       className={`w-full rounded-t-md transition-all duration-700 ${
-                        data.day === 'Fri' ? 'bg-[#E6B94F] shadow-lg shadow-[#E6B94F]/10' : 'bg-[#E6B94F]/75 hover:bg-[#E6B94F]'
+                        data.total > 0 && data.date === peakSalesDay.date ? 'bg-[#E6B94F] shadow-lg shadow-[#E6B94F]/10' : 'bg-[#E6B94F]/75 hover:bg-[#E6B94F]'
                       }`}
-                      style={{ height: `${data.pct}%` }}
+                      style={{ height: `${peakSalesDay.total > 0 ? data.total / peakSalesDay.total * 100 : 0}%` }}
                     ></div>
                   </div>
-                  <span className="text-[10px] font-mono text-gray-400 mt-2.5 font-medium">{data.day}</span>
+                  <span className="text-[10px] font-mono text-gray-400 mt-2.5 font-medium">{data.label}</span>
                 </div>
               ))}
             </div>
           </div>
           <div className="flex justify-between items-center text-xs text-gray-400 font-sans mt-4 pt-4 border-t border-[#285044]/30">
-            <span>Peak Day: <strong className="text-white">Friday (₹1.25L)</strong></span>
+            <span>{peakSalesDay.total > 0 ? peakSalesDay.label + " peak · " + rupees(peakSalesDay.total) : "No paid sales in this period"}</span>
             <span className="text-[#E6B94F] hover:underline cursor-pointer flex items-center gap-1" onClick={() => onNavigate('intelligence')}>
-              View Detailed Forecasting <ArrowUpRight size={14} />
+              View Intelligence <ArrowUpRight size={14} />
             </span>
           </div>
         </div>
@@ -241,19 +189,16 @@ export default function DashboardScreen({
           <div id="ai_recommendation_card" className="bg-[#1C160F] border border-[#3E2F1F] p-6 rounded-xl shadow-md flex-1 flex flex-col justify-between min-h-[180px]">
             <div className="flex justify-between items-start">
               <span className="text-[10px] font-mono font-bold text-[#E6B94F] uppercase tracking-widest flex items-center gap-1">
-                <Sparkles size={12} className="text-[#E6B94F] animate-pulse" /> AI Neural Insights
+                <Sparkles size={12} className="text-[#E6B94F]" /> Restaurant Insights
               </span>
-              <span className="text-[10px] font-mono text-amber-500 font-semibold uppercase">Predictive model active</span>
             </div>
             
             <div className="my-4">
               <h5 className="font-sans font-semibold text-white text-base tracking-tight">
-                {isSimulating ? 'Friday evening surge mode!' : 'Expect 15% more traffic tonight.'}
+                {insights[0]?.title ?? "No restaurant insights reported"}
               </h5>
               <p className="text-xs text-gray-300 leading-relaxed mt-2">
-                {isSimulating 
-                  ? 'High demand predicted for Chef Rossi’s signature Hyderabadi Chicken Biryani. Ensure double basmati rice stock and prep-phase multiplier is active.'
-                  : 'Suggest pre-prepping the Signature Chicken Biryani. Highly correlated with historical post-conferencing Friday trends.'}
+                {insights[0]?.description ?? "Forecasts will appear once there is a validated model for this restaurant."}
               </p>
             </div>
 
@@ -266,75 +211,18 @@ export default function DashboardScreen({
             </button>
           </div>
 
-          {/* Average Table Turn Dial Card */}
-          <div id="dial_table_turn" className="bg-[#123127]/90 border border-[#285044]/80 p-6 rounded-xl shadow-md flex items-center justify-between h-[150px]">
-            <div>
-              <span className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-wider block">Average Table Turn</span>
-              <h4 className="text-2xl font-bold font-sans text-white mt-1.5">54 minutes</h4>
-              <p className="text-[10px] font-mono text-emerald-400 mt-1 uppercase tracking-tight flex items-center gap-0.5">
-                <TrendingUp size={10} /> 8% faster than last week
-              </p>
-            </div>
-            {/* Simple Circular Ring Gauge */}
-            <div className="relative w-18 h-18 flex items-center justify-center select-none">
-              <svg className="w-full h-full transform -rotate-90">
-                <circle cx="36" cy="36" r="30" stroke="#285044" strokeWidth="4.5" fill="transparent" />
-                <circle 
-                  cx="36" 
-                  cy="36" 
-                  r="30" 
-                  stroke="#E6B94F" 
-                  strokeWidth="4.5" 
-                  fill="transparent" 
-                  strokeDasharray="188.4"
-                  strokeDashoffset={37.6}
-                  strokeLinecap="round"
-                />
-              </svg>
-              <span className="absolute font-mono text-xs font-bold text-white">80%</span>
-            </div>
+          <div id="dial_table_turn" className="bg-[#123127]/90 border border-[#285044]/80 p-6 rounded-xl shadow-md">
+            <h4 className="font-sans font-bold text-white text-sm">Average Table Turn</h4>
+            <p className="text-xs text-gray-400 mt-2">Visit timing data is unavailable.</p>
           </div>
         </div>
       </div>
 
       {/* Hourly Forecast & Staff Row */}
       <div id="hourly_staff_row" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Peak Hours Forecast (Col-span 6) */}
-        <div id="forecast_peak" className="bg-[#123127]/90 border border-[#285044]/80 p-6 rounded-xl shadow-md lg:col-span-6 flex flex-col justify-between">
-          <div>
-            <div className="flex justify-between items-start mb-6">
-              <div>
-                <h4 className="font-sans font-bold text-white text-sm tracking-tight">Peak Hours Forecast</h4>
-                <p className="text-xs text-gray-400 mt-1">Estimated customer volumes per hourly slot</p>
-              </div>
-              <span className="text-[10px] font-mono bg-amber-500/10 border border-amber-500/20 text-amber-500 py-0.5 px-2 rounded font-bold uppercase">
-                8 PM Peak
-              </span>
-            </div>
-
-            <div className="flex items-end justify-between h-40 pt-4 border-b border-[#285044]/40 pb-2">
-              {peakData.map((data, idx) => (
-                <div key={idx} className="flex flex-col items-center flex-1 group">
-                  <div className="w-5 relative bg-[#183B31] rounded-t-sm h-32 flex items-end">
-                    <div 
-                      className={`w-full rounded-t-sm transition-all duration-500 ${
-                        data.isPeak 
-                          ? 'bg-[#E6B94F] shadow-md shadow-[#E6B94F]/10' 
-                          : 'bg-[#E6B94F]/50 hover:bg-[#E6B94F]'
-                      }`}
-                      style={{ height: `${data.pct}%` }}
-                    ></div>
-                  </div>
-                  <span className={`text-[9px] font-mono mt-2.5 font-semibold ${data.isPeak ? 'text-[#E6B94F]' : 'text-gray-400'}`}>
-                    {data.hour}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-          <p className="text-[10px] font-mono text-gray-500 uppercase mt-4">
-            * Optimized seating algorithms will auto-deploy at 7:30 PM
-          </p>
+        <div id="forecast_peak" className="bg-[#123127]/90 border border-[#285044]/80 p-6 rounded-xl shadow-md lg:col-span-6">
+          <h4 className="font-sans font-bold text-white text-sm tracking-tight">Peak Hours Forecast</h4>
+          <p className="text-xs text-gray-400 mt-2">No validated forecast is available for this restaurant.</p>
         </div>
 
         {/* Staff on Duty (Col-span 6) */}

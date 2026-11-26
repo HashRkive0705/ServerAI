@@ -25,13 +25,13 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Payments and refunds | Shared | External dependency | 30 | Provider sandbox, business rules and reconciled ledger |
 | Medium | Messaging, loyalty and reviews | Portal | Partially synthetic | 66 | Verified delivery, redemption and moderation |
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |
-| Medium | Reporting and machine learning data | ServerAI | Open | 58 | Reconciled reports and reproducible data extracts |
+| Medium | Reporting and machine learning data | ServerAI | Dashboard sales, active orders and table occupancy use loaded records | 54 | Reconcile payment-date reporting, add tenant CSV exports and reproducible daily forecast extracts |
 | Medium | Forecasting and model serving | Shared | Random Forest and naive baseline recovered from Portal branch | 78 | Reconcile venue aggregates, run rolling-origin acceptance, and build authorized serving and visualization |
 | Medium | Recommendations, segmentation and anomalies | ServerAI | Open | 86 | Measured operating thresholds and privacy review |
 | Medium | Grounded assistants | Shared | Open | 36 | Role-scoped server access, safe fallback and evaluation |
 | Low | Full-product acceptance and documentation | Shared | Open | 20 | Complete performance and recovery acceptance |
 
-Estimated remaining engineering effort is **696 hours** across both apps and
+Estimated remaining engineering effort is **692 hours** across both apps and
 shared work. The three revised staging and authorization items account for
 37 hours. These estimates exclude time waiting for staging access and provider
 availability.

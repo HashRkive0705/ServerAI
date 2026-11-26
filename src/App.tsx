@@ -50,6 +50,7 @@ type RestaurantTable = {
   tableNumber: number
   capacity: number
   status: 'Occupied' | 'Vacant'
+  occupied: boolean
   currentGuest: string
   section: string
 }
@@ -334,6 +335,7 @@ useEffect(() => {
         items,
         total,
         time,
+        created_at,
         status, payment_status, payment_method, special_instructions, timeline
       `)
       .eq('restaurant_id', restaurantId)
@@ -383,6 +385,7 @@ useEffect(() => {
               order.total ?? calculatedTotal
             ),
           time: order.time ?? '',
+          createdAt: order.created_at,
           paymentStatus: order.payment_status ?? 'Unpaid',
           paymentMethod: order.payment_method ?? undefined,
           specialInstructions: order.special_instructions ?? undefined,
@@ -691,6 +694,7 @@ useEffect(() => {
   ['available', 'Vacant'].includes(table.status)
     ? ('Vacant' as const)
     : ('Occupied' as const),
+            occupied: String(table.status).toLowerCase() === 'occupied',
             currentGuest:
               table.current_guest ??
               '',
@@ -883,6 +887,7 @@ useEffect(() => {
         status: 'Pending',
         total,
         time: timeNow,
+        createdAt: data.created_at,
         paymentStatus:
           'Unpaid',
         specialInstructions:
@@ -1440,7 +1445,7 @@ useEffect(() => {
     if (error || !data) throw new Error('Could not seat this party. Refresh and try again.')
     setWaitlist(rows => rows.map(row => row.id === data.waitlist_id ? { ...row, status: 'Seated' } : row))
     setTables(rows => rows.map(row => row.id === data.table_id
-      ? { ...row, status: 'Occupied', currentGuest: data.guest_name }
+      ? { ...row, status: 'Occupied', occupied: true, currentGuest: data.guest_name }
       : row))
   }
 
@@ -1753,6 +1758,7 @@ useEffect(() => {
             'dashboard' && (
             <DashboardScreen
               orders={orders}
+              tables={tables}
               staff={staff}
               inventory={inventory}
               insights={insights}
@@ -1760,8 +1766,6 @@ useEffect(() => {
               attendance={attendance}
               onNavigate={setActiveTab}
               onToggleStaffShift={handleToggleStaffShift}
-              onSimulateRush={() => {}}
-              isSimulating={false}
             />
           )}
 
