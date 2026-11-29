@@ -31,7 +31,7 @@ DO $$
 DECLARE relation_name text;
 BEGIN
   FOREACH relation_name IN ARRAY ARRAY['menu_items',
-    'purchase_orders','recipes','recipe_ingredients','ai_insights'] LOOP
+    'recipes','recipe_ingredients','ai_insights'] LOOP
     EXECUTE format('CREATE TABLE public.%I (id text PRIMARY KEY, restaurant_id uuid NOT NULL REFERENCES public.restaurants, name text)', relation_name);
     EXECUTE format('GRANT ALL ON public.%I TO anon,authenticated',relation_name);
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY',relation_name);
@@ -55,3 +55,16 @@ INSERT INTO public.inventory_items (id, restaurant_id, name, current_stock, min_
 ('item-b','00000000-0000-0000-0000-000000000002','B',8,5,'In Stock');
 INSERT INTO public.inventory_movements (id, restaurant_id, inventory_item_id, quantity_change, reason)
 VALUES ('00000000-0000-0000-0000-000000000082','00000000-0000-0000-0000-000000000001','item-a',1,'Opening balance');
+
+CREATE TABLE public.purchase_orders (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants,
+  inventory_item_id text NOT NULL REFERENCES public.inventory_items,
+  supplier text NOT NULL,
+  quantity numeric NOT NULL,
+  total_price numeric NOT NULL,
+  status text NOT NULL
+);
+INSERT INTO public.purchase_orders (id, restaurant_id, inventory_item_id, supplier, quantity, total_price, status) VALUES
+('item-a','00000000-0000-0000-0000-000000000001','item-a','Fixture A',2,20,'Placed'),
+('item-b','00000000-0000-0000-0000-000000000002','item-b','Fixture B',2,20,'Placed');

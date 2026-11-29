@@ -47,6 +47,7 @@ try {
     '../supabase/staging/serverai-inventory-receipts.sql',
     '../supabase/staging/serverai-daily-covers.sql',
     '../supabase/staging/serverai-staff-enrollment.sql',
+    '../supabase/staging/serverai-purchase-receiving.sql',
   ]) await admin.query(await read(file))
   const report = await admin.query(await read('../supabase/staging/security-acceptance.readonly.sql'))
   assert.deepEqual(report.flatMap(result => result.rows), [])
@@ -116,7 +117,20 @@ try {
   assert.equal(await scalar("SELECT current_stock FROM public.inventory_items WHERE id = 'item-a'"), '12')
   assert.equal(await scalar(`SELECT sum(quantity_change) FROM public.inventory_movements
     WHERE id IN ('${id(86)}', '${id(87)}')`), '11')
-  console.log('Native PostgreSQL migrations, reservation lifecycle, atomic seating and inventory receipts passed')
+  await admin.query(`INSERT INTO public.purchase_orders
+    (id, restaurant_id, inventory_item_id, supplier, quantity, total_price, status)
+    VALUES ('concurrent-purchase','${id(1)}','item-a','Fixture supplier',3,30,'Placed')`)
+  const receivePurchase = `SELECT current_stock FROM public.serverai_receive_purchase('${id(1)}','concurrent-purchase');`
+  await holder.query(`BEGIN; ${actor(21)} ${receivePurchase}`)
+  const repeatedReceipt = competitor.query(`BEGIN; ${actor(21)} ${receivePurchase} COMMIT;`)
+    .then(result => ({ result }), error => ({ error }))
+  await waitForCompetitor('transactionid')
+  await holder.query('COMMIT')
+  const repeated = await repeatedReceipt
+  assert.ifError(repeated.error)
+  assert.equal(repeated.result.find(result => result.command === 'SELECT').rows[0].current_stock, '15')
+  assert.equal(await scalar("SELECT count(*) FROM public.inventory_movements WHERE reason = 'Purchase order receipt'"), '1')
+  console.log('Native PostgreSQL migrations, booking, seating and concurrent inventory and purchase receipts passed')
 } finally {
   await Promise.allSettled([holder.end(), competitor.end(), admin.end()])
 }

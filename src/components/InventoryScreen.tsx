@@ -10,7 +10,7 @@ import {
   ShoppingCart,
   RefreshCw
 } from 'lucide-react'
-import { InventoryItem } from '../types'
+import { InventoryItem, PendingPurchase } from '../types'
 
 interface InventoryScreenProps {
   inventory: InventoryItem[]
@@ -21,7 +21,7 @@ interface InventoryScreenProps {
   ) => Promise<void>
 
   onPlacePurchaseOrder: (
-    itemName: string,
+    itemId: string,
     supplier: string,
     qty: number,
     price: number
@@ -29,7 +29,8 @@ interface InventoryScreenProps {
 
   assetValue: number
 
-  purchaseOrdersCount: number
+  purchases: PendingPurchase[]
+  onReceivePurchase?: (id: string) => Promise<void>
 }
 
 export default function InventoryScreen({
@@ -37,8 +38,13 @@ export default function InventoryScreen({
   onRestockItem,
   onPlacePurchaseOrder,
   assetValue,
-  purchaseOrdersCount
+  purchases,
+  onReceivePurchase
 }: InventoryScreenProps) {
+  const [submitting, setSubmitting] = useState(false)
+  const [receiving, setReceiving] = useState<string | null>(null)
+  const [receiptError, setReceiptError] = useState('')
+  const purchaseOrdersCount = purchases.length
   const [
     activeTab,
     setActiveTab
@@ -142,10 +148,7 @@ export default function InventoryScreen({
     }
   }
 
-  const handleRestockSubmit = async (
-    e: React.FormEvent
-  ) => {
-    e.preventDefault()
+  const handleSupplySubmit = async (receiveNow: boolean) => {
 
     if (!selectedItemId) {
       alert(
@@ -172,19 +175,10 @@ export default function InventoryScreen({
       return
     }
 
+    setSubmitting(true)
     try {
-      await onRestockItem(
-        selectedItemId,
-        orderQty
-      )
-
-      await onPlacePurchaseOrder(
-        item.name,
-        supplier,
-        orderQty,
-        item.pricePerUnit *
-          orderQty
-      )
+      if (receiveNow) await onRestockItem(selectedItemId, orderQty)
+      else await onPlacePurchaseOrder(selectedItemId, supplier, orderQty, item.pricePerUnit * orderQty)
 
       setIsFormOpen(false)
 
@@ -198,8 +192,23 @@ export default function InventoryScreen({
       )
 
       alert(
-        'Failed to complete restock. Please try again.'
+        receiveNow ? 'Failed to receive stock. Please try again.' : 'Failed to place the order. Please try again.'
       )
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function receivePurchase(id: string) {
+    if (!onReceivePurchase) return
+    setReceiving(id)
+    setReceiptError('')
+    try {
+      await onReceivePurchase(id)
+    } catch {
+      setReceiptError('The receipt could not be confirmed. Retry the same purchase order.')
+    } finally {
+      setReceiving(null)
     }
   }
 
@@ -315,6 +324,27 @@ export default function InventoryScreen({
         </div>
       )}
 
+      {purchases.length > 0 && (
+        <section className="rounded-xl border border-[#285044] bg-[#123127] p-4">
+          <h3 className="font-semibold text-white">Awaiting delivery</h3>
+          <ul className="mt-2 divide-y divide-[#285044]">
+            {purchases.map(purchase => (
+              <li key={purchase.id} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
+                <span>{inventory.find(item => item.id === purchase.inventory_item_id)?.name ?? purchase.inventory_item_id} · {purchase.quantity} · {purchase.supplier}</span>
+                {onReceivePurchase && (
+                  <button type="button" disabled={receiving !== null}
+                    className="rounded border border-[#285044] px-3 py-1 text-[#E6B94F]"
+                    onClick={() => void receivePurchase(purchase.id)}>
+                    {receiving === purchase.id ? 'Receiving…' : 'Receive order'}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {receiptError && <p role="status" className="text-sm text-amber-400">{receiptError}</p>}
+        </section>
+      )}
+
       {/* PURCHASE ORDER FORM */}
       {isFormOpen && (
         <div className="fixed inset-0 bg-[#061A16]/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
@@ -333,9 +363,7 @@ export default function InventoryScreen({
             </h3>
 
             <form
-              onSubmit={
-                handleRestockSubmit
-              }
+              onSubmit={event => { event.preventDefault(); void handleSupplySubmit(false) }}
               className="space-y-4"
             >
 
@@ -454,9 +482,15 @@ export default function InventoryScreen({
 
                 <button
                   type="submit"
+                  disabled={submitting}
                   className="flex-1 bg-[#E6B94F] hover:bg-[#C99B35] text-black font-semibold text-xs font-mono py-2.5 rounded-lg cursor-pointer transition-colors text-center"
                 >
                   PLACE PURCHASE ORDER
+                </button>
+                <button type="button" disabled={submitting}
+                  className="rounded border border-[#285044] px-3 text-xs text-[#E6B94F]"
+                  onClick={() => void handleSupplySubmit(true)}>
+                  Record manual receipt
                 </button>
 
                 <button

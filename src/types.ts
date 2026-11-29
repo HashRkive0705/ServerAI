@@ -83,6 +83,13 @@ export interface InventoryItem {
   pricePerUnit: number;
 }
 
+export interface PendingPurchase {
+  id: string;
+  inventory_item_id: string;
+  supplier: string;
+  quantity: number;
+}
+
 export interface Staff {
   id: string;
   name: string;

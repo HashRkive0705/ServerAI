@@ -21,7 +21,7 @@ Random Forest forecasting pipeline under `ml/`.
 | High | Menu and stock | ServerAI | Menu edits and atomic manual receipt ledger tested locally | 16 | Verify hosted receipts and cross-device reads; connect consumption and reconciliation |
 | Critical | Cross-app acceptance, release and pilot | Shared | Open | 88 | Two tenants, two customers, monitoring, rollback, privacy and pilot checks |
 | Medium | Staff lifecycle and payroll | ServerAI | Open | 44 | Approved payroll rules, timesheets, authorization and exports |
-| Medium | Procurement and recipe consumption | ServerAI | Open | 24 | Verified supplier, receipt and inventory reconciliation |
+| Medium | Procurement and recipe consumption | ServerAI | Full purchase-order receipts and manager audit implemented locally | 16 | Verify hosted receipt flow, reconcile legacy orders and implement partial delivery and recipe consumption |
 | Medium | Payments and refunds | Shared | External dependency | 30 | Provider sandbox, business rules and reconciled ledger |
 | Medium | Messaging, loyalty and reviews | Portal | Partially synthetic | 66 | Verified delivery, redemption and moderation |
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |
@@ -31,7 +31,7 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Grounded assistants | Shared | Open | 36 | Role-scoped server access, safe fallback and evaluation |
 | Low | Full-product acceptance and documentation | Shared | Open | 20 | Complete performance and recovery acceptance |
 
-Estimated remaining engineering effort is **678 hours** across both apps and
+Estimated remaining engineering effort is **670 hours** across both apps and
 shared work. The three revised staging and authorization items account for
 35 hours. These estimates exclude time waiting for staging access and provider
 availability.

@@ -42,7 +42,8 @@ import {
   Reservation,
   AIInsight,
   Staff,
-  StaffAttendance
+  StaffAttendance,
+  PendingPurchase
 } from './types'
 
 type RestaurantTable = {
@@ -79,8 +80,7 @@ export default function App() {
   const [tables, setTables] =
     useState<RestaurantTable[]>([])
 
-  const [purchaseOrdersCount, setPurchaseOrdersCount] =
-    useState(0)
+  const [purchaseQueue, setPurchaseQueue] = useState<{ restaurantId: string; rows: PendingPurchase[] } | null>(null)
 
   const [menuItems, setMenuItems] =
     useState<MenuItem[]>([])
@@ -720,37 +720,17 @@ useEffect(() => {
   useEffect(() => {
     if (!restaurantId) return
 
-    async function loadPurchaseOrdersCount() {
-      const { count, error } =
-        await supabase
-          .from('purchase_orders')
-          .select('*', {
-            count: 'exact',
-            head: true
-          })
-          .eq(
-            'restaurant_id',
-            restaurantId
-          )
-          .eq(
-            'status',
-            'Placed'
-          )
-
-      if (error) {
-        console.error(
-          'Failed to load purchase orders:',
-          error
-        )
-        return
-      }
-
-      setPurchaseOrdersCount(
-        count ?? 0
-      )
-    }
-
-    loadPurchaseOrdersCount()
+    let active = true
+    void supabase.rpc('serverai_pending_purchases', { p_restaurant_id: restaurantId })
+      .then(({ data, error }) => {
+        if (!active) return
+        if (error) {
+          console.error('Failed to load purchase queue:', error)
+          return
+        }
+        setPurchaseQueue({ restaurantId, rows: data ?? [] })
+      })
+    return () => { active = false }
   }, [restaurantId])
 
   // -------------------------
@@ -1165,9 +1145,23 @@ useEffect(() => {
     } : item))
   }
 
+  const handleReceivePurchase = async (purchaseId: string) => {
+    if (!restaurantId) throw new Error('Restaurant membership required.')
+    const { data, error } = await supabase.rpc('serverai_receive_purchase', {
+      p_restaurant_id: restaurantId, p_purchase_id: purchaseId
+    }).single<{ id: string; current_stock: number; min_stock: number; status: InventoryItem['status'] }>()
+    if (error || !data) throw new Error('The receipt could not be confirmed.')
+    setInventory(items => items.map(item => item.id === data.id ? {
+      ...item, currentStock: Number(data.current_stock), minStock: Number(data.min_stock), status: data.status
+    } : item))
+    setPurchaseQueue(previous => previous?.restaurantId === restaurantId
+      ? { restaurantId, rows: previous.rows.filter(order => order.id !== purchaseId) }
+      : previous)
+  }
+
   const handlePlacePurchaseOrder =
     async (
-      itemName: string,
+      itemId: string,
       supplier: string,
       qty: number,
       price: number
@@ -1199,13 +1193,12 @@ useEffect(() => {
         const item =
           inventory.find(
             i =>
-              i.name ===
-              itemName
+              i.id === itemId
           )
 
         if (!item) {
           throw new Error(
-            `Inventory item "${itemName}" not found.`
+            `Inventory item "${itemId}" not found.`
           )
         }
 
@@ -1241,18 +1234,14 @@ useEffect(() => {
           throw error
         }
 
-        console.log(
-          'Purchase order created:',
-          data
-        )
-
-        setPurchaseOrdersCount(
-          prev =>
-            prev + 1
-        )
-
+        setPurchaseQueue(previous => ({
+          restaurantId,
+          rows: [...(previous?.restaurantId === restaurantId ? previous.rows : []), {
+            id: String(data.id), inventory_item_id: item.id, supplier, quantity: qty
+          }]
+        }))
         alert(
-          `Purchase order placed: ${qty}x ${itemName} from ${supplier}. ` +
+          `Purchase order placed: ${qty}x ${item.name} from ${supplier}. ` +
           `(Total: ₹${price.toLocaleString(
             'en-IN'
           )})`
@@ -1874,9 +1863,8 @@ useEffect(() => {
               assetValue={
                 inventoryAssetValue
               }
-              purchaseOrdersCount={
-                purchaseOrdersCount
-              }
+              purchases={purchaseQueue?.restaurantId === restaurantId ? purchaseQueue.rows : []}
+              onReceivePurchase={profile?.role === 'admin' || profile?.role === 'manager' ? handleReceivePurchase : undefined}
             />
           )}
 

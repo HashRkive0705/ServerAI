@@ -118,7 +118,8 @@ record that dependency before applying the Portal or ServerAI candidates.
 3. Run the reviewed Portal SQL files `202610240001_customer_portal.sql` and
    `202610250002_customer_auth_provisioning.sql`, followed by
    `serverai-integration.sql`, `serverai-inventory-receipts.sql`,
-   `serverai-daily-covers.sql`, and `serverai-staff-enrollment.sql`, in
+   `serverai-daily-covers.sql`, `serverai-staff-enrollment.sql`, and
+   `serverai-purchase-receiving.sql`, in
    that order. Use one verified staging
    connection with `-X -v ON_ERROR_STOP=1`, set
    `haysa.environment = 'isolated-staging'` in that session, and run each file
@@ -150,6 +151,13 @@ record that dependency before applying the Portal or ServerAI candidates.
    original request ID. Confirm stock increases once per distinct receipt,
    two movements are visible only within the owning restaurant, and a denied
    or failed receipt leaves neither a stock change nor a movement.
+   Place a purchase order and verify stock stays unchanged until a manager
+   receives it. Retry receiving in two manager sessions and confirm one
+   stock credit, one movement, and one receipt record with the manager ID.
+   Verify a second restaurant and regular staff cannot receive that order.
+   Reconcile legacy orders manually against their ledgers and physical stock.
+   The migration excludes them from the new receiving queue because the old
+   form could already have credited stock during placement.
 6. Race two independent customer sessions for the last eligible table at
    the same slot. Verify one allocation commits and the failed request leaves
    no orphaned reservation or side effects. Repeat with waitlist seating
@@ -172,12 +180,12 @@ to verify booking contention, independent venue allocation, and atomic
 waitlist seating. It also exercises staff completion, customer notifications,
 review persistence, and concurrent inventory receipts. The identities are synthetic.
 
-Apply the receipt migration before enabling the updated ServerAI restock UI
+Apply both inventory receipt migrations before enabling the updated ServerAI inventory UI
 in staging. The receipt uses invoker RLS and records a manual restock in the
 existing movement table. A retry with the same request ID and inputs returns
 current stock without incrementing it again. The browser retains the request
-ID while the screen is open. Purchase-order receiving, consumption, and
-full ledger reconciliation are separate workflows.
+ID while the screen is open. Purchase-order receiving covers full deliveries.
+Partial deliveries, consumption, and full ledger reconciliation remain open.
 
 Use an empty PostgreSQL 17 cluster listening on loopback. With Docker, from
 the repository root after `npm ci`:

@@ -299,6 +299,34 @@ test('Portal and ServerAI staging candidates compose under browser database role
         [id(83), id(84)])).rows, [{ quantity_change: '5' }])
     })
 
+    await t.test('purchase placement preserves stock and receiving credits once with the manager audit', async () => {
+      await run('../supabase/staging/serverai-purchase-receiving.sql')
+      const place = (item: string, quantity: number) => useRole(21, tx => tx.query<{ id: string }>(`
+        INSERT INTO public.purchase_orders (restaurant_id,inventory_item_id,supplier,quantity,total_price,status)
+        VALUES ($1,$2,'Fixture supplier',$3,100,'Placed') RETURNING id`, [id(1), item, quantity]))
+      const receive = (actor: number, purchase: string) => useRole(actor, tx => tx.query(
+        'SELECT current_stock::text FROM public.serverai_receive_purchase($1,$2)', [id(1), purchase]))
+      await assert.rejects(place('item-b', 2), /row-level security/)
+      const { rows: [{ id: purchase }] } = await place('item-a', 2)
+      const pending = () => useRole(21, tx => tx.query('SELECT id FROM public.serverai_pending_purchases($1)', [id(1)]))
+      assert.deepEqual((await pending()).rows, [{ id: purchase }])
+      assert.deepEqual((await db.query("SELECT current_stock::text FROM public.inventory_items WHERE id='item-a'")).rows,
+        [{ current_stock: '6' }])
+      await assert.rejects(receive(32, purchase), /manager membership/)
+      await assert.rejects(receive(22, purchase), /manager membership/)
+      await assert.rejects(receive(21, 'item-a'), /unavailable/)
+      const failed = (await place('item-a', 10)).rows[0].id
+      await assert.rejects(receive(21, failed), /check constraint/)
+      assert.deepEqual((await receive(21, purchase)).rows, [{ current_stock: '8' }])
+      assert.deepEqual((await receive(21, purchase)).rows, [{ current_stock: '8' }])
+      assert.deepEqual((await pending()).rows, [{ id: failed }])
+      assert.deepEqual((await db.query(`
+        SELECT r.purchase_order_id, r.received_by, m.quantity_change::text
+        FROM haysa_private.purchase_receipts r JOIN public.inventory_movements m ON m.id=r.movement_id
+        WHERE m.reason='Purchase order receipt'`)).rows,
+        [{ purchase_order_id: purchase, received_by: id(21), quantity_change: '2' }])
+    })
+
     await t.test('attendance validates tenant, staff reference, actor and manager role', async () => {
       const insert = (actor: number, tenant: number, employee: string, marker: number) =>
         useRole(actor, tx => tx.query("INSERT INTO public.staff_attendance VALUES('mark',$1,$2,$3,'Present')", [id(tenant),employee,id(marker)]))
