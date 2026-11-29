@@ -29,7 +29,7 @@ jobs:
         ports:
           - '127.0.0.1:55432:5432'
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d haysa_native_test"
           --health-interval 2s
           --health-timeout 2s
           --health-retries 20
