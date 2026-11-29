@@ -306,14 +306,19 @@ test slot. Real hosted Auth JWTs, PostgREST, reservation contention,
 cross-tenant reads, Realtime delivery, staff completion, customer
 notifications and review passed. Signup with a reserved test email was
 rejected by hosted Auth, so the fixture used preverified accounts.
-Delivery-provider and browser acceptance remain open.
+Staging Phone Auth is disabled. Delivery-provider and browser acceptance
+remain open. One concurrent Portal booking and staff waitlist race also
+produced exactly one allocation.
 
-Hosted stock receipt replay and physical count reconciliation passed, and
-the other restaurant's manager was denied access. The loopback forecast
+Hosted stock receipt replay, physical count reconciliation, and purchase
+receiving with concurrent retries passed. The other restaurant's manager
+was denied access. The loopback forecast
 and covers CSV API used the real hosted manager JWT and 84 days of staged
 synthetic reservations. It returned a forecast and CSV for the owning
 manager, rejected a cross-tenant request, and returned insufficient
 history for the empty venue. No forecast service was deployed.
+The four test login accounts and two fixture venues were disabled after
+acceptance.
 
 On 2026-11-29, authenticated SQL through `haysa-staging` returned the
 `postgres` role on PostgreSQL 17.12. Its project URL matched
