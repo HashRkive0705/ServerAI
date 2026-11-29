@@ -9,7 +9,7 @@ FROM pg_catalog.pg_class c
 JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
 JOIN pg_catalog.pg_attribute a ON a.attrelid=c.oid
 LEFT JOIN pg_catalog.pg_attrdef d ON d.adrelid=c.oid AND d.adnum=a.attnum
-WHERE n.nspname='public' AND c.relname IN ('orders','reservations','tables','waitlist_entries','guests','staff','staff_attendance','profiles')
+WHERE n.nspname IN ('public','haysa_private') AND c.relkind IN ('r','p','v','m','f')
   AND a.attnum>0 AND NOT a.attisdropped
 ORDER BY relation,a.attnum;
 SELECT conrelid::regclass AS relation, conname, pg_catalog.pg_get_constraintdef(oid) AS definition
@@ -17,26 +17,39 @@ FROM pg_catalog.pg_constraint
 WHERE conrelid IN (
   SELECT c.oid FROM pg_catalog.pg_class c
   JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
-  WHERE n.nspname='public'
-    AND c.relname IN ('orders','reservations','tables','waitlist_entries',
-      'staff_attendance','staff','profiles','customer_profiles','guests')
+  WHERE n.nspname IN ('public','haysa_private')
 )
 ORDER BY relation,conname;
+SELECT i.indrelid::regclass AS relation,i.indexrelid::regclass AS index_name,
+       i.indisvalid,pg_catalog.pg_get_indexdef(i.indexrelid) AS definition
+FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON c.oid=i.indrelid
+JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+WHERE n.nspname IN ('public','haysa_private')
+ORDER BY relation,index_name;
+SELECT n.nspname,t.typname,array_agg(e.enumlabel ORDER BY e.enumsortorder) AS labels
+FROM pg_catalog.pg_type t JOIN pg_catalog.pg_namespace n ON n.oid=t.typnamespace
+JOIN pg_catalog.pg_enum e ON e.enumtypid=t.oid
+WHERE n.nspname IN ('public','haysa_private')
+GROUP BY n.nspname,t.typname ORDER BY n.nspname,t.typname;
+SELECT e.extname,e.extversion,n.nspname AS extension_schema
+FROM pg_catalog.pg_extension e JOIN pg_catalog.pg_namespace n ON n.oid=e.extnamespace
+ORDER BY e.extname;
 SELECT c.oid::regclass AS relation,t.tgname,t.tgenabled,pg_catalog.pg_get_triggerdef(t.oid) AS definition
 FROM pg_catalog.pg_trigger t JOIN pg_catalog.pg_class c ON c.oid=t.tgrelid
 JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
-WHERE NOT t.tgisinternal AND ((n.nspname='public' AND c.relname IN ('orders','reservations','tables','waitlist_entries','staff_attendance','profiles'))
+WHERE NOT t.tgisinternal AND (n.nspname IN ('public','haysa_private')
   OR (n.nspname='auth' AND c.relname='users'))
 ORDER BY relation,t.tgname;
-SELECT * FROM pg_catalog.pg_policies WHERE schemaname='public'
-  AND tablename IN ('orders','reservations','tables','waitlist_entries','guests','staff','staff_attendance','profiles','customer_profiles')
-ORDER BY tablename,policyname;
-SELECT c.relname,c.relacl,c.relrowsecurity,pg_catalog.pg_get_userbyid(c.relowner) AS owner
+SELECT * FROM pg_catalog.pg_policies WHERE schemaname IN ('public','haysa_private')
+ORDER BY schemaname,tablename,policyname;
+SELECT n.nspname,c.relname,c.relkind,c.relacl,c.relrowsecurity,c.relforcerowsecurity,
+       pg_catalog.pg_get_userbyid(c.relowner) AS owner
 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
-WHERE n.nspname='public' AND c.relname IN ('orders','reservations','tables','waitlist_entries','guests','staff','staff_attendance','profiles','customer_profiles')
-ORDER BY c.relname;
-SELECT pubname,tablename FROM pg_catalog.pg_publication_tables
-WHERE schemaname='public' AND tablename IN ('orders','reservations','tables','waitlist_entries','customer_notifications');
+WHERE n.nspname IN ('public','haysa_private') AND c.relkind IN ('r','p','v','m','S','f')
+ORDER BY n.nspname,c.relname;
+SELECT pubname,schemaname,tablename,attnames,rowfilter FROM pg_catalog.pg_publication_tables
+WHERE pubname='supabase_realtime' OR schemaname IN ('public','haysa_private')
+ORDER BY pubname,schemaname,tablename;
 -- Definitions can contain embedded literals. Review privately before sharing.
 SELECT n.nspname,p.proname,p.prosecdef,p.proconfig,p.proacl,
        pg_catalog.pg_get_userbyid(p.proowner) AS owner,
@@ -75,7 +88,7 @@ WHERE browser.rolname IN ('anon','authenticated') AND n.nspname='public'
 SELECT n.nspname,c.relname,a.attname,a.attacl
 FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid=a.attrelid
 JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
-WHERE n.nspname='public' AND a.attnum>0 AND NOT a.attisdropped AND a.attacl IS NOT NULL;
+WHERE n.nspname IN ('public','haysa_private') AND a.attnum>0 AND NOT a.attisdropped AND a.attacl IS NOT NULL;
 SELECT defaclrole::regrole,defaclnamespace::regnamespace,defaclobjtype,defaclacl
 FROM pg_catalog.pg_default_acl;
 ROLLBACK;

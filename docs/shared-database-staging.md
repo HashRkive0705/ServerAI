@@ -102,6 +102,55 @@ specified below. Keep the verified project ref, schema revision, and test
 fixture IDs with the run record. If the reconciled baseline is unavailable,
 record that dependency before applying the Portal or ServerAI candidates.
 
+### Obtaining the shared application baseline
+
+Use a production schema-only export for project `llavoxzbtriwkecdqpns`.
+An operator can supply a reviewed SQL file (or a PostgreSQL custom-format
+archive from a schema-only dump) through the private workspace. For direct
+export access, use a PostgreSQL 17 or newer client and an authorized read-only
+database connection through the direct endpoint or session pooler. The
+connection must be able to inspect every selected application schema and
+acquire the access-share locks needed for `pg_dump`. Supply the connection
+through a private libpq service and credential store. Browser publishable
+keys cannot authenticate a PostgreSQL dump connection.
+
+```sh
+pg_dump --dbname='service=haysa-production-readonly' --schema-only \
+  --schema=public --strict-names --no-comments --no-security-labels \
+  --no-subscriptions --no-publications --file=haysa-application-schema.sql
+```
+
+Add a `--schema` argument for each additional confirmed application-owned
+schema that the catalog shows is required. Use a read-only transaction for
+catalog inspection and review the dump privately. Capture the definitions and
+enabled state of HAYSA-owned triggers attached to managed tables, including
+`auth.users.on_auth_user_created`, separately. Include the application
+tables' Realtime publication membership, column lists and filters, required
+extension names and versions, and required custom role names and effective
+grants. A schema-limited dump omits dependencies outside its selected
+schemas. The target Supabase stack supplies the managed Auth tables and
+functions, and the reviewed staging baseline supplies the application
+dependencies, trigger attachments, and publication membership. A Supabase
+CLI schema-only dump is also suitable with the same supplemental metadata.
+
+Review function bodies, defaults, checks, view queries, ACLs, and role
+ownership before the export enters Git or staging. These definitions can
+contain embedded identifiers or secrets even in a schema-only export.
+Exclude production rows, customer information, Auth users, role passwords,
+tokens, subscriptions and credential configuration. Preserve security
+semantics when mapping ownership to staging roles. Record the reviewed
+baseline revision and checksum.
+
+Restore the reviewed baseline to a disposable Supabase PostgreSQL 17 stack
+with its own managed Auth schema. Run
+[`baseline-prerequisites.readonly.sql`](../supabase/staging/baseline-prerequisites.readonly.sql)
+before applying either Portal candidate. Resolve its findings alongside the
+full catalog report, including conflicts with migration-owned objects and
+any incompatible legacy definitions. Apply the exact two Portal candidates
+and ServerAI candidates in the order below, and run the post-migration
+security acceptance report. Seed only synthetic data using the test stack's
+Auth service and rehearse restoration on a separate disposable target.
+
 1. Verify the database host against the staging project's direct connection
    details. Reject the production ref `llavoxzbtriwkecdqpns` and any endpoint
    whose project identity cannot be verified. Run
@@ -229,6 +278,18 @@ Auth users, zero public application tables, zero public Realtime publication
 members, and no application migrations. A reviewed, schema-only shared
 baseline and staging recovery point are prerequisites for applying the
 candidates. The synthetic test fixtures omit hosted schema and trigger details.
+
+A second read-only preflight confirmed that staging has `auth.uid()`, the
+`supabase_realtime` publication, and `btree_gist` available. The connected
+role has CREATE on `public`, CREATEROLE, and TRIGGER on `auth.users`. The
+catalog still lacks all 17 expected application tables, both validated Auth
+foreign keys, the legacy signup trigger, and four required Realtime members.
+The two Portal candidate files match the ServerAI fixture copies at Portal
+`f78fcb9` after normalizing line endings. Production's read-only MCP is
+configured locally but its tools are absent from the active session. An
+unauthenticated MCP initialization returned HTTP 401 with an OAuth
+challenge, and the dashboard requires sign-in. A production schema-only export with the
+supplemental managed-object metadata above is needed for the rehearsal.
 
 The designated staging ref is `cpcvfaunevrsmxsdlfqa`. Verify that the
 `haysa-staging` connection returns that project's URL and that the

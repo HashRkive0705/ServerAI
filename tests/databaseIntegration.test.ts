@@ -21,6 +21,23 @@ test('Portal and ServerAI staging candidates compose under browser database role
     const integration = '../supabase/staging/serverai-integration.sql'
     await run('./fixtures/shared-schema.sql')
     await run('./fixtures/serverai-schema.sql')
+    await t.test('baseline prerequisites report missing publication members before migration', async () => {
+      const report = await read('../supabase/staging/baseline-prerequisites.readonly.sql')
+      const missing = await db.query(report)
+      assert.deepEqual(missing.rows, ['orders', 'reservations', 'tables', 'waitlist_entries'].map(table => ({
+        issue: 'missing_realtime_table', object_name: `public.${table}`
+      })))
+      try {
+        await db.exec('CREATE PUBLICATION supabase_realtime FOR TABLE public.orders, public.reservations, public.tables, public.waitlist_entries')
+        assert.deepEqual((await db.query(report)).rows, [])
+        await db.exec('ALTER TABLE auth.users DISABLE TRIGGER on_auth_user_created')
+        assert.deepEqual((await db.query(report)).rows, [{
+          issue: 'missing_legacy_signup_trigger', object_name: 'auth.users.on_auth_user_created'
+        }])
+      } finally {
+        await db.exec('ALTER TABLE auth.users ENABLE TRIGGER on_auth_user_created; DROP PUBLICATION IF EXISTS supabase_realtime')
+      }
+    })
     await assert.rejects(run(integration), /isolated staging/)
     await db.exec('ROLLBACK')
     await db.exec("SET haysa.environment = 'isolated-staging'")

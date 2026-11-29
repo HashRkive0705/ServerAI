@@ -11,7 +11,7 @@ Random Forest forecasting pipeline under `ml/`.
 | Priority | Work | Owner | State | Remaining hours | Dependency and exit criteria |
 | --- | --- | --- | --- | ---: | --- |
 | Critical | Recover cloud work and reconcile contract | Shared | Portal source and SQL reconciled; original cloud ref unavailable | 9 | Obtain original Git bundle only if it contains additional unmerged work |
-| Critical | Fresh metadata and isolated staging | Shared | Authenticated SQL verified on cpcvfaunevrsmxsdlfqa; application baseline absent | 11 | Recover and review schema-only baseline, verify staging recovery, then apply candidates |
+| Critical | Fresh metadata and isolated staging | Shared | Managed prerequisites verified on cpcvfaunevrsmxsdlfqa; preflight detects 17 missing application tables and both Portal candidates match their fixture copies | 11 | Obtain production schema-only export and managed-object metadata, rehearse in disposable PostgreSQL, verify staging recovery, then apply candidates |
 | Critical | Signup, role and tenant security | Shared | Signup hardening and audited operator enrollment candidates implemented | 12 | Verify email staff identities and denied role changes using hosted Auth |
 | Critical | Shared grants and RLS | Shared | Legacy function privilege changes and direct anonymous grants covered by staging candidate | 12 | Verify hosted recipe RPC, trigger behavior and cross-tenant access with real Auth identities |
 | Critical | Type checks, dependencies and CI | Both apps | ServerAI local checks; Portal advisory and CI pending | 10 | Both pinned revisions pass on a clean runner with reviewed advisory results |
