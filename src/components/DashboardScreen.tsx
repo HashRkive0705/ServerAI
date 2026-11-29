@@ -13,10 +13,12 @@ import {
    StaffAttendance
 } from '../types';
 import { dashboardMetrics } from '../lib/dashboardMetrics';
+import CoversForecast from './CoversForecast';
 
 interface DashboardScreenProps {
   reservations?: Reservation[];
   orders: Order[];
+  forecastRestaurantId?: string;
   tables: { occupied: boolean }[];
   staff: Staff[];
   inventory: InventoryItem[];
@@ -28,6 +30,7 @@ interface DashboardScreenProps {
 
 export default function DashboardScreen({
   orders,
+  forecastRestaurantId,
   tables,
   staff,
   inventory,
@@ -221,8 +224,10 @@ export default function DashboardScreen({
       {/* Hourly Forecast & Staff Row */}
       <div id="hourly_staff_row" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div id="forecast_peak" className="bg-[#123127]/90 border border-[#285044]/80 p-6 rounded-xl shadow-md lg:col-span-6">
-          <h4 className="font-sans font-bold text-white text-sm tracking-tight">Peak Hours Forecast</h4>
-          <p className="text-xs text-gray-400 mt-2">No validated forecast is available for this restaurant.</p>
+          <h4 className="font-sans font-bold text-white text-sm tracking-tight">Daily Reservation Covers Forecast</h4>
+          {forecastRestaurantId
+            ? <CoversForecast key={forecastRestaurantId} restaurantId={forecastRestaurantId} />
+            : <p className="text-xs text-gray-400 mt-2">Available to restaurant managers.</p>}
         </div>
 
         {/* Staff on Duty (Col-span 6) */}

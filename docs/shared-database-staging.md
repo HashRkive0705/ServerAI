@@ -117,7 +117,8 @@ record that dependency before applying the Portal or ServerAI candidates.
    succeeded and retain the previous application revisions.
 3. Run the reviewed Portal SQL files `202610240001_customer_portal.sql` and
    `202610250002_customer_auth_provisioning.sql`, followed by
-   `serverai-integration.sql` and `serverai-inventory-receipts.sql`, in that order. Use one verified staging
+   `serverai-integration.sql`, `serverai-inventory-receipts.sql`, and
+   `serverai-daily-covers.sql`, in that order. Use one verified staging
    connection with `-X -v ON_ERROR_STOP=1`, set
    `haysa.environment = 'isolated-staging'` in that session, and run each file
    once. Each file owns its transaction. Stop on the first failure. If a
@@ -192,3 +193,44 @@ the loopback port differs. Start with a fresh cluster for every run because
 role names are cluster-wide. CI runs the same script against a disposable
 PostgreSQL 17 service. Supabase Auth, PostgREST, hosted Realtime, and a
 Portal-versus-waitlist race still require separate acceptance.
+
+## HAYSA-Staging integration
+
+The designated staging ref is `cpcvfaunevrsmxsdlfqa`. Verify that the
+`haysa-staging` connection returns that project's URL and that the
+production connection returns `llavoxzbtriwkecdqpns` before executing
+SQL. Run the catalog preflight separately on both connections and compare
+the required relations, validated identity foreign keys, trigger signatures,
+and constraints. If staging is a fresh Supabase project, install the
+reviewed shared schema-only baseline first. Use synthetic accounts and rows
+created in staging, including Auth identities created by its own Auth service.
+
+For local acceptance, set `VITE_SUPABASE_URL` to
+`https://cpcvfaunevrsmxsdlfqa.supabase.co` in each app's ignored local
+environment file. Set `VITE_SUPABASE_ANON_KEY` to that project's publishable
+key in both apps. Enable `VITE_CUSTOMER_API_ENABLED=true` in the Portal's
+local staging session after the migration and negative RLS checks. Use
+separate local ports and browser profiles for manager and customer sessions.
+
+Install the pinned Python environment from `server/forecast/requirements.txt`.
+Start `node server/startForecast.mjs` with `HAYSA_STAGING_PROJECT_REF`,
+`HAYSA_STAGING_PUBLISHABLE_KEY`, and optionally `HAYSA_FORECAST_PYTHON`
+pointing to the virtual environment interpreter. The API listens at
+`127.0.0.1:4315` and Vite routes forecast requests to it. The API accepts
+only the configured staging ref and a publishable key, and forwards the
+user JWT so PostgreSQL enforces manager membership and tenant RLS. For any
+later approved hosted test, configure a same-origin reverse proxy for
+`/api/forecast` and `/api/daily-covers`.
+
+As a manager, verify the CSV contains only completed, dated reservation
+party sizes for that restaurant, grouped by scheduled day in Asia/Kolkata.
+Walk-ins and undated legacy rows are outside this metric. Verify another
+restaurant's ID, an expired token, regular staff and customer identities
+are denied. The forecast needs observations on each of the 84 days through
+yesterday. A day with no reservation rows lacks a confirmed count. The
+worker uses the recovered Random Forest and seasonal baseline from Portal
+commit `f78fcb9`, selecting by holdout MAE. Its result is a one-day
+estimate for completed-reservation covers. The holdout MAE is an error
+measure. Test insufficient history first, then add a clearly synthetic
+84-day series before testing a successful staged prediction. Verify model
+failure leaves the dashboard available and shows a recoverable error.

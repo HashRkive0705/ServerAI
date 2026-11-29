@@ -45,6 +45,7 @@ try {
     './fixtures/202610250002_customer_auth_provisioning.sql',
     '../supabase/staging/serverai-integration.sql',
     '../supabase/staging/serverai-inventory-receipts.sql',
+    '../supabase/staging/serverai-daily-covers.sql',
   ]) await admin.query(await read(file))
   const report = await admin.query(await read('../supabase/staging/security-acceptance.readonly.sql'))
   assert.deepEqual(report.flatMap(result => result.rows), [])

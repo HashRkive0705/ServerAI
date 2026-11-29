@@ -241,6 +241,28 @@ test('Portal and ServerAI staging candidates compose under browser database role
       }
     })
 
+    await t.test('completed reservation covers are scoped to managers and grouped by finished venue day', async () => {
+      await run('../supabase/staging/serverai-daily-covers.sql')
+      await db.query(`INSERT INTO public.reservations
+        (id,restaurant_id,guest_name,party_size,status,starts_at,ends_at)
+        VALUES ('covers-before',$1,'Fixture',2,'Completed','2026-01-01T18:29:00Z','2026-01-01T19:29:00Z'),
+               ('covers-after',$1,'Fixture',3,'Completed','2026-01-01T18:30:00Z','2026-01-01T19:30:00Z'),
+               ('covers-expected',$1,'Fixture',6,'Expected','2026-01-01T19:00:00Z','2026-01-01T20:00:00Z'),
+               ('covers-foreign',$2,'Fixture',9,'Completed','2026-01-01T19:00:00Z','2026-01-01T20:00:00Z'),
+               ('covers-undated',$1,'Fixture',12,'Completed',NULL,NULL)`, [id(1), id(2)])
+      const covers = (actor: number | null, tenant: number, through = '2026-01-03') =>
+        useRole(actor, tx => tx.query(`SELECT date::text, value::text
+          FROM public.serverai_daily_covers($1,'2026-01-01',$2)`, [id(tenant), through]))
+      assert.deepEqual((await covers(21, 1)).rows,
+        [{ date: '2026-01-01', value: '2' }, { date: '2026-01-02', value: '3' }])
+      assert.deepEqual((await covers(22, 2)).rows, [{ date: '2026-01-02', value: '9' }])
+      await assert.rejects(covers(22, 1), /manager membership/)
+      await assert.rejects(covers(32, 1), /manager membership/)
+      await assert.rejects(covers(11, 1), /manager membership/)
+      await assert.rejects(covers(null, 1), /permission denied/)
+      await assert.rejects(covers(21, 1, 'infinity'), /completed business days/)
+    })
+
     await t.test('inventory receipts are tenant scoped, idempotent and atomic', async () => {
       await run('../supabase/staging/serverai-inventory-receipts.sql')
       const receive = (user: number | null, tenant: number, item: string, quantity: number | string, request: number) =>

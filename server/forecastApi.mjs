@@ -1,0 +1,81 @@
+const dayLength = 86_400_000
+const timeZone = 'Asia/Kolkata'
+const formatDay = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+const isoDay = /^\d{4}-\d{2}-\d{2}$/
+const json = (status, value) => Response.json(value, {
+  status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
+})
+
+export function createForecastApi({ readCovers, runModel, clock = () => new Date() }) {
+  const cache = new Map()
+  let training = false
+  return async request => {
+    const url = new URL(request.url)
+    if (url.pathname !== '/api/forecast' && url.pathname !== '/api/daily-covers') return json(404, { code: 'not_found' })
+    if (request.method !== 'GET') return json(405, { code: 'method_not_allowed' })
+    const authorization = request.headers.get('authorization')
+    if (!authorization || !/^Bearer [\w.-]{1,4096}$/i.test(authorization)) return json(401, { code: 'sign_in_required' })
+    const tenant = url.searchParams.get('restaurantId')
+    if (!uuid.test(tenant ?? '')) return json(400, { code: 'invalid_restaurant' })
+
+    const today = formatDay.format(clock())
+    const todayUtc = Date.parse(today + 'T00:00:00Z')
+    const day = offset => new Date(todayUtc + offset * dayLength).toISOString().slice(0, 10)
+    const through = day(-1)
+    const isExport = url.pathname === '/api/daily-covers'
+    const from = isExport ? url.searchParams.get('from') ?? day(-180) : day(-84)
+    const end = isExport ? url.searchParams.get('through') ?? through : through
+    if (!isoDay.test(from) || !isoDay.test(end) || from < day(-366) || end > through || from > end) {
+      return json(400, { code: 'invalid_date_range' })
+    }
+
+    try {
+      // Authorization runs on every request, even if the result is cached.
+      const result = await readCovers({ tenant, authorization, from, through: end })
+      if (result.status === 401 || result.status === 403) return json(result.status, { code: 'access_denied' })
+      if (result.status === 400) return json(400, { code: 'invalid_date_range' })
+      if (result.status !== 200 || !Array.isArray(result.rows)) return json(503, { code: 'covers_unavailable' })
+      const rows = result.rows
+      if (rows.some(({ date, value }, index) => !isoDay.test(date) || date < from || date > end
+        || (index > 0 && rows[index - 1].date >= date) || !Number.isSafeInteger(value) || value < 1)) {
+        return json(503, { code: 'covers_unavailable' })
+      }
+      const csv = 'date,value\n' + rows.map(({ date, value }) => date + ',' + value + '\n').join('')
+      if (isExport) return new Response(csv, {
+        headers: {
+          'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="daily-reservation-covers.csv"',
+          'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'
+        }
+      })
+      // Reservation records alone cannot distinguish a closed day from missing capture.
+      if (rows.length !== 84 || rows.some(({ date }, index) => date !== day(index - 84))) {
+        return json(422, { code: 'insufficient_history' })
+      }
+      const previous = cache.get(tenant)
+      if (previous?.csv === csv) return json(200, previous.forecast)
+      if (training) return json(503, { code: 'model_busy' })
+      training = true
+      try {
+        const forecast = await runModel(csv)
+        if (forecast?.date !== today || forecast.trained_through !== through
+          || !Number.isFinite(forecast.value) || forecast.value < 0
+          || !['seasonal_naive', 'random_forest'].includes(forecast.model)
+          || !Number.isFinite(forecast.mae) || forecast.mae < 0) {
+          return json(503, { code: 'model_unavailable' })
+        }
+        const report = { date: forecast.date, value: forecast.value, model: forecast.model, mae: forecast.mae }
+        cache.delete(tenant)
+        cache.set(tenant, { csv, forecast: report })
+        if (cache.size > 32) cache.delete(cache.keys().next().value)
+        return json(200, report)
+      } catch {
+        return json(503, { code: 'model_unavailable' })
+      } finally {
+        training = false
+      }
+    } catch {
+      return json(503, { code: 'covers_unavailable' })
+    }
+  }
+}

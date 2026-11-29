@@ -1757,6 +1757,7 @@ useEffect(() => {
           {activeTab ===
             'dashboard' && (
             <DashboardScreen
+              forecastRestaurantId={profile?.role === 'admin' || profile?.role === 'manager' ? restaurantId ?? undefined : undefined}
               orders={orders}
               tables={tables}
               staff={staff}

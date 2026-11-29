@@ -11,7 +11,7 @@ Random Forest forecasting pipeline under `ml/`.
 | Priority | Work | Owner | State | Remaining hours | Dependency and exit criteria |
 | --- | --- | --- | --- | ---: | --- |
 | Critical | Recover cloud work and reconcile contract | Shared | Portal source and SQL reconciled; original cloud ref unavailable | 9 | Obtain original Git bundle only if it contains additional unmerged work |
-| Critical | Fresh metadata and isolated staging | Shared | Native test and staging setup documented; hosted project unavailable in current session | 11 | Obtain isolated project access and baseline schema artifacts, verify identity and rehearse recovery |
+| Critical | Fresh metadata and isolated staging | Shared | HAYSA-Staging created at cpcvfaunevrsmxsdlfqa; staging SQL tools pending in active session | 11 | Verify staging connection and baseline, apply candidates, and rehearse recovery |
 | Critical | Signup, role and tenant security | Shared | Production trigger fingerprint matched; Portal candidate tested locally | 14 | Reconcile Portal revisions and test trusted staff enrollment and denied self-promotion with Auth JWTs |
 | Critical | Shared grants and RLS | Shared | Legacy function privilege changes and direct anonymous grants covered by staging candidate | 12 | Verify hosted recipe RPC, trigger behavior and cross-tenant access with real Auth identities |
 | Critical | Type checks, dependencies and CI | Both apps | ServerAI local checks; Portal advisory and CI pending | 10 | Both pinned revisions pass on a clean runner with reviewed advisory results |
@@ -25,13 +25,13 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Payments and refunds | Shared | External dependency | 30 | Provider sandbox, business rules and reconciled ledger |
 | Medium | Messaging, loyalty and reviews | Portal | Partially synthetic | 66 | Verified delivery, redemption and moderation |
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |
-| Medium | Reporting and machine learning data | ServerAI | Dashboard sales, active orders and table occupancy use loaded records | 54 | Reconcile payment-date reporting, add tenant CSV exports and reproducible daily forecast extracts |
-| Medium | Forecasting and model serving | Shared | Random Forest and naive baseline recovered from Portal branch | 78 | Reconcile venue aggregates, run rolling-origin acceptance, and build authorized serving and visualization |
+| Medium | Reporting and machine learning data | ServerAI | Manager-scoped daily reservation covers CSV implemented | 50 | Verify hosted export and reconcile payment-date and consumption reporting |
+| Medium | Forecasting and model serving | Shared | Manager-scoped API and dashboard wired to recovered model pipeline | 70 | Exercise hosted serving, reconcile venue data, run rolling-origin acceptance and add monitoring |
 | Medium | Recommendations, segmentation and anomalies | ServerAI | Open | 86 | Measured operating thresholds and privacy review |
 | Medium | Grounded assistants | Shared | Open | 36 | Role-scoped server access, safe fallback and evaluation |
 | Low | Full-product acceptance and documentation | Shared | Open | 20 | Complete performance and recovery acceptance |
 
-Estimated remaining engineering effort is **692 hours** across both apps and
+Estimated remaining engineering effort is **680 hours** across both apps and
 shared work. The three revised staging and authorization items account for
 37 hours. These estimates exclude time waiting for staging access and provider
 availability.
