@@ -16,8 +16,8 @@ Random Forest forecasting pipeline under `ml/`.
 | Critical | Shared grants and RLS | Shared | Legacy function privilege changes and direct anonymous grants covered by staging candidate | 12 | Verify hosted recipe RPC, trigger behavior and cross-tenant access with real Auth identities |
 | Critical | Type checks, dependencies and CI | Both apps | ServerAI local checks; Portal advisory and CI pending | 10 | Both pinned revisions pass on a clean runner with reviewed advisory results |
 | High | POS and KDS persistence | ServerAI | Isolated order and kitchen persistence passed; hosted acceptance pending | 17 | Verify order constraint and Realtime publication; two terminals observe committed changes |
-| Critical | Reservations, seating and waitlist | Shared | Native booking and waitlist contention covered; hosted cross-app races pending | 13 | Verify legacy triggers and Portal-versus-waitlist allocation with hosted identities |
-| Critical | OTP and hosted Realtime | Shared | Synthetic only | 40 | Staging provider tests, negative JWT cases, reconnect and scoped payloads |
+| Critical | Reservations, seating and waitlist | Shared | Native cross-app allocation race passed in both lock orders | 11 | Verify legacy triggers and rerun allocation with hosted Auth identities |
+| Critical | OTP and hosted Realtime | Shared | ServerAI tenant-filtered refresh and polling fallback implemented | 37 | Staging provider tests, negative JWT cases, reconnect and scoped payloads |
 | High | Menu and stock | ServerAI | Menu edits and atomic manual receipt ledger tested locally | 16 | Verify hosted receipts and cross-device reads; connect consumption and reconciliation |
 | Critical | Cross-app acceptance, release and pilot | Shared | Open | 88 | Two tenants, two customers, monitoring, rollback, privacy and pilot checks |
 | Medium | Staff lifecycle and payroll | ServerAI | Open | 44 | Approved payroll rules, timesheets, authorization and exports |
@@ -31,7 +31,7 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Grounded assistants | Shared | Open | 36 | Role-scoped server access, safe fallback and evaluation |
 | Low | Full-product acceptance and documentation | Shared | Open | 20 | Complete performance and recovery acceptance |
 
-Estimated remaining engineering effort is **670 hours** across both apps and
+Estimated remaining engineering effort is **665 hours** across both apps and
 shared work. The three revised staging and authorization items account for
 35 hours. These estimates exclude time waiting for staging access and provider
 availability.

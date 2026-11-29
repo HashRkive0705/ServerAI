@@ -164,6 +164,10 @@ record that dependency before applying the Portal or ServerAI candidates.
    competing against booking, and verify a different restaurant can allocate
    independently. Capture redacted HTTP outcomes and committed row counts.
    Verify Realtime delivers only permitted changes after reconnect.
+   Open a ServerAI POS or kitchen tab and a second restaurant session.
+   Verify the owning restaurant sees a committed order or reservation without
+   reloading. Disconnect Realtime and verify the 30-second snapshot polling
+   recovers state. Reconnect and verify another tenant's writes never load.
 
 The signup candidate pins the fourth mutable search path finding. The
 integration candidate pins the three remaining trigger search paths, blocks
@@ -204,8 +208,9 @@ installation, create the empty `haysa_native_test` database in a fresh
 cluster, use the `postgres` test role, and set `HAYSA_NATIVE_PG_PORT` if
 the loopback port differs. Start with a fresh cluster for every run because
 role names are cluster-wide. CI runs the same script against a disposable
-PostgreSQL 17 service. Supabase Auth, PostgREST, hosted Realtime, and a
-Portal-versus-waitlist race still require separate acceptance.
+PostgreSQL 17 service. The Portal-versus-waitlist race passes in both lock
+orders locally. Supabase Auth, PostgREST and hosted Realtime still require
+separate acceptance.
 
 ## HAYSA-Staging integration
 

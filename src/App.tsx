@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from './lib/supabase'
 import { completeOrderLine, orderStatusPatch } from './lib/orderWorkflow'
+import { watchRestaurantRows } from './lib/watchRestaurantRows'
 import { useAuth } from './context/AuthContext'
 
 import LoginScreen from './components/LoginScreen'
@@ -321,9 +322,9 @@ useEffect(() => {
 // -------------------------
 
 useEffect(() => {
+  setOrders([])
   if (!restaurantId) return
-
-  const loadOrders = async () => {
+  const loadOrders = async (signal: AbortSignal) => {
     const { data, error } = await supabase
       .from('orders')
       .select(`
@@ -342,7 +343,9 @@ useEffect(() => {
       .order('created_at', {
         ascending: false
       })
+      .abortSignal(signal)
 
+    if (signal.aborted) return
     if (error) {
       console.error(
         'Failed to load orders:',
@@ -399,7 +402,7 @@ useEffect(() => {
     setOrders(loadedOrders)
   }
 
-  loadOrders()
+  return watchRestaurantRows(supabase, 'orders', restaurantId, loadOrders)
 }, [restaurantId])
 
   // -------------------------
@@ -407,9 +410,9 @@ useEffect(() => {
   // -------------------------
 
   useEffect(() => {
+    setReservations([])
     if (!restaurantId) return
-
-    const loadReservations = async () => {
+    const loadReservations = async (signal: AbortSignal) => {
       const { data, error } = await supabase
         .from('reservations')
         .select(`
@@ -427,7 +430,9 @@ useEffect(() => {
         .order('created_at', {
           ascending: false
         })
+        .abortSignal(signal)
 
+      if (signal.aborted) return
       if (error) {
         console.error(
           'Failed to load reservations:',
@@ -467,7 +472,7 @@ useEffect(() => {
       )
     }
 
-    loadReservations()
+    return watchRestaurantRows(supabase, 'reservations', restaurantId, loadReservations)
   }, [restaurantId])
 
   // -------------------------
@@ -649,9 +654,10 @@ useEffect(() => {
   // -------------------------
 
   useEffect(() => {
+    setTables([])
     if (!restaurantId) return
 
-    async function loadTables() {
+    async function loadTables(signal: AbortSignal) {
       const { data, error } =
         await supabase
           .from('tables')
@@ -668,7 +674,9 @@ useEffect(() => {
             'restaurant_id',
             restaurantId
           )
+          .abortSignal(signal)
 
+      if (signal.aborted) return
       if (error) {
         console.error(
           'Failed to load tables:',
@@ -710,7 +718,7 @@ useEffect(() => {
       setTables(formattedTables)
     }
 
-    loadTables()
+    return watchRestaurantRows(supabase, 'tables', restaurantId, loadTables)
   }, [restaurantId])
 
   // -------------------------

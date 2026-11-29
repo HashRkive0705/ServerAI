@@ -90,6 +90,42 @@ try {
   await admin.query('COMMIT')
   assert.equal(await scalar('SELECT count(*) FROM public.customer_reviews'), '1')
 
+  // Run the Portal/ServerAI conflict in both lock orders on the same table.
+  await competitor.query('ROLLBACK')
+  await admin.query(`UPDATE haysa_private.booking_policy SET opens_at='00:00', closes_at='23:59',
+    duration_minutes=30 WHERE restaurant_id='${id(1)}'`)
+  const nearTime = await scalar(`WITH proposed AS (
+    SELECT (now() AT TIME ZONE 'Asia/Kolkata') + interval '20 minutes' AS local_time
+  )
+  SELECT to_char(CASE WHEN local_time::time > time '23:20'
+    THEN date_trunc('day',local_time) + interval '1 day 10 minutes'
+    ELSE local_time END, 'YYYY-MM-DD"T"HH24:MI:SS"+05:30"') FROM proposed`)
+  const bookNear = request => `SELECT public.customer_portal_create_reservation(
+    '${id(request)}', '${id(1)}', '${nearTime}', 2);`
+  const seatNear = `SELECT public.serverai_seat_waitlist('${id(1)}','party-a','synthetic-table-a');`
+  await holder.query(`BEGIN; ${actor(11)} ${bookNear(74)}`)
+  const deniedSeating = competitor.query(`BEGIN; ${actor(21)} ${seatNear} COMMIT;`)
+    .then(() => null, error => error)
+  await waitForCompetitor('advisory')
+  await holder.query('COMMIT')
+  assert.match((await deniedSeating)?.message, /conflicts with a reservation/i)
+  assert.equal(await scalar("SELECT status FROM public.waitlist_entries WHERE id='party-a'"), 'Waiting')
+  assert.equal(await scalar("SELECT status FROM public.tables WHERE id='synthetic-table-a'"), 'Vacant')
+  const nearReservation = await scalar(`SELECT id FROM public.reservations WHERE request_id='${id(74)}'`)
+  await holder.query(`BEGIN; ${actor(11)}`)
+  await holder.query('SELECT public.customer_portal_cancel_reservation($1)', [nearReservation])
+  await holder.query('COMMIT')
+
+  await competitor.query('ROLLBACK')
+  await holder.query(`BEGIN; ${actor(21)} ${seatNear}`)
+  const deniedBooking = competitor.query(`BEGIN; ${actor(11)} ${bookNear(75)} COMMIT;`)
+    .then(() => null, error => error)
+  await waitForCompetitor('advisory')
+  await holder.query('COMMIT')
+  assert.equal((await deniedBooking)?.code, '23P01')
+  assert.equal(await scalar(`SELECT count(*) FROM public.reservations WHERE request_id='${id(75)}'`), '0')
+  assert.equal(await scalar("SELECT status FROM public.waitlist_entries WHERE id='party-a'"), 'Seated')
+
   await competitor.query('ROLLBACK')
   await admin.query(`INSERT INTO public.waitlist_entries(id, restaurant_id, name, size, status)
     VALUES ('party-race', '${id(2)}', 'Competing party', 2, 'Waiting')`)

@@ -1,0 +1,55 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+
+/** Realtime notifications invalidate the snapshot. Reads always go through RLS. */
+export function watchRestaurantRows(
+  client: SupabaseClient,
+  table: 'orders' | 'reservations' | 'tables',
+  restaurantId: string,
+  load: (signal: AbortSignal) => Promise<void>
+) {
+  const controller = new AbortController()
+  let loading = false
+  let queued = false
+
+  async function refresh() {
+    if (controller.signal.aborted) return
+    if (loading) {
+      queued = true
+      return
+    }
+    loading = true
+    try {
+      do {
+        queued = false
+        try {
+          await load(controller.signal)
+        } catch (error) {
+          if (!controller.signal.aborted) console.error('Restaurant snapshot refresh failed:', table, error)
+        }
+      } while (queued && !controller.signal.aborted)
+    } finally {
+      loading = false
+    }
+  }
+
+  const channel = client.channel(`serverai-${table}-${restaurantId}`)
+    .on('postgres_changes', {
+      event: 'INSERT', schema: 'public', table, filter: `restaurant_id=eq.${restaurantId}`
+    }, refresh)
+    .on('postgres_changes', {
+      event: 'UPDATE', schema: 'public', table, filter: `restaurant_id=eq.${restaurantId}`
+    }, refresh)
+    .subscribe(status => {
+      if (status === 'SUBSCRIBED') void refresh()
+    })
+  void refresh()
+  const interval = setInterval(refresh, 30_000)
+  globalThis.window?.addEventListener('focus', refresh)
+
+  return () => {
+    controller.abort()
+    clearInterval(interval)
+    globalThis.window?.removeEventListener('focus', refresh)
+    void client.removeChannel(channel)
+  }
+}
