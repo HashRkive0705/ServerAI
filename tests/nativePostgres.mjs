@@ -48,6 +48,7 @@ try {
     '../supabase/staging/serverai-daily-covers.sql',
     '../supabase/staging/serverai-staff-enrollment.sql',
     '../supabase/staging/serverai-purchase-receiving.sql',
+    '../supabase/staging/serverai-stock-reconciliation.sql',
   ]) await admin.query(await read(file))
   const report = await admin.query(await read('../supabase/staging/security-acceptance.readonly.sql'))
   assert.deepEqual(report.flatMap(result => result.rows), [])
@@ -166,7 +167,31 @@ try {
   assert.ifError(repeated.error)
   assert.equal(repeated.result.find(result => result.command === 'SELECT').rows[0].current_stock, '15')
   assert.equal(await scalar("SELECT count(*) FROM public.inventory_movements WHERE reason = 'Purchase order receipt'"), '1')
-  console.log('Native PostgreSQL migrations, booking, seating and concurrent inventory and purchase receipts passed')
+  await holder.query(`BEGIN; ${actor(21)}
+    SELECT public.serverai_receive_inventory('${id(1)}', 'item-a', 2, '${id(88)}');`)
+  const countStock = (expected, request) => `SELECT public.serverai_reconcile_stock(
+    '${id(1)}', 'item-a', ${expected}, 9, 'Witnessed closing count', '${id(request)}');`
+  const staleCount = competitor.query(`BEGIN; ${actor(21)} ${countStock(15, 89)} COMMIT;`)
+    .then(() => null, error => error)
+  await waitForCompetitor('transactionid')
+  await holder.query('COMMIT')
+  const stale = await staleCount
+  assert.equal(stale?.code, '40001', stale?.message)
+  await competitor.query('ROLLBACK')
+  assert.equal(await scalar('SELECT count(*) FROM haysa_private.stock_counts'), '0')
+  assert.equal(await scalar("SELECT current_stock FROM public.inventory_items WHERE id = 'item-a'"), '17')
+
+  await holder.query(`BEGIN; ${actor(21)} ${countStock(17, 90)}`)
+  const repeatedCount = competitor.query(`BEGIN; ${actor(21)} ${countStock(17, 90)} COMMIT;`)
+    .then(() => null, error => error)
+  await waitForCompetitor('advisory')
+  await holder.query('COMMIT')
+  assert.ifError(await repeatedCount)
+  assert.equal(await scalar('SELECT count(*) FROM haysa_private.stock_counts'), '1')
+  assert.equal(await scalar("SELECT current_stock FROM public.inventory_items WHERE id = 'item-a'"), '9')
+  assert.equal(await scalar(`SELECT quantity_change FROM public.inventory_movements
+    WHERE reason = 'Physical stock count'`), '-8')
+  console.log('Native PostgreSQL booking, seating, receipts and physical count races passed')
 } finally {
   await Promise.allSettled([holder.end(), competitor.end(), admin.end()])
 }
