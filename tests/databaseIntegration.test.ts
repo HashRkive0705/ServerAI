@@ -327,6 +327,37 @@ test('Portal and ServerAI staging candidates compose under browser database role
         [{ purchase_order_id: purchase, received_by: id(21), quantity_change: '2' }])
     })
 
+    await t.test('physical counts reconcile stock through an immutable, tenant-scoped audit', async () => {
+      await run('../supabase/staging/serverai-stock-reconciliation.sql')
+      const count = (actor: number | null, tenant: number, item: string, expected: number, quantity: number, request: number) =>
+        useRole(actor, tx => tx.query('SELECT current_stock::text FROM public.serverai_reconcile_stock($1,$2,$3,$4,$5,$6)',
+          [id(tenant), item, expected, quantity, 'Closing count', id(request)]))
+      await assert.rejects(count(null, 1, 'item-a', 8, 4, 86), /permission denied/)
+      await assert.rejects(count(32, 1, 'item-a', 8, 4, 86), /manager membership/)
+      await assert.rejects(count(22, 1, 'item-a', 8, 4, 86), /manager membership/)
+      await assert.rejects(count(21, 1, 'item-b', 8, 4, 86), /unavailable/)
+      await assert.rejects(count(21, 1, 'item-a', 7, 4, 86), /Stock changed/)
+      await assert.rejects(count(21, 1, 'item-a', 8, 10, 86), /check constraint/)
+      await assert.rejects(useRole(21, tx => tx.exec("UPDATE public.inventory_items SET current_stock=0 WHERE id='item-a'")), /permission denied/)
+      for (let i = 0; i < 2; i++) {
+        assert.deepEqual((await count(21, 1, 'item-a', 8, 4, 86)).rows, [{ current_stock: '4' }])
+      }
+      await assert.rejects(count(21, 1, 'item-a', 8, 3, 86), /already used/)
+      await count(21, 1, 'item-a', 4, 4, 87)
+      const audit = (actor: number) => useRole(actor, tx => tx.query(`
+        SELECT c.counted_by, c.previous_stock::text, c.counted_stock::text, m.quantity_change::text
+        FROM haysa_private.stock_counts c LEFT JOIN public.inventory_movements m ON m.id=c.movement_id
+        ORDER BY c.request_id`))
+      assert.deepEqual((await audit(21)).rows, [
+        { counted_by: id(21), previous_stock: '8', counted_stock: '4', quantity_change: '-4' },
+        { counted_by: id(21), previous_stock: '4', counted_stock: '4', quantity_change: null }
+      ])
+      assert.deepEqual((await audit(22)).rows, [])
+      const receipt = await useRole(32, tx => tx.query(
+        'SELECT current_stock::text FROM public.serverai_receive_inventory($1,$2,$3,$4)', [id(1), 'item-a', 1, id(88)]))
+      assert.deepEqual(receipt.rows, [{ current_stock: '5' }])
+    })
+
     await t.test('attendance validates tenant, staff reference, actor and manager role', async () => {
       const insert = (actor: number, tenant: number, employee: string, marker: number) =>
         useRole(actor, tx => tx.query("INSERT INTO public.staff_attendance VALUES('mark',$1,$2,$3,'Present')", [id(tenant),employee,id(marker)]))

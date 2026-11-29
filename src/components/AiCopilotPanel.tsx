@@ -1,24 +1,31 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Sparkles, Send, X, ArrowRight, User, Cpu, Flame, Package, AlertCircle } from 'lucide-react';
+import { Sparkles, Send, X, ArrowRight, Cpu, Flame, Package } from 'lucide-react';
+import type { InventoryItem, WaitlistItem } from '../types';
 
 interface AiCopilotPanelProps {
   onClose: () => void;
   onNavigate: (tab: string) => void;
   onTriggerSimulateRush: () => void;
   onTriggerProcure: () => void;
+  inventory: InventoryItem[];
+  tables: { status: string }[];
+  waitlist: WaitlistItem[];
 }
 
 export default function AiCopilotPanel({
   onClose,
   onNavigate,
   onTriggerSimulateRush,
-  onTriggerProcure
+  onTriggerProcure,
+  inventory,
+  tables,
+  waitlist
 }: AiCopilotPanelProps) {
   const [messages, setMessages] = useState<{ sender: 'user' | 'system'; text: string; time: string }[]>([
     {
       sender: 'system',
-      text: "Good evening, Julian. I've updated the weekend predictive models. We anticipate a 15% surge this Friday. How can I optimize your shift operations tonight?",
-      time: '19:25'
+      text: 'Ask about recorded stock, tables, or the waitlist.',
+      time: ''
     }
   ]);
   const [input, setInput] = useState('');
@@ -38,29 +45,30 @@ export default function AiCopilotPanel({
     setMessages(prev => [...prev, { sender: 'user', text: userMsg, time: timeStr }]);
     setInput('');
 
-    // Local AI trigger logic matching keywords
-    setTimeout(() => {
-      let reply = "I am processing your query across active order logs, seating manifests, and ingredient levels. I recommend checking the Intelligence Suite for a full breakdown.";
-      const lower = userMsg.toLowerCase();
-
-      if (lower.includes('stock') || lower.includes('basmati') || lower.includes('inventory')) {
-        reply = "Alert: Basmati Rice is at 15kg (Safety Limit: 50kg) and Fresh Cream is out of stock. I recommend triggering central procurement replenishment immediately.";
-      } else if (lower.includes('forecast') || lower.includes('weekend') || lower.includes('predictive')) {
-        reply = "Neural prediction: Friday evening holds an 88% rush probability around 7:30 PM. I suggest pre-prepping 24% extra Chicken Biryani and adding a server for Patio Section A.";
-      } else if (lower.includes('review') || lower.includes('sentiment') || lower.includes('reply')) {
-        reply = "Review sentiment is currently at 4.9/5. To respond to the Tuesday latency review, I've drafted an automated response: 'Thank you for your valuable feedback. Our AI Floor Allocator is deploying extra kitchen-runners starting next Tuesday.'";
-      } else if (lower.includes('seated') || lower.includes('waitlist') || lower.includes('tables')) {
-        reply = "Floor view status: 8 out of 14 tables are seated. There are 4 active parties in the walk-in waitlist queue. I suggest allocating Table 5 to Vikram Seth's party.";
+    const query = userMsg.toLowerCase();
+    let reply = 'I can summarize recorded stock, tables, and the waitlist. Open the dashboard for the covers forecast.';
+    if (/\b(stock|inventory|ingredients?)\b/.test(query)) {
+      const flagged = inventory.filter(item => item.status !== 'In Stock');
+      reply = inventory.length === 0 ? 'No inventory records are available in this session.'
+        : `${flagged.length} of ${inventory.length} ingredients are flagged for stock review.`;
+      if (flagged.length) {
+        reply += ' ' + flagged.slice(0, 4)
+          .map(item => `${item.name} has ${item.currentStock} ${item.unit} recorded`).join('. ') + '.';
       }
-
-      setMessages(prev => [...prev, { sender: 'system', text: reply, time: timeStr }]);
-    }, 1000);
+    } else if (/\b(seated|waitlist|tables?|floor)\b/.test(query)) {
+      const occupied = tables.filter(table => table.status.toLowerCase() === 'occupied').length;
+      const active = waitlist.filter(party => party.status === 'Waiting' || party.status === 'Notified').length;
+      const floor = tables.length ? `${occupied} of ${tables.length} loaded tables are occupied.` : 'No table records are available in this session.';
+      const queue = waitlist.length ? `${active} loaded waitlist parties are active.` : 'No waitlist records are available in this session.';
+      reply = `${floor} ${queue}`;
+    }
+    setMessages(prev => [...prev, { sender: 'system', text: reply, time: timeStr }]);
   };
 
   const suggestions = [
     { text: 'Check critical inventory levels', action: 'inventory' },
-    { text: 'Show Friday staffing forecast', action: 'intelligence' },
-    { text: 'How is our customer retention?', action: 'guests' }
+    { text: 'Open covers forecast', action: 'dashboard' },
+    { text: 'Open the waitlist', action: 'waitlist' }
   ];
 
   return (
@@ -73,7 +81,6 @@ export default function AiCopilotPanel({
           </span>
           <div>
             <h3 className="font-sans font-bold text-white text-sm">ServeAI Assistant</h3>
-            <span className="text-[9px] font-mono text-[#E6B94F] uppercase tracking-wider block">Neural Floor Copilot</span>
           </div>
         </div>
 

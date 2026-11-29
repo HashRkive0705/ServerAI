@@ -119,7 +119,8 @@ record that dependency before applying the Portal or ServerAI candidates.
    `202610250002_customer_auth_provisioning.sql`, followed by
    `serverai-integration.sql`, `serverai-inventory-receipts.sql`,
    `serverai-daily-covers.sql`, `serverai-staff-enrollment.sql`, and
-   `serverai-purchase-receiving.sql`, in
+   `serverai-purchase-receiving.sql`, and
+   `serverai-stock-reconciliation.sql`, in
    that order. Use one verified staging
    connection with `-X -v ON_ERROR_STOP=1`, set
    `haysa.environment = 'isolated-staging'` in that session, and run each file
@@ -158,6 +159,13 @@ record that dependency before applying the Portal or ServerAI candidates.
    Reconcile legacy orders manually against their ledgers and physical stock.
    The migration excludes them from the new receiving queue because the old
    form could already have credited stock during placement.
+   In the Inventory screen, record a witnessed physical count with a note
+   identifying the count sheet or legacy order evidence. For a changed quantity,
+   verify one signed movement and one manager audit record. An unchanged count
+   records the audit only. Retry the same request and confirm there is no second
+   audit record or movement. Race a receipt against a count based on the old
+   stock, and verify a stale count refreshes the quantity before operators
+   re-enter the count. Confirm direct browser stock and ledger writes are denied.
 6. Race two independent customer sessions for the last eligible table at
    the same slot. Verify one allocation commits and the failed request leaves
    no orphaned reservation or side effects. Repeat with waitlist seating
@@ -213,6 +221,14 @@ orders locally. Supabase Auth, PostgREST and hosted Realtime still require
 separate acceptance.
 
 ## HAYSA-Staging integration
+
+On 2026-11-29, authenticated SQL through `haysa-staging` returned the
+`postgres` role on PostgreSQL 17.12. Its project URL matched
+`cpcvfaunevrsmxsdlfqa`. The catalog contained managed Auth tables, zero
+Auth users, zero public application tables, zero public Realtime publication
+members, and no application migrations. A reviewed, schema-only shared
+baseline and staging recovery point are prerequisites for applying the
+candidates. The synthetic test fixtures omit hosted schema and trigger details.
 
 The designated staging ref is `cpcvfaunevrsmxsdlfqa`. Verify that the
 `haysa-staging` connection returns that project's URL and that the

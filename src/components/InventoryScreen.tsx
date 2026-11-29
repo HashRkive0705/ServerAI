@@ -31,6 +31,7 @@ interface InventoryScreenProps {
 
   purchases: PendingPurchase[]
   onReceivePurchase?: (id: string) => Promise<void>
+  onReconcileStock?: (itemId: string, expected: number, counted: number, note: string, requestId: string) => Promise<void>
 }
 
 export default function InventoryScreen({
@@ -39,8 +40,44 @@ export default function InventoryScreen({
   onPlacePurchaseOrder,
   assetValue,
   purchases,
-  onReceivePurchase
+  onReceivePurchase,
+  onReconcileStock
 }: InventoryScreenProps) {
+  const [countItem, setCountItem] = useState('')
+  const [count, setCount] = useState('')
+  const [countNote, setCountNote] = useState('')
+  const [countResult, setCountResult] = useState('')
+  const [countSaving, setCountSaving] = useState(false)
+  const [countRequest, setCountRequest] = useState<{ key: string; expected: number; id: string }>()
+  const countedItem = inventory.find(item => item.id === countItem)
+
+  async function saveCount(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const quantity = Number(count)
+    if (!onReconcileStock || !countedItem || !count.trim() || !Number.isFinite(quantity) || quantity < 0 || !countNote.trim()) return
+    const key = JSON.stringify([countItem, quantity, countNote.trim()])
+    const request = countRequest?.key === key ? countRequest : {
+      key, expected: countedItem.currentStock, id: crypto.randomUUID()
+    }
+    setCountRequest(request)
+    setCountSaving(true)
+    setCountResult('')
+    try {
+      await onReconcileStock(countItem, request.expected, quantity, countNote.trim(), request.id)
+      setCountRequest(undefined)
+      setCount('')
+      setCountNote('')
+      setCountResult('Physical count recorded.')
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith('Stock changed.')) {
+        setCountRequest(undefined)
+        setCount('')
+      }
+      setCountResult(error instanceof Error ? error.message : 'Could not confirm the physical count.')
+    } finally {
+      setCountSaving(false)
+    }
+  }
   const [submitting, setSubmitting] = useState(false)
   const [receiving, setReceiving] = useState<string | null>(null)
   const [receiptError, setReceiptError] = useState('')
@@ -343,6 +380,35 @@ export default function InventoryScreen({
           </ul>
           {receiptError && <p role="status" className="text-sm text-amber-400">{receiptError}</p>}
         </section>
+      )}
+
+      {onReconcileStock && inventory.length > 0 && (
+        <details className="rounded-xl border border-[#285044] bg-[#123127] p-4">
+          <summary className="cursor-pointer font-semibold text-white">Reconcile physical stock</summary>
+          <form onSubmit={saveCount} className="mt-3 flex flex-wrap items-end gap-3 text-sm">
+            <label className="grid gap-1">Ingredient
+              <select required value={countItem} disabled={countSaving} onChange={event => setCountItem(event.target.value)}
+                className="rounded border border-[#285044] bg-[#081A15] p-2">
+                <option value="">Choose an ingredient</option>
+                {inventory.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            </label>
+            <label className="grid gap-1">
+              {countedItem ? `Physical quantity (${countedItem.unit})` : 'Physical quantity'}
+              <input required type="number" min="0" step="any" value={count} disabled={countSaving}
+                onChange={event => setCount(event.target.value)} className="w-36 rounded border border-[#285044] bg-[#081A15] p-2" />
+            </label>
+            <label className="grid gap-1">Count note
+              <input required maxLength={500} value={countNote} disabled={countSaving}
+                onChange={event => setCountNote(event.target.value)} className="rounded border border-[#285044] bg-[#081A15] p-2" />
+            </label>
+            <button disabled={countSaving || !countedItem} className="rounded bg-[#E6B94F] p-2 text-black">
+              {countSaving ? 'Recording…' : 'Record count'}
+            </button>
+            {countedItem && <p className="basis-full">Recorded stock {countedItem.currentStock} {countedItem.unit}</p>}
+            {countResult && <p role="status" className="basis-full">{countResult}</p>}
+          </form>
+        </details>
       )}
 
       {/* PURCHASE ORDER FORM */}

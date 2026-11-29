@@ -58,6 +58,11 @@ type RestaurantTable = {
 }
 
 export default function App() {
+  const { user, restaurantId } = useAuth()
+  return <RestaurantWorkspace key={JSON.stringify([user?.id, restaurantId])} />
+}
+
+function RestaurantWorkspace() {
   const { user, profile, loading, signOut, restaurantId } = useAuth()
 
   const [activePortal, setActivePortal] =
@@ -595,8 +600,10 @@ useEffect(() => {
   // INVENTORY LOADING
   // -------------------------
 
+  const [inventoryRefresh, setInventoryRefresh] = useState(0)
   useEffect(() => {
     if (!restaurantId) return
+    const controller = new AbortController()
 
     async function loadInventory() {
       const { data, error } =
@@ -610,7 +617,9 @@ useEffect(() => {
           .order('created_at', {
             ascending: false
           })
+          .abortSignal(controller.signal)
 
+      if (controller.signal.aborted) return
       if (error) {
         console.error(
           'Failed to load inventory:',
@@ -647,7 +656,8 @@ useEffect(() => {
     }
 
     loadInventory()
-  }, [restaurantId])
+    return () => controller.abort()
+  }, [restaurantId, inventoryRefresh])
 
   // -------------------------
   // TABLES LOADING
@@ -1165,6 +1175,22 @@ useEffect(() => {
     setPurchaseQueue(previous => previous?.restaurantId === restaurantId
       ? { restaurantId, rows: previous.rows.filter(order => order.id !== purchaseId) }
       : previous)
+  }
+
+  const handleReconcileStock = async (itemId: string, expected: number, counted: number, note: string, requestId: string) => {
+    if (!restaurantId) throw new Error('Restaurant membership required.')
+    const { data, error } = await supabase.rpc('serverai_reconcile_stock', {
+      p_restaurant_id: restaurantId, p_item_id: itemId, p_expected_stock: expected,
+      p_counted_stock: counted, p_note: note, p_request_id: requestId
+    }).single<{ id: string; current_stock: number; min_stock: number; status: InventoryItem['status'] }>()
+    if (error?.code === '40001') {
+      setInventoryRefresh(refresh => refresh + 1)
+      throw new Error('Stock changed. Verify the refreshed quantity and re-enter the physical count.')
+    }
+    if (error || !data) throw new Error('The count could not be confirmed. Retry the same count and note.')
+    setInventory(items => items.map(item => item.id === data.id ? {
+      ...item, currentStock: Number(data.current_stock), minStock: Number(data.min_stock), status: data.status
+    } : item))
   }
 
   const handlePlacePurchaseOrder =
@@ -1873,6 +1899,7 @@ useEffect(() => {
               }
               purchases={purchaseQueue?.restaurantId === restaurantId ? purchaseQueue.rows : []}
               onReceivePurchase={profile?.role === 'admin' || profile?.role === 'manager' ? handleReceivePurchase : undefined}
+              onReconcileStock={profile?.role === 'admin' || profile?.role === 'manager' ? handleReconcileStock : undefined}
             />
           )}
 
@@ -1937,6 +1964,9 @@ useEffect(() => {
       {/* AI COPILOT DRAWER */}
       {isAiPanelOpen && (
         <AiCopilotPanel
+          inventory={inventory}
+          tables={tables}
+          waitlist={waitlist}
           onClose={() =>
             setIsAiPanelOpen(
               false
