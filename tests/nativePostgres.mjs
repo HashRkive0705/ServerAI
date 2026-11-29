@@ -49,7 +49,12 @@ try {
     '../supabase/staging/serverai-staff-enrollment.sql',
     '../supabase/staging/serverai-purchase-receiving.sql',
     '../supabase/staging/serverai-stock-reconciliation.sql',
+    '../supabase/staging/serverai-portal-auth-bridge.sql',
   ]) await admin.query(await read(file))
+  await admin.query('REVOKE USAGE ON SCHEMA auth FROM haysa_customer_api')
+  assert.equal(await scalar("SELECT has_schema_privilege('haysa_customer_api','auth','USAGE')"), false)
+  assert.equal(await scalar("SELECT has_column_privilege('haysa_customer_api','auth.users','phone','SELECT')"), false)
+  assert.equal(await scalar("SELECT has_function_privilege('authenticated','haysa_private.request_verified_phone()','EXECUTE')"), false)
   const report = await admin.query(await read('../supabase/staging/security-acceptance.readonly.sql'))
   assert.deepEqual(report.flatMap(result => result.rows), [])
 

@@ -271,6 +271,50 @@ separate acceptance.
 
 ## HAYSA-Staging integration
 
+### Hosted application baseline and first acceptance
+
+The private production archive reports PostgreSQL 17.11 and contains 17
+application tables. Its archive listing contains no table data, sequence
+state, subscriptions or foreign-server objects. The catalog records the
+managed Auth signup trigger and five Realtime members. The baseline was
+rehearsed on disposable PostgreSQL 17.12 with synthetic managed Auth
+definitions. Staging retained its own managed schema and default ACLs.
+The verified empty staging catalog served as the starting recovery
+checkpoint. The baseline, the two Portal candidates and the six ServerAI
+candidates committed together in staging migration `20261129205147`.
+The transaction ran the privilege acceptance report before commit and
+would roll back on any finding. No managed backup restore was exercised.
+
+Hosted PostgREST exposed a difference in managed Auth privileges. Hosted
+`postgres` could read the required Auth columns but could not delegate
+`USAGE` on the managed `auth` schema. Apply
+[`serverai-portal-auth-bridge.sql`](../supabase/staging/serverai-portal-auth-bridge.sql)
+after stock reconciliation. It limits Auth lookups to the requesting
+identity and its verified phone, and revokes the Portal role's direct
+Auth column grants. Staging now uses this bridge.
+
+Run `node tests/hostedStaging.mjs` with the verified project's publishable
+key, synthetic Auth fixture password, unique ten-character fixture run
+suffix, and synthetic restaurant UUID in `HAYSA_TEST_KEY`,
+`HAYSA_TEST_PASSWORD`, `HAYSA_TEST_RUN`, and `HAYSA_TEST_RESTAURANT`.
+Provision four synthetic identities named
+`acceptance-<suffix>-<index>@example.invalid`. Indices zero and one are
+preverified phone customers. Indices two and three are email-verified
+managers enrolled at separate synthetic restaurants. Enable the tested
+restaurant for bookings and provide exactly one eligible table for the
+test slot. Real hosted Auth JWTs, PostgREST, reservation contention,
+cross-tenant reads, Realtime delivery, staff completion, customer
+notifications and review passed. Signup with a reserved test email was
+rejected by hosted Auth, so the fixture used preverified accounts.
+Delivery-provider and browser acceptance remain open.
+
+Hosted stock receipt replay and physical count reconciliation passed, and
+the other restaurant's manager was denied access. The loopback forecast
+and covers CSV API used the real hosted manager JWT and 84 days of staged
+synthetic reservations. It returned a forecast and CSV for the owning
+manager, rejected a cross-tenant request, and returned insufficient
+history for the empty venue. No forecast service was deployed.
+
 On 2026-11-29, authenticated SQL through `haysa-staging` returned the
 `postgres` role on PostgreSQL 17.12. Its project URL matched
 `cpcvfaunevrsmxsdlfqa`. The catalog contained managed Auth tables, zero
