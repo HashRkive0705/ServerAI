@@ -117,8 +117,9 @@ record that dependency before applying the Portal or ServerAI candidates.
    succeeded and retain the previous application revisions.
 3. Run the reviewed Portal SQL files `202610240001_customer_portal.sql` and
    `202610250002_customer_auth_provisioning.sql`, followed by
-   `serverai-integration.sql`, `serverai-inventory-receipts.sql`, and
-   `serverai-daily-covers.sql`, in that order. Use one verified staging
+   `serverai-integration.sql`, `serverai-inventory-receipts.sql`,
+   `serverai-daily-covers.sql`, and `serverai-staff-enrollment.sql`, in
+   that order. Use one verified staging
    connection with `-X -v ON_ERROR_STOP=1`, set
    `haysa.environment = 'isolated-staging'` in that session, and run each file
    once. Each file owns its transaction. Stop on the first failure. If a
@@ -129,7 +130,11 @@ record that dependency before applying the Portal or ServerAI candidates.
    and investigate every finding before continuing.
 4. Use two synthetic restaurants, a manager and a staff user for each, and
    two verified customer Auth identities. Provision staff through a trusted
-   staging operator. Use each user's real access token for application and
+   staging operator. Create a dedicated, email-verified identity through
+   staging Auth for each staff member. In a direct database operator session,
+   call `haysa_private.enroll_staff(user_uuid, restaurant_uuid, role)`.
+   Confirm the audit row and verify a browser manager cannot enroll or
+   transfer an identity. Use each user's real access token for application and
    PostgREST checks. Confirm signup metadata cannot assign a staff role and
    that customers cannot update their own role or restaurant. Verify anonymous
    callers, the other customer, and the other restaurant cannot access or

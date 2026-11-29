@@ -12,7 +12,7 @@ Random Forest forecasting pipeline under `ml/`.
 | --- | --- | --- | --- | ---: | --- |
 | Critical | Recover cloud work and reconcile contract | Shared | Portal source and SQL reconciled; original cloud ref unavailable | 9 | Obtain original Git bundle only if it contains additional unmerged work |
 | Critical | Fresh metadata and isolated staging | Shared | HAYSA-Staging created at cpcvfaunevrsmxsdlfqa; staging SQL tools pending in active session | 11 | Verify staging connection and baseline, apply candidates, and rehearse recovery |
-| Critical | Signup, role and tenant security | Shared | Production trigger fingerprint matched; Portal candidate tested locally | 14 | Reconcile Portal revisions and test trusted staff enrollment and denied self-promotion with Auth JWTs |
+| Critical | Signup, role and tenant security | Shared | Signup hardening and audited operator enrollment candidates implemented | 12 | Verify email staff identities and denied role changes using hosted Auth |
 | Critical | Shared grants and RLS | Shared | Legacy function privilege changes and direct anonymous grants covered by staging candidate | 12 | Verify hosted recipe RPC, trigger behavior and cross-tenant access with real Auth identities |
 | Critical | Type checks, dependencies and CI | Both apps | ServerAI local checks; Portal advisory and CI pending | 10 | Both pinned revisions pass on a clean runner with reviewed advisory results |
 | High | POS and KDS persistence | ServerAI | Isolated order and kitchen persistence passed; hosted acceptance pending | 17 | Verify order constraint and Realtime publication; two terminals observe committed changes |
@@ -31,9 +31,9 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Grounded assistants | Shared | Open | 36 | Role-scoped server access, safe fallback and evaluation |
 | Low | Full-product acceptance and documentation | Shared | Open | 20 | Complete performance and recovery acceptance |
 
-Estimated remaining engineering effort is **680 hours** across both apps and
+Estimated remaining engineering effort is **678 hours** across both apps and
 shared work. The three revised staging and authorization items account for
-37 hours. These estimates exclude time waiting for staging access and provider
+35 hours. These estimates exclude time waiting for staging access and provider
 availability.
 
 The hosted orders constraint permits Cancelled, and both items and timeline

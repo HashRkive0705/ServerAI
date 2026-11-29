@@ -148,6 +148,22 @@ test('Portal and ServerAI staging candidates compose under browser database role
       await assert.rejects(useRole(11, tx => tx.query("UPDATE public.profiles SET role='admin',restaurant_id=$1 WHERE id=$2", [id(1),id(11)])))
     })
 
+    await t.test('only a trusted operator can enroll a dedicated verified staff identity', async () => {
+      await run('../supabase/staging/serverai-staff-enrollment.sql')
+      await db.query(`INSERT INTO auth.users(id,email,email_confirmed_at) VALUES
+        ($1,'staff-fixture@example.test',now()), ($2,'pending-fixture@example.test',NULL)`, [id(34), id(35)])
+      const enroll = 'SELECT haysa_private.enroll_staff($1,$2,$3)'
+      await assert.rejects(useRole(21, tx => tx.query(enroll, [id(34), id(1), 'manager'])), /permission denied/)
+      await assert.rejects(db.query(enroll, [id(35), id(1), 'manager']), /email-verified/)
+      await assert.rejects(db.query(enroll, [id(11), id(1), 'manager']), /dedicated/)
+      await db.query(enroll, [id(34), id(1), 'kitchen'])
+      assert.deepEqual((await db.query('SELECT role,restaurant_id FROM public.profiles WHERE id=$1', [id(34)])).rows,
+        [{ role: 'kitchen', restaurant_id: id(1) }])
+      await assert.rejects(db.query(enroll, [id(34), id(2), 'admin']), /unassigned/)
+      assert.deepEqual((await db.query('SELECT assigned_role FROM haysa_private.staff_enrollments')).rows,
+        [{ assigned_role: 'kitchen' }])
+    })
+
     await t.test('customer booking ownership survives the overlay', async () => {
       await db.query("INSERT INTO public.reservations(id,restaurant_id,customer_id,guest_name,status) VALUES('owned',$1,$2,'Fixture','Expected')", [id(1),id(11)])
       assert.deepEqual((await useRole(11, tx => tx.query("SELECT id FROM public.reservations"))).rows, [{ id: 'owned' }])
