@@ -50,6 +50,7 @@ try {
     '../supabase/staging/serverai-purchase-receiving.sql',
     '../supabase/staging/serverai-stock-reconciliation.sql',
     '../supabase/staging/serverai-portal-auth-bridge.sql',
+    '../supabase/staging/serverai-partial-receiving.sql',
   ]) await admin.query(await read(file))
   await admin.query('REVOKE USAGE ON SCHEMA auth FROM haysa_customer_api')
   assert.equal(await scalar("SELECT has_schema_privilege('haysa_customer_api','auth','USAGE')"), false)
@@ -196,6 +197,19 @@ try {
   assert.equal(await scalar("SELECT current_stock FROM public.inventory_items WHERE id = 'item-a'"), '9')
   assert.equal(await scalar(`SELECT quantity_change FROM public.inventory_movements
     WHERE reason = 'Physical stock count'`), '-8')
+  await admin.query(`INSERT INTO public.purchase_orders (id,restaurant_id,inventory_item_id,supplier,quantity,total_price,status)
+    VALUES ('partial-race','${id(1)}','item-a','Fixture supplier',2,20,'Placed')`)
+  const deliver = (quantity, request) => `SELECT public.serverai_receive_purchase_delivery(
+    '${id(1)}','partial-race',${quantity},'${id(request)}');`
+  await holder.query(`BEGIN; ${actor(21)} ${deliver(1, 91)}`)
+  const excess = competitor.query(`BEGIN; ${actor(21)} ${deliver(2, 92)} COMMIT;`)
+    .then(() => null, error => error)
+  await waitForCompetitor('transactionid')
+  await holder.query('COMMIT')
+  assert.match((await excess)?.message ?? '', /remaining quantity/)
+  await competitor.query('ROLLBACK')
+  assert.equal(await scalar("SELECT count(*) FROM haysa_private.purchase_deliveries WHERE purchase_order_id='partial-race'"), '1')
+  assert.equal(await scalar("SELECT current_stock FROM public.inventory_items WHERE id='item-a'"), '10')
   console.log('Native PostgreSQL booking, seating, receipts and physical count races passed')
 } finally {
   await Promise.allSettled([holder.end(), competitor.end(), admin.end()])

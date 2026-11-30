@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import {
   PackageOpen,
   AlertTriangle,
@@ -30,7 +30,7 @@ interface InventoryScreenProps {
   assetValue: number
 
   purchases: PendingPurchase[]
-  onReceivePurchase?: (id: string) => Promise<void>
+  onReceivePurchase?: (id: string, quantity: number, requestId: string) => Promise<void>
   onReconcileStock?: (itemId: string, expected: number, counted: number, note: string, requestId: string) => Promise<void>
 }
 
@@ -81,6 +81,8 @@ export default function InventoryScreen({
   const [submitting, setSubmitting] = useState(false)
   const [receiving, setReceiving] = useState<string | null>(null)
   const [receiptError, setReceiptError] = useState('')
+  const [deliveryQuantities, setDeliveryQuantities] = useState<Record<string, string>>({})
+  const deliveryRequests = useRef(new Map<string, string>())
   const purchaseOrdersCount = purchases.length
   const [
     activeTab,
@@ -236,14 +238,23 @@ export default function InventoryScreen({
     }
   }
 
-  async function receivePurchase(id: string) {
+  async function receivePurchase(id: string, quantity: number) {
     if (!onReceivePurchase) return
+    const key = JSON.stringify([id, quantity])
+    const requestId = deliveryRequests.current.get(key) ?? crypto.randomUUID()
+    deliveryRequests.current.set(key, requestId)
     setReceiving(id)
     setReceiptError('')
     try {
-      await onReceivePurchase(id)
-    } catch {
-      setReceiptError('The receipt could not be confirmed. Retry the same purchase order.')
+      await onReceivePurchase(id, quantity, requestId)
+      deliveryRequests.current.delete(key)
+      setDeliveryQuantities(previous => {
+        const next = { ...previous }
+        delete next[id]
+        return next
+      })
+    } catch (error) {
+      setReceiptError(error instanceof Error ? error.message : 'Retry with the same delivery quantity.')
     } finally {
       setReceiving(null)
     }
@@ -367,13 +378,25 @@ export default function InventoryScreen({
           <ul className="mt-2 divide-y divide-[#285044]">
             {purchases.map(purchase => (
               <li key={purchase.id} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
-                <span>{inventory.find(item => item.id === purchase.inventory_item_id)?.name ?? purchase.inventory_item_id} · {purchase.quantity} · {purchase.supplier}</span>
+                <span>{inventory.find(item => item.id === purchase.inventory_item_id)?.name ?? purchase.inventory_item_id} · {purchase.quantity} remaining · {purchase.supplier}</span>
                 {onReceivePurchase && (
-                  <button type="button" disabled={receiving !== null}
-                    className="rounded border border-[#285044] px-3 py-1 text-[#E6B94F]"
-                    onClick={() => void receivePurchase(purchase.id)}>
-                    {receiving === purchase.id ? 'Receiving…' : 'Receive order'}
-                  </button>
+                  <form className="flex items-center gap-2" onSubmit={event => {
+                    event.preventDefault()
+                    void receivePurchase(purchase.id, Number(deliveryQuantities[purchase.id] ?? purchase.quantity))
+                  }}>
+                    <label className="flex items-center gap-1">
+                      Received
+                      <input type="number" step="any" min="0" max={purchase.quantity} required
+                        className="w-20 rounded border border-[#285044] bg-[#081A15] p-1"
+                        value={deliveryQuantities[purchase.id] ?? purchase.quantity}
+                        disabled={receiving !== null}
+                        onChange={event => setDeliveryQuantities(previous => ({ ...previous, [purchase.id]: event.target.value }))} />
+                    </label>
+                    <button disabled={receiving !== null || Number(deliveryQuantities[purchase.id] ?? purchase.quantity) <= 0}
+                      className="rounded border border-[#285044] px-3 py-1 text-[#E6B94F]">
+                      {receiving === purchase.id ? 'Receiving…' : 'Record delivery'}
+                    </button>
+                  </form>
                 )}
               </li>
             ))}

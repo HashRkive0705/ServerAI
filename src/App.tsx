@@ -1163,17 +1163,23 @@ useEffect(() => {
     } : item))
   }
 
-  const handleReceivePurchase = async (purchaseId: string) => {
+  const handleReceivePurchase = async (purchaseId: string, quantity: number, requestId: string) => {
     if (!restaurantId) throw new Error('Restaurant membership required.')
-    const { data, error } = await supabase.rpc('serverai_receive_purchase', {
-      p_restaurant_id: restaurantId, p_purchase_id: purchaseId
-    }).single<{ id: string; current_stock: number; min_stock: number; status: InventoryItem['status'] }>()
+    const { data, error } = await supabase.rpc('serverai_receive_purchase_delivery', {
+      p_restaurant_id: restaurantId, p_purchase_id: purchaseId, p_quantity: quantity, p_request_id: requestId
+    }).single<{ id: string; current_stock: number; min_stock: number; status: InventoryItem['status']; remaining_quantity: number }>()
+    if (error?.code === '22023') {
+      const refreshed = await supabase.rpc('serverai_pending_purchases', { p_restaurant_id: restaurantId })
+      if (!refreshed.error) setPurchaseQueue({ restaurantId, rows: refreshed.data ?? [] })
+      throw new Error('Check the remaining quantity before recording this delivery.')
+    }
     if (error || !data) throw new Error('The receipt could not be confirmed.')
     setInventory(items => items.map(item => item.id === data.id ? {
       ...item, currentStock: Number(data.current_stock), minStock: Number(data.min_stock), status: data.status
     } : item))
     setPurchaseQueue(previous => previous?.restaurantId === restaurantId
-      ? { restaurantId, rows: previous.rows.filter(order => order.id !== purchaseId) }
+      ? { restaurantId, rows: previous.rows.flatMap(order => order.id !== purchaseId ? [order]
+          : Number(data.remaining_quantity) > 0 ? [{ ...order, quantity: Number(data.remaining_quantity) }] : []) }
       : previous)
   }
 

@@ -320,6 +320,14 @@ history for the empty venue. No forecast service was deployed.
 The four test login accounts and two fixture venues were disabled after
 acceptance.
 
+Apply `serverai-partial-receiving.sql` after stock reconciliation. Staging
+accepted the migration, and a rollback-only smoke test verified partial
+receipt, same-request retry, and final delivery against its UUID purchase
+keys. The receiving queue displays the remaining quantity. Each confirmed
+delivery creates an audited stock movement, and over-delivery is refused.
+The original full-receipt RPC remains valid for orders with no partial
+deliveries.
+
 On 2026-11-29, authenticated SQL through `haysa-staging` returned the
 `postgres` role on PostgreSQL 17.12. Its project URL matched
 `cpcvfaunevrsmxsdlfqa`. The catalog contained managed Auth tables, zero

@@ -21,7 +21,7 @@ Random Forest forecasting pipeline under `ml/`.
 | High | Menu and stock | ServerAI | Hosted receipt contention, tenant denial and audited physical-count replay passed | 16 | Reconcile venue counts and connect recipe consumption |
 | Critical | Cross-app acceptance, release and pilot | Shared | Open | 88 | Two tenants, two customers, monitoring, rollback, privacy and pilot checks |
 | Medium | Staff lifecycle and payroll | ServerAI | Open | 44 | Approved payroll rules, timesheets, authorization and exports |
-| Medium | Procurement and recipe consumption | ServerAI | Hosted purchase receiving passed concurrent retry and cross-tenant denial | 16 | Reconcile legacy orders and implement partial delivery and recipe consumption |
+| Medium | Procurement and recipe consumption | ServerAI | Partial delivery entry, remaining quantities and idempotent receipt ledger implemented. Hosted rollback smoke test passed | 12 | Reconcile legacy orders and implement recipe consumption |
 | Medium | Payments and refunds | Shared | External dependency | 30 | Provider sandbox, business rules and reconciled ledger |
 | Medium | Messaging, loyalty and reviews | Portal | Partially synthetic | 66 | Verified delivery, redemption and moderation |
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |
@@ -31,10 +31,8 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Grounded assistants | Shared | Open | 36 | Role-scoped server access, safe fallback and evaluation |
 | Low | Full-product acceptance and documentation | Shared | Open | 20 | Complete performance and recovery acceptance |
 
-Estimated remaining engineering effort is **665 hours** across both apps and
-shared work. The three revised staging and authorization items account for
-35 hours. These estimates exclude time waiting for staging access and provider
-availability.
+Estimated remaining engineering effort is **650 hours** across both apps
+and shared services. This excludes time waiting for test-provider availability.
 
 The hosted orders constraint permits Cancelled, and both items and timeline
 are JSONB. Kitchen completion uses a JSONB compare and

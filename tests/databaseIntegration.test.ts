@@ -375,6 +375,29 @@ test('Portal and ServerAI staging candidates compose under browser database role
       assert.deepEqual(receipt.rows, [{ current_stock: '5' }])
     })
 
+    await t.test('partial deliveries preserve remaining quantity and reject duplicate credits', async () => {
+      await run('../supabase/staging/serverai-partial-receiving.sql')
+      const purchase = (await useRole(21, tx => tx.query<{ id: string }>(
+        "INSERT INTO public.purchase_orders (restaurant_id,inventory_item_id,supplier,quantity,total_price,status) VALUES ($1,'item-a','Test',3,30,'Placed') RETURNING id",
+        [id(1)]))).rows[0].id
+      const deliver = (actor: number, quantity: number, request: number) => useRole(actor, tx => tx.query(
+        'SELECT current_stock::text, remaining_quantity::text FROM public.serverai_receive_purchase_delivery($1,$2,$3,$4)',
+        [id(1), purchase, quantity, id(request)]))
+      await assert.rejects(deliver(22, 1, 901), /manager membership/)
+      await assert.rejects(deliver(21, 4, 901), /remaining quantity/)
+      const first = [{ current_stock: '6', remaining_quantity: '2' }]
+      assert.deepEqual((await deliver(21, 1, 901)).rows, first)
+      assert.deepEqual((await deliver(21, 1, 901)).rows, first)
+      await assert.rejects(deliver(21, 2, 901), /already used/)
+      await assert.rejects(useRole(21, tx => tx.query('SELECT public.serverai_receive_purchase($1,$2)', [id(1), purchase])), /partial deliveries/)
+      const pending = () => useRole(21, tx => tx.query(
+        'SELECT quantity::text FROM public.serverai_pending_purchases($1) WHERE id=$2', [id(1), purchase]))
+      assert.deepEqual((await pending()).rows, [{ quantity: '2' }])
+      assert.deepEqual((await deliver(21, 2, 902)).rows, [{ current_stock: '8', remaining_quantity: '0' }])
+      assert.deepEqual((await pending()).rows, [])
+      await assert.rejects(deliver(21, 1, 903), /remaining quantity/)
+    })
+
     await t.test('attendance validates tenant, staff reference, actor and manager role', async () => {
       const insert = (actor: number, tenant: number, employee: string, marker: number) =>
         useRole(actor, tx => tx.query("INSERT INTO public.staff_attendance VALUES('mark',$1,$2,$3,'Present')", [id(tenant),employee,id(marker)]))
