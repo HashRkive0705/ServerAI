@@ -2,8 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './lib/supabase'
 import { completeOrderLine, orderStatusPatch } from './lib/orderWorkflow'
 import { watchRestaurantRows } from './lib/watchRestaurantRows'
-import { venueBusinessDay } from './lib/venueBusinessDay'
-import { dailyTimesheetCsv, isTimesheetDate } from './lib/timesheet'
+import { defaultVenueTimeZone, venueBusinessDay } from './lib/venueBusinessDay'
+import { isTimesheetDate, staffAttendanceRecord, timesheetCsv } from './lib/timesheet'
 import { canOpenWorkspaceTab, staffRoleLabels, staffWorkspaceRole } from './lib/workspaceAccess'
 import { useAuth } from './context/AuthContext'
 
@@ -65,6 +65,8 @@ function RestaurantWorkspace() {
   const staffRole = staffWorkspaceRole(profile, user?.id)
   const restaurantId = staffRole ? profile?.restaurant_id ?? null : null
   const floorAccess = staffRole !== 'kitchen'
+  const manageAttendance = staffRole === 'admin' || staffRole === 'manager'
+  const [attendanceTimeZone, setAttendanceTimeZone] = useState<string | null>(null)
   const kitchenOnly = staffRole === 'kitchen'
   const refreshOrders = useRef<(() => Promise<void>) | null>(null)
 
@@ -234,17 +236,38 @@ useEffect(() => {
   // -------------------------
 
   useEffect(() => {
-    if (!restaurantId || !floorAccess) return
+    if (!restaurantId || !manageAttendance) return
+    const controller = new AbortController()
+    void supabase.from('restaurants').select('attendance_timezone').eq('id', restaurantId)
+      .abortSignal(controller.signal).single().then(({ data, error }) => {
+        if (controller.signal.aborted) return
+        if (error) {
+          console.error('Could not load the venue attendance timezone', error)
+          return
+        }
+        try {
+          venueBusinessDay(new Date(), data.attendance_timezone)
+          setAttendanceTimeZone(data.attendance_timezone)
+        } catch {
+          console.error('The venue attendance timezone is unsupported in this browser.')
+        }
+      })
+    return () => controller.abort()
+  }, [restaurantId, manageAttendance])
+
+  useEffect(() => {
+    if (!restaurantId || !manageAttendance || !attendanceTimeZone) return
 
     const loadAttendance = async () => {
       const today =
-        venueBusinessDay()
+        venueBusinessDay(new Date(), attendanceTimeZone)
 
       const { data, error } = await supabase
         .from('staff_attendance')
         .select('*')
         .eq('restaurant_id', restaurantId)
-        .eq('date', today)
+        .or(`date.eq.${today},and(status.eq.Present,check_in.not.is.null,check_out.is.null)`)
+        .order('check_in', { ascending: false, nullsFirst: false })
 
       if (error) {
         console.error(
@@ -271,9 +294,7 @@ useEffect(() => {
 
       setStaff(prev =>
         prev.map(member => {
-          const record = loadedAttendance.find(
-            attendanceRecord => attendanceRecord.staffId === member.id
-          )
+          const record = staffAttendanceRecord(loadedAttendance, member.id, today)
 
           if (!record) return member
 
@@ -291,7 +312,7 @@ useEffect(() => {
     }
 
     loadAttendance()
-  }, [restaurantId])
+  }, [restaurantId, manageAttendance, attendanceTimeZone])
 
   const [isAiPanelOpen, setIsAiPanelOpen] =
     useState(false)
@@ -1574,36 +1595,56 @@ useEffect(() => {
   // STAFF & SIMULATION
   // -------------------------
 
-  const exportTimesheet = async (date: string) => {
-    if (!restaurantId || !['admin', 'manager'].includes(staffRole ?? '') || !isTimesheetDate(date)) {
-      throw new Error('Choose a valid attendance date.')
+  const exportTimesheet = async (from: string, through: string) => {
+    if (!restaurantId || !manageAttendance || !attendanceTimeZone ||
+        !isTimesheetDate(from, new Date(), attendanceTimeZone) ||
+        !isTimesheetDate(through, new Date(), attendanceTimeZone) || from > through) {
+      throw new Error('Choose a valid attendance date range.')
     }
     const rows: StaffAttendance[] = []
     const pageSize = 200
     for (let offset = 0; ; offset += pageSize) {
       const { data, error } = await supabase.from('staff_attendance')
         .select('id,restaurant_id,staff_id,date,status,check_in,check_out')
-        .eq('restaurant_id', restaurantId).eq('date', date)
-        .order('id').range(offset, offset + pageSize - 1)
+        .eq('restaurant_id', restaurantId).gte('date', from).lte('date', through)
+        .order('date').order('id').range(offset, offset + pageSize - 1)
       if (error) throw error
       rows.push(...data.map(row => ({
         id: row.id, restaurantId: row.restaurant_id, staffId: row.staff_id, date: row.date,
         status: row.status, checkIn: row.check_in, checkOut: row.check_out, notes: null, markedBy: null
       })))
-      if (data.length < pageSize) return dailyTimesheetCsv(rows, date)
+      if (data.length < pageSize) return timesheetCsv(rows, from, through)
     }
+  }
+
+  const updateAttendanceTimeZone = async (timeZone: string) => {
+    if (!restaurantId || !manageAttendance) throw new Error('Venue management required.')
+    venueBusinessDay(new Date(), timeZone)
+    const { data, error } = await supabase.from('restaurants')
+      .update({ attendance_timezone: timeZone }).eq('id', restaurantId)
+      .select('attendance_timezone').single()
+    if (error) throw error
+    setAttendanceTimeZone(data.attendance_timezone)
   }
 
   const handleSetStaffAttendance = async (
     staffId: string,
     status: StaffAttendance['status']
   ) => {
-    if (!restaurantId) { alert('Restaurant not found.'); return }
+    if (!restaurantId || !manageAttendance || !attendanceTimeZone) { alert('Attendance settings are unavailable.'); return }
     const staffMember = staff.find(member => member.id === staffId)
     if (!staffMember) { alert('Staff member not found.'); return }
-    const today = venueBusinessDay()
+    const today = venueBusinessDay(new Date(), attendanceTimeZone)
     const now = new Date().toISOString()
-    const existingAttendance = attendance.find(record => record.staffId === staffId && record.date === today)
+    const existingAttendance = staffAttendanceRecord(attendance, staffId, today)
+    if (existingAttendance?.checkOut) {
+      alert('This business day already has a completed shift.')
+      return
+    }
+    if (existingAttendance?.checkIn && !existingAttendance.checkOut) {
+      if (status !== 'Present') alert('Check out the open shift before changing attendance.')
+      return
+    }
     try {
       let savedAttendance: StaffAttendance
       if (existingAttendance) {
@@ -1628,12 +1669,15 @@ useEffect(() => {
     const staffMember = staff.find(member => member.id === staffId)
     if (!staffMember) { alert('Staff member not found.'); return }
     if (staffMember.status === 'ON SHIFT') {
-      if (!restaurantId) { alert('Restaurant not found.'); return }
-      const today = venueBusinessDay()
-      const existingAttendance = attendance.find(record => record.staffId === staffId && record.date === today)
-      if (!existingAttendance) { alert('No attendance record found for this shift.'); return }
+      if (!restaurantId || !manageAttendance || !attendanceTimeZone) { alert('Attendance settings are unavailable.'); return }
+      const today = venueBusinessDay(new Date(), attendanceTimeZone)
+      const existingAttendance = staffAttendanceRecord(attendance, staffId, today)
+      if (!existingAttendance?.checkIn || existingAttendance.checkOut) { alert('No open attendance record found for this shift.'); return }
       const now = new Date().toISOString()
-      const { data, error } = await supabase.from('staff_attendance').update({ check_out: now, status: 'Present', marked_by: user?.id ?? null, updated_at: now }).eq('id', existingAttendance.id).eq('restaurant_id', restaurantId).select().single()
+      const { data, error } = await supabase.from('staff_attendance')
+        .update({ check_out: now, status: 'Present', marked_by: user?.id ?? null, updated_at: now })
+        .eq('id', existingAttendance.id).eq('restaurant_id', restaurantId)
+        .eq('check_in', existingAttendance.checkIn).is('check_out', null).select().maybeSingle()
       if (error || !data) { console.error('Failed to check out staff:', error); alert('Failed to mark staff checkout.'); return }
       const updatedAttendance: StaffAttendance = { id: data.id, restaurantId: data.restaurant_id, staffId: data.staff_id, date: data.date, checkIn: data.check_in, checkOut: data.check_out, status: data.status, markedBy: data.marked_by, notes: data.notes }
       setAttendance(prev => prev.map(record => record.id === updatedAttendance.id ? updatedAttendance : record))
@@ -1857,6 +1901,9 @@ useEffect(() => {
               onToggleStaffShift={handleToggleStaffShift}
               onSetStaffAttendance={handleSetStaffAttendance}
               onExportTimesheet={exportTimesheet}
+              attendanceTimeZone={attendanceTimeZone ?? defaultVenueTimeZone}
+              attendanceSettingsReady={attendanceTimeZone !== null}
+              onUpdateAttendanceTimeZone={updateAttendanceTimeZone}
             />
           )}
 

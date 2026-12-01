@@ -333,6 +333,18 @@ try {
   assert.equal(await scalar("SELECT items->0->>'completedAt' FROM public.orders WHERE id='kitchen-write-a'"), completedAt)
   await withActor(55, `SELECT public.serverai_kitchen_advance('${id(1)}','kitchen-write-a',NULL)`)
   assert.equal(await scalar("SELECT status FROM public.orders WHERE id='kitchen-write-a'"), 'Ready')
+  await admin.query(await read('../supabase/staging/serverai-attendance-timezone.sql'))
+  // Model the hosted legacy tenant settings policy. The operational overlay
+  // still supplies the restrictive manager check.
+  await admin.query(`GRANT UPDATE,SELECT ON public.restaurants TO authenticated;
+    CREATE POLICY fixture_venue_settings ON public.restaurants FOR UPDATE TO authenticated
+    USING (id=(SELECT restaurant_id FROM public.profiles WHERE id=auth.uid()));
+  `)
+  assert.equal(await scalar(`SELECT attendance_timezone FROM public.restaurants WHERE id='${id(1)}'`), 'Asia/Kolkata')
+  assert.equal((await withActor(21, `UPDATE public.restaurants SET attendance_timezone='America/New_York' WHERE id='${id(1)}'`)).rowCount, 1)
+  assert.equal((await withActor(21, `UPDATE public.restaurants SET attendance_timezone='UTC' WHERE id='${id(2)}'`)).rowCount, 0)
+  assert.equal((await withActor(55, `UPDATE public.restaurants SET attendance_timezone='UTC' WHERE id='${id(1)}'`)).rowCount, 0)
+  await assert.rejects(withActor(21, `UPDATE public.restaurants SET attendance_timezone='Invalid/Zone' WHERE id='${id(1)}'`), /valid venue time zone/)
   console.log('Native PostgreSQL owner branches, staff lifecycle, and tenant isolation passed')
   console.log('Native PostgreSQL booking, seating, receipts, counts and recipe consumption races passed')
 } finally {

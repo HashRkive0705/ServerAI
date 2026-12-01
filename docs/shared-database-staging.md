@@ -271,6 +271,30 @@ separate acceptance.
 
 ## HAYSA-Staging integration
 
+### Browser Auth smoke test
+
+Run ServerAI on the loopback address `http://127.0.0.1:4173` with the
+staging URL and publishable key in its Vite environment. Use a separate
+terminal for `npm run test:hosted-browser`. Load
+`HAYSA_STAGING_AUTH_ADMIN_KEY` and `HAYSA_STAGING_PUBLISHABLE_KEY` into
+that process from the approved private staging secret store. The admin
+key belongs only in the runner process. Playwright uses Edge on Windows
+and its installed Chromium on other platforms. Debug logging must be off.
+
+The runner uses Supabase Auth Admin to create one randomly named,
+email-confirmed `example.invalid` identity. It verifies password sign-in
+against the pinned staging URL, denial of access to the unassigned
+workspace, persistence across reload, and sign-out. It then deletes the
+account and checks that Auth returns not found before reporting success.
+The browser is restricted to loopback and the staging origin. If interrupted
+or cleanup cannot be confirmed, check the run identifier in the staging
+Auth dashboard before starting a new run.
+
+This scenario creates no restaurant or application data. Staff roles,
+POS tickets, and cross-terminal sessions need a separate fixture provisioner
+with audited venue enrollment and cleanup. Phone OTP needs approved staging
+SMS configuration.
+
 ### Owner and staff access
 
 The staging operator grants a venue to an existing dedicated, verified

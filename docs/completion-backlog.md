@@ -15,12 +15,12 @@ Random Forest forecasting pipeline under `ml/`.
 | Critical | Signup, role and tenant security | Shared | Hosted SQL verified the projected kitchen feed, restricted writes, foreign-venue denial and immediate suspension. Legacy manual stock receipt now requires management | 4 | Complete endpoint review and hosted browser role matrix |
 | Critical | Shared grants and RLS | Shared | Legacy function privilege changes and direct anonymous grants covered by staging candidate | 12 | Verify hosted recipe RPC, trigger behavior and cross-tenant access with real Auth identities |
 | Critical | Type checks, dependencies and CI | Both apps | ServerAI local checks; Portal advisory and CI pending | 10 | Both pinned revisions pass on a clean runner with reviewed advisory results |
-| High | POS and KDS persistence | ServerAI | POS checks the saved ticket ID after reload. Hosted SQL replay preserved the original payload and kitchen status | 10 | Verify API retries, browser reload and cross-terminal kitchen updates with temporary Auth sessions |
+| High | POS and KDS persistence | ServerAI | POS checks the saved ticket ID after reload. Hosted SQL replay preserved the original payload and kitchen status. Browser Auth smoke runner is implemented | 9 | Run Auth smoke with approved credentials, then add venue fixtures for browser reload, retries and cross-terminal updates |
 | Critical | Reservations, seating and waitlist | Shared | Hosted booking and waitlist contention, staff completion, customer notifications and review passed | 11 | Complete browser acceptance |
 | Critical | OTP and hosted Realtime | Shared | Hosted reservation inserts reached the owning manager and stayed hidden from the other tenant; staging Phone Auth is disabled | 37 | Configure staging Phone Auth and SMS test delivery, then exercise OTP, reconnect and other scoped events |
 | High | Menu and stock | ServerAI | Inventory snapshots refresh on tenant-filtered Realtime, reconnect, focus and polling. Managers can download the displayed reconciliation report for venue count comparison | 10 | Verify cross-terminal stock in hosted staging and compare actual counts and ledger opening balances |
 | Critical | Cross-app acceptance, release and pilot | Shared | Open | 88 | Two tenants, two customers, monitoring, rollback, privacy and pilot checks |
-| Medium | Staff lifecycle and payroll | ServerAI | Audited membership lifecycle passed hosted SQL checks. Owners and managers can export a selected Asia/Kolkata business date | 37 | Browser validation, legacy staff transition, overnight shifts, venue timezone configuration and approved payroll rules |
+| Medium | Staff lifecycle and payroll | ServerAI | Owners and managers can configure the attendance time zone, export historical date ranges and close overnight shifts against their start date | 34 | Browser validation, legacy staff transition, concurrent shift starts, reporting corrections and approved payroll rules |
 | Medium | Procurement and recipe consumption | ServerAI | Hosted recipe deduction, shortfall protection, retries, reversal, tenant isolation, reconciliation and CSV passed. Synthetic fixtures removed | 0 | Preserve staged evidence and reconcile legacy orders under the venue stock work |
 | Medium | Payments and refunds | Shared | External dependency | 30 | Provider sandbox, business rules and reconciled ledger |
 | Medium | Messaging, loyalty and reviews | Portal | Partially synthetic | 66 | Verified delivery, redemption and moderation |
@@ -31,10 +31,25 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **601 hours** across both apps
+Estimated remaining engineering effort is **597 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
+
+The browser smoke runner requires an approved staging Auth Admin secret
+from a private store. Its local preflight rejected the missing credential
+before sending any request. Browser scenarios for assigned staff, POS and
+KDS workflows still need an isolated venue fixture provisioner. A live SMS
+provider remains a separate prerequisite for Phone OTP.
+
+Attendance date ranges are inclusive and report actual elapsed minutes
+for completed shifts using stored timestamps. Overnight shifts are tracked
+against the recorded start business date. Changing the venue time zone
+does not re-date historical attendance. Payroll calculations remain open.
+Staging migration `haysa_attendance_timezone` passed disposable PostgreSQL 17
+and a hosted rollback check. The hosted check allowed a manager to set an
+assigned venue's time zone and denied unknown zones, foreign venue writes
+and operational staff writes. No fixtures persisted.
 
 Staging migration `haysa_kitchen_workspace` passed disposable PostgreSQL 17
 and rollback-only hosted role checks. Kitchen clients poll a projected queue

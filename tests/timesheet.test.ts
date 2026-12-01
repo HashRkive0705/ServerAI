@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { dailyTimesheetCsv, isTimesheetDate } from '../src/lib/timesheet'
+import { dailyTimesheetCsv, isTimesheetDate, staffAttendanceRecord, timesheetCsv } from '../src/lib/timesheet'
 import { venueBusinessDay } from '../src/lib/venueBusinessDay'
 import type { StaffAttendance } from '../src/types'
 
@@ -30,4 +30,22 @@ test('timesheet business dates follow the venue calendar across UTC day boundari
   assert.equal(isTimesheetDate('2026-12-02', now), true)
   assert.equal(isTimesheetDate('2026-12-03', now), false)
   assert.equal(isTimesheetDate('2026-02-30', now), false)
+  assert.equal(venueBusinessDay(now, 'America/New_York'), '2026-12-01')
+  assert.equal(isTimesheetDate('2026-12-02', now, 'America/New_York'), false)
+})
+
+test('overnight shifts retain the start business date and take precedence over today’s row', () => {
+  const open: StaffAttendance = {
+    id: 'overnight', restaurantId: 'venue', staffId: 'employee', date: '2026-12-01',
+    checkIn: '2026-12-01T17:30:00Z', checkOut: null,
+    status: 'Present', markedBy: null, notes: null
+  }
+  const today: StaffAttendance = { ...open, id: 'today', date: '2026-12-02', checkIn: null, status: 'Absent' }
+  assert.equal(staffAttendanceRecord([today, open], 'employee', today.date)?.id, open.id)
+  const closed = { ...open, checkOut: '2026-12-01T19:30:00Z' }
+  assert.equal(staffAttendanceRecord([today, closed], 'employee', today.date)?.id, today.id)
+  const rows = timesheetCsv([closed, today], open.date, today.date).trimEnd().split('\r\n')
+  assert.equal(rows.length, 3)
+  assert.match(rows[1], /"2026-12-01".*,120$/)
+  assert.match(rows[2], /"2026-12-02".*,$/)
 })

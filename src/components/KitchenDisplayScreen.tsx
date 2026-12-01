@@ -12,7 +12,7 @@ import {
   LogOut
 } from 'lucide-react';
 import { Order, Staff, StaffAttendance } from '../types';
-import { isTimesheetDate } from '../lib/timesheet';
+import { isTimesheetDate, staffAttendanceRecord } from '../lib/timesheet';
 import { venueBusinessDay } from '../lib/venueBusinessDay';
 
 interface KitchenDisplayScreenProps {
@@ -23,7 +23,10 @@ interface KitchenDisplayScreenProps {
   onCompleteItem: (orderId: string, lineIndex: number) => void;
   onUpdateOrderStatus: (orderId: string, status: Order['status']) => void;
   onToggleStaffShift: (staffId: string) => void;
-  onExportTimesheet: (date: string) => Promise<string>;
+  onExportTimesheet: (from: string, through: string) => Promise<string>;
+  attendanceTimeZone: string;
+  attendanceSettingsReady: boolean;
+  onUpdateAttendanceTimeZone: (timeZone: string) => Promise<void>;
   onSetStaffAttendance: (
     staffId: string,
     status: StaffAttendance['status']
@@ -39,6 +42,9 @@ export default function KitchenDisplayScreen({
   onUpdateOrderStatus,
   onToggleStaffShift,
   onExportTimesheet,
+  attendanceTimeZone,
+  attendanceSettingsReady,
+  onUpdateAttendanceTimeZone,
   onSetStaffAttendance
 }: KitchenDisplayScreenProps) {
   const activeOrders = orders.filter(
@@ -87,19 +93,36 @@ export default function KitchenDisplayScreen({
 
   const isManager = userRole === 'admin' || userRole === 'manager';
 
-  const today = venueBusinessDay();
-  const [exportDate, setExportDate] = useState(today);
+  const today = venueBusinessDay(new Date(), attendanceTimeZone);
+  const [exportFrom, setExportFrom] = useState(today);
+  const [exportThrough, setExportThrough] = useState(today);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState(false);
+  const [zoneDraft, setZoneDraft] = useState<string | null>(null);
+  const [savingZone, setSavingZone] = useState(false);
+  const [zoneError, setZoneError] = useState(false);
+  const saveTimeZone = async () => {
+    if (!zoneDraft?.trim()) return;
+    setSavingZone(true);
+    setZoneError(false);
+    try {
+      await onUpdateAttendanceTimeZone(zoneDraft.trim());
+      setZoneDraft(null);
+    } catch {
+      setZoneError(true);
+    } finally {
+      setSavingZone(false);
+    }
+  };
   const downloadTimesheet = async () => {
     setExporting(true);
     setExportError(false);
     try {
-      const csv = await onExportTimesheet(exportDate);
+      const csv = await onExportTimesheet(exportFrom, exportThrough);
       const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
       const link = document.createElement('a');
       link.href = url;
-      link.download = `timesheet-${exportDate}.csv`;
+      link.download = `timesheet-${exportFrom}-to-${exportThrough}.csv`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
@@ -110,7 +133,7 @@ export default function KitchenDisplayScreen({
   };
 
   const getAttendance = (staffId: string) =>
-    attendance.find(record => record.staffId === staffId && record.date === today);
+    staffAttendanceRecord(attendance, staffId, today);
 
   const onDutyCount = useMemo(
     () => staff.filter(member => member.status === 'ON SHIFT').length,
@@ -122,7 +145,8 @@ export default function KitchenDisplayScreen({
 
     return new Date(value).toLocaleTimeString([], {
       hour: '2-digit',
-      minute: '2-digit'
+      minute: '2-digit',
+      timeZone: attendanceTimeZone
     });
   };
 
@@ -268,16 +292,37 @@ export default function KitchenDisplayScreen({
               {today}
             </span>
             <label className="text-xs text-gray-300">
-              Timesheet date
-              <input type="date" value={exportDate} max={today} disabled={exporting}
-                onChange={event => setExportDate(event.target.value)} className="ml-2 rounded bg-[#102A24] p-1" />
+              Timesheet from
+              <input type="date" value={exportFrom} max={today} disabled={exporting}
+                onChange={event => setExportFrom(event.target.value)} className="ml-2 rounded bg-[#102A24] p-1" />
             </label>
-            <button type="button" onClick={() => void downloadTimesheet()} disabled={exporting || !isTimesheetDate(exportDate)}
+            <label className="text-xs text-gray-300">
+              Through
+              <input type="date" value={exportThrough} min={exportFrom} max={today} disabled={exporting}
+                onChange={event => setExportThrough(event.target.value)} className="ml-2 rounded bg-[#102A24] p-1" />
+            </label>
+            <button type="button" onClick={() => void downloadTimesheet()} disabled={!attendanceSettingsReady || exporting || exportFrom > exportThrough || !isTimesheetDate(exportFrom, new Date(), attendanceTimeZone) || !isTimesheetDate(exportThrough, new Date(), attendanceTimeZone)}
               className="rounded-lg border border-[#285044] px-3 py-1.5 text-xs text-white disabled:opacity-50">
               {exporting ? 'Exporting…' : 'Download CSV'}
             </button>
             {exportError && <p role="alert" className="text-xs text-red-300">Timesheet export failed. Try again.</p>}
           </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 px-5 pt-4 text-xs text-gray-300">
+          <label>
+            Attendance time zone
+            <input type="text" value={zoneDraft ?? attendanceTimeZone}
+              onChange={event => setZoneDraft(event.target.value)}
+              disabled={!attendanceSettingsReady || savingZone} placeholder="Asia/Kolkata"
+              className="ml-2 rounded bg-[#102A24] p-1" />
+          </label>
+          <button type="button" onClick={() => void saveTimeZone()}
+            disabled={!attendanceSettingsReady || savingZone || !zoneDraft?.trim() || zoneDraft.trim() === attendanceTimeZone}
+            className="rounded-lg border border-[#285044] px-3 py-1.5 disabled:opacity-50">
+            {savingZone ? 'Saving…' : 'Save time zone'}
+          </button>
+          {zoneError && <p role="alert" className="text-red-300">Could not save the venue time zone. Use a name such as Asia/Kolkata.</p>}
         </div>
 
         <div className="p-5 grid grid-cols-1 xl:grid-cols-2 gap-4">
