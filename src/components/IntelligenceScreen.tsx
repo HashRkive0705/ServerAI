@@ -3,11 +3,12 @@ import type { InventoryItem, Reservation } from '../types'
 import CoversForecast from './CoversForecast'
 import IngredientDemand from './IngredientDemand'
 
-export default function IntelligenceScreen({ inventory, reservations, forecastRestaurantId, onOpenInventory }: {
+export default function IntelligenceScreen({ inventory, reservations, forecastRestaurantId, onOpenInventory, onPurchaseCreated }: {
   inventory: InventoryItem[]
   reservations: Reservation[]
   forecastRestaurantId?: string
   onOpenInventory: () => void
+  onPurchaseCreated: () => void
 }) {
   const pending = reservations.filter(reservation => reservation.status === 'Expected')
   const expectedGuests = pending.reduce((sum, reservation) => sum + reservation.partySize, 0)
@@ -43,7 +44,7 @@ export default function IntelligenceScreen({ inventory, reservations, forecastRe
         </section>
       </div>
       {forecastRestaurantId && <CoversForecast key={forecastRestaurantId} restaurantId={forecastRestaurantId} />}
-      {forecastRestaurantId && <IngredientDemand key={`ingredient-${forecastRestaurantId}`} restaurantId={forecastRestaurantId} inventory={inventory} />}
+      {forecastRestaurantId && <IngredientDemand key={`ingredient-${forecastRestaurantId}`} restaurantId={forecastRestaurantId} inventory={inventory} onPurchaseCreated={onPurchaseCreated} />}
     </section>
   )
 }

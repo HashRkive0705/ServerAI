@@ -371,6 +371,51 @@ try {
   await assert.rejects(withActor(55, ingredientHistory), /manager membership/)
   await assert.rejects(withActor(11, ingredientHistory), /manager membership/)
   await assert.rejects(withActor(21, `SELECT * FROM public.serverai_ingredient_demand_history('${id(1)}','item-b')`), /Ingredient unavailable/)
+  await admin.query(await read('../supabase/staging/serverai-purchase-planning.sql'))
+  await admin.query(`
+    UPDATE public.restaurants SET attendance_timezone='UTC' WHERE id='${id(1)}';
+    INSERT INTO public.inventory_items(id,restaurant_id,name,current_stock,min_stock,status)
+      VALUES ('planning-item','${id(1)}','Synthetic ingredient',2,4,'Low Stock');
+    INSERT INTO public.orders(id,restaurant_id,status)
+      SELECT 'planning-history-'||week,'${id(1)}','Pending' FROM generate_series(1,8) week;
+    WITH linked AS (
+      INSERT INTO public.inventory_movements(restaurant_id,inventory_item_id,order_id,quantity_change,reason,created_at)
+      SELECT '${id(1)}','planning-item','planning-history-'||week,-10,'Order recipe consumption',
+        (((now() AT TIME ZONE 'UTC')::date+1-7*week)::timestamp+interval '12h') AT TIME ZONE 'UTC'
+      FROM generate_series(1,8) week
+      RETURNING id,order_id
+    ) INSERT INTO haysa_private.order_consumption(order_id,restaurant_id,inventory_item_id,consumed_movement_id)
+      SELECT order_id,'${id(1)}','planning-item',id FROM linked;
+  `)
+  const plan = async who => (await withActor(who, `SELECT public.serverai_purchase_recommendation('${id(1)}','planning-item') AS quote`)).rows[0].quote
+  const terms = (max = 'NULL') => `SELECT public.serverai_save_supplier_terms('${id(1)}','planning-item','Synthetic supplier',1,5,9,25,NULL,${max})`
+  assert.equal((await plan(21)).status, 'missing_supplier')
+  await assert.rejects(plan(22), /manager membership/)
+  await assert.rejects(withActor(55, terms()), /manager membership/)
+  assert.deepEqual((await withActor(11, 'SELECT id FROM public.purchase_orders')).rows, [])
+  await withActor(21, terms(3))
+  assert.equal((await plan(21)).status, 'spoilage_risk')
+  await withActor(21, terms())
+  const firstPlan = await plan(21)
+  assert.equal(firstPlan.quantity, 15)
+  const inbound = (await withActor(21, `INSERT INTO public.purchase_orders(restaurant_id,inventory_item_id,supplier,quantity,total_price,status)
+    VALUES('${id(1)}','planning-item','Synthetic inbound',4,16,'Placed') RETURNING id`)).rows[0].id
+  assert.equal((await plan(21)).status, 'check_deliveries')
+  await assert.rejects(withActor(22, `SELECT public.serverai_confirm_purchase_delivery_date('${id(1)}','${inbound}',current_date)`), /manager membership/)
+  await withActor(21, `SELECT public.serverai_confirm_purchase_delivery_date('${id(1)}','${inbound}',(now() AT TIME ZONE 'UTC')::date+1)`)
+  const current = await plan(21)
+  assert.deepEqual([current.status,current.projected_usage,current.expected_receipts,current.gap,current.quantity,current.total_price],
+    ['ready',10,4,8,10,50])
+  const confirm = token => `SELECT public.serverai_confirm_planned_purchase('${id(1)}','planning-item','${id(92)}','${token}') AS id`
+  await assert.rejects(withActor(21, confirm(firstPlan.quote_token)), /changed or cannot/)
+  await assert.rejects(withActor(55, confirm(current.quote_token)), /manager membership/)
+  const placed = (await withActor(21, confirm(current.quote_token))).rows[0].id
+  assert.equal((await withActor(21, confirm(current.quote_token))).rows[0].id, placed)
+  assert.equal(await scalar("SELECT current_stock FROM public.inventory_items WHERE id='planning-item'"), '2')
+  assert.equal((await plan(21)).status, 'covered')
+  assert.equal(await scalar(`SELECT count(*) FROM public.purchase_orders WHERE planning_request_id='${id(92)}'`),'1')
+  await withActor(21, `SELECT public.serverai_receive_purchase_delivery('${id(1)}','${placed}',4,'${id(93)}')`)
+  assert.equal(await scalar("SELECT current_stock FROM public.inventory_items WHERE id='planning-item'"), '6')
   console.log('Native PostgreSQL owner branches, staff lifecycle, and tenant isolation passed')
   console.log('Native PostgreSQL booking, seating, receipts, counts and recipe consumption races passed')
 } finally {

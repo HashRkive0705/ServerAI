@@ -97,6 +97,7 @@ function RestaurantWorkspace() {
     useState<RestaurantTable[]>([])
 
   const [purchaseQueue, setPurchaseQueue] = useState<{ restaurantId: string; rows: PendingPurchase[] } | null>(null)
+  const [purchaseQueueRevision, setPurchaseQueueRevision] = useState(0)
 
   const [menuItems, setMenuItems] =
     useState<MenuItem[]>([])
@@ -774,7 +775,7 @@ useEffect(() => {
   // -------------------------
 
   useEffect(() => {
-    if (!restaurantId || !floorAccess) return
+    if (!restaurantId || !manageAttendance) return
 
     let active = true
     void supabase.rpc('serverai_pending_purchases', { p_restaurant_id: restaurantId })
@@ -787,7 +788,7 @@ useEffect(() => {
         setPurchaseQueue({ restaurantId, rows: data ?? [] })
       })
     return () => { active = false }
-  }, [restaurantId])
+  }, [restaurantId, manageAttendance, purchaseQueueRevision])
 
   // -------------------------
   // INVENTORY KPI
@@ -1218,7 +1219,8 @@ useEffect(() => {
       itemId: string,
       supplier: string,
       qty: number,
-      price: number
+      price: number,
+      expectedDelivery: string | null
     ) => {
       if (!restaurantId) {
         alert(
@@ -1273,6 +1275,7 @@ useEffect(() => {
               qty,
             total_price:
               price,
+            expected_delivery_on: expectedDelivery,
             status:
               'Placed'
           })
@@ -1963,6 +1966,12 @@ useEffect(() => {
               }
               purchases={purchaseQueue?.restaurantId === restaurantId ? purchaseQueue.rows : []}
               onReceivePurchase={profile?.role === 'admin' || profile?.role === 'manager' ? handleReceivePurchase : undefined}
+              onConfirmDeliveryDate={manageAttendance && restaurantId ? async (purchaseId, date) => {
+                const { error } = await supabase.rpc('serverai_confirm_purchase_delivery_date', {
+                  p_restaurant: restaurantId, p_purchase: purchaseId, p_expected: date
+                })
+                if (error) throw error
+              } : undefined}
               onReconcileStock={profile?.role === 'admin' || profile?.role === 'manager' ? handleReconcileStock : undefined}
             />
           )}
@@ -1991,6 +2000,7 @@ useEffect(() => {
               reservations={reservations}
               forecastRestaurantId={staffRole === 'admin' || staffRole === 'manager' ? restaurantId ?? undefined : undefined}
               onOpenInventory={() => setActiveTab('inventory')}
+              onPurchaseCreated={() => setPurchaseQueueRevision(revision => revision + 1)}
             />
           )}
 

@@ -13,7 +13,7 @@ Random Forest forecasting pipeline under `ml/`.
 | Critical | Recover cloud work and reconcile contract | Shared | Portal source and SQL reconciled; original cloud ref unavailable | 9 | Obtain original Git bundle only if it contains additional unmerged work |
 | Critical | Fresh metadata and isolated staging | Shared | Reviewed schema-only export rehearsed in PostgreSQL 17 and applied atomically with security candidates on cpcvfaunevrsmxsdlfqa | 0 | Preserve the private archive and the migration run record |
 | Critical | Signup, role and tenant security | Shared | Hosted SQL verified the projected kitchen feed, restricted writes, foreign-venue denial and immediate suspension. Legacy manual stock receipt now requires management | 4 | Complete endpoint review and hosted browser role matrix |
-| Critical | Shared grants and RLS | Shared | Legacy function privilege changes and direct anonymous grants covered by staging candidate | 12 | Verify hosted recipe RPC, trigger behavior and cross-tenant access with real Auth identities |
+| Critical | Shared grants and RLS | Shared | Purchasing records and receipt reads require venue management. Hosted SQL denied foreign and operational staff access | 11 | Complete the remaining resource audit and verify role changes with real browser Auth |
 | Critical | Type checks, dependencies and CI | Both apps | ServerAI clean install and both GitHub Actions jobs passed on 83c9bed. Portal 2316661 passed a clean install, source scan, 57 tests, type checking, build and dependency audit | 8 | Maintain CI evidence on both development branches |
 | High | POS and KDS persistence | ServerAI | POS checks the saved ticket ID after reload. Hosted SQL replay preserved the original payload and kitchen status. Browser Auth smoke runner is implemented | 9 | Run Auth smoke with approved credentials, then add venue fixtures for browser reload, retries and cross-terminal updates |
 | Critical | Reservations, seating and waitlist | Shared | Hosted booking and waitlist contention, staff completion, customer notifications and review passed | 11 | Complete browser acceptance |
@@ -27,14 +27,32 @@ Random Forest forecasting pipeline under `ml/`.
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |
 | Medium | Reporting and machine learning data | ServerAI | Manager-scoped daily reservation covers CSV implemented | 50 | Verify hosted export and reconcile payment-date and consumption reporting |
 | Medium | Forecasting and model serving | Shared | Manager covers forecast retains dated holdout metrics. Ingredient usage now has a manager-only, ledger-backed weekday baseline with rolling evaluation and a missing-evidence state | 62 | Evaluate approved venue histories, add model monitoring, and assess whether order-level demand adds predictive value |
-| Medium | Recommendations, segmentation and anomalies | ServerAI | Ingredient forecasts flag a projected gap against recorded stock and minimum | 85 | Add supplier lead times, case sizes, confirmed deliveries and expiry data. Validate operating thresholds and complete segmentation and anomaly detection |
+| Medium | Recommendations, segmentation and anomalies | ServerAI | Manager purchase planning uses saved supplier terms, dated remaining receipts, safety stock, pack rounding and optional spoilage caps. Hosted confirmation and partial receiving passed | 77 | Validate accuracy, add lot-level expiry and additional supplier coverage, and complete segmentation and anomaly detection |
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **588 hours** across both apps
+Estimated remaining engineering effort is **579 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
+
+Staging migration `haysa_purchase_planning` adds manager-only supplier
+terms, expected delivery dates and approved purchase confirmations. One
+supplier is configured per ingredient. Lead time uses calendar days.
+The calculation forecasts from tomorrow through arrival, counts dated
+remaining receipts at day end, and preserves either configured safety
+stock or the recorded minimum. Undated or overdue receipts block placement
+when more stock is needed. Missing ledger evidence suppresses the
+recommendation. A configured maximum stock quantity can block a purchase
+for spoilage risk. Lot-level expiration and delivery-time verification
+remain open.
+
+The [hosted rollback test](../tests/hostedPurchasePlanning.sql) verified
+history and supplier fallbacks, stock caps, delivery dates, 10 kg across
+two packs for a synthetic ₹50, confirmation retry safety, stale quote and
+unauthorized access denial, and a 4 kg partial receipt. Confirming a
+recommendation records an internal purchase order. Supplier transmission
+is outside this workflow. No fixtures persisted.
 
 Staging migration `haysa_ingredient_demand` provides eight venue-local
 weekday observations from the private order inventory accounting links.

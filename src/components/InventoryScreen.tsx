@@ -26,13 +26,15 @@ interface InventoryScreenProps {
     itemId: string,
     supplier: string,
     qty: number,
-    price: number
+    price: number,
+    expectedDelivery: string | null
   ) => Promise<void>
 
   assetValue: number
 
   purchases: PendingPurchase[]
   onReceivePurchase?: (id: string, quantity: number, requestId: string) => Promise<void>
+  onConfirmDeliveryDate?: (id: string, date: string) => Promise<void>
   onReconcileStock?: (itemId: string, expected: number, counted: number, note: string, requestId: string) => Promise<void>
 }
 
@@ -44,6 +46,7 @@ export default function InventoryScreen({
   assetValue,
   purchases,
   onReceivePurchase,
+  onConfirmDeliveryDate,
   onReconcileStock
 }: InventoryScreenProps) {
   const [countItem, setCountItem] = useState('')
@@ -129,9 +132,24 @@ export default function InventoryScreen({
   const [
     supplier,
     setSupplier
-  ] = useState(
-    'Central Farms Co.'
-  )
+  ] = useState('')
+  const [quotedTotal, setQuotedTotal] = useState('')
+  const [expectedDelivery, setExpectedDelivery] = useState('')
+  const [deliveryDates, setDeliveryDates] = useState<Record<string, string>>({})
+  const [confirmingDelivery, setConfirmingDelivery] = useState(false)
+  const [deliveryMessage, setDeliveryMessage] = useState('')
+
+  async function confirmDelivery(id: string) {
+    if (!onConfirmDeliveryDate || !deliveryDates[id]) return
+    setConfirmingDelivery(true)
+    setDeliveryMessage('')
+    try {
+      await onConfirmDeliveryDate(id, deliveryDates[id])
+      setDeliveryMessage('Expected delivery date saved.')
+    } catch {
+      setDeliveryMessage('Could not save the expected delivery date. Check the date and purchase status.')
+    } finally { setConfirmingDelivery(false) }
+  }
 
   const criticalItems =
     inventory.filter(
@@ -220,13 +238,22 @@ export default function InventoryScreen({
     setSubmitting(true)
     try {
       if (receiveNow) await onRestockItem(selectedItemId, orderQty)
-      else await onPlacePurchaseOrder(selectedItemId, supplier, orderQty, item.pricePerUnit * orderQty)
+      else {
+        if (!supplier.trim() || !quotedTotal || !Number.isFinite(Number(quotedTotal)) || Number(quotedTotal) < 0) {
+          alert('Enter the supplier and verified total.')
+          return
+        }
+        await onPlacePurchaseOrder(selectedItemId, supplier.trim(), orderQty, Number(quotedTotal), expectedDelivery || null)
+      }
 
       setIsFormOpen(false)
 
       setSelectedItemId('')
 
       setOrderQty(50)
+      setSupplier('')
+      setQuotedTotal('')
+      setExpectedDelivery('')
     } catch (error) {
       console.error(
         'Restock failed:',
@@ -382,6 +409,17 @@ export default function InventoryScreen({
             {purchases.map(purchase => (
               <li key={purchase.id} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
                 <span>{inventory.find(item => item.id === purchase.inventory_item_id)?.name ?? purchase.inventory_item_id} · {purchase.quantity} remaining · {purchase.supplier}</span>
+                {onConfirmDeliveryDate && <form className="flex flex-wrap items-center gap-2" onSubmit={event => {
+                  event.preventDefault()
+                  void confirmDelivery(purchase.id)
+                }}>
+                  <label>Confirmed ETA <input type="date" required value={deliveryDates[purchase.id] ?? ''}
+                    disabled={confirmingDelivery}
+                    onChange={event => setDeliveryDates(previous => ({ ...previous, [purchase.id]: event.target.value }))}
+                    className="rounded border border-[#285044] bg-[#081A15] p-1" />
+                  </label>
+                  <button disabled={confirmingDelivery} className="rounded border border-[#285044] px-2 py-1 text-[#E6B94F]">Confirm date</button>
+                </form>}
                 {onReceivePurchase && (
                   <form className="flex items-center gap-2" onSubmit={event => {
                     event.preventDefault()
@@ -405,6 +443,7 @@ export default function InventoryScreen({
             ))}
           </ul>
           {receiptError && <p role="status" className="text-sm text-amber-400">{receiptError}</p>}
+          {deliveryMessage && <p role="status" className="text-sm">{deliveryMessage}</p>}
         </section>
       )}
 
@@ -535,39 +574,18 @@ export default function InventoryScreen({
 
                 <div>
 
-                  <label className="block text-[10px] font-mono text-gray-400 uppercase tracking-wider mb-1.5">
-                    Preferred Supplier
+                  <label className="block text-xs text-gray-300">Supplier
+                    <input required value={supplier} maxLength={120} onChange={e => setSupplier(e.target.value)}
+                      className="mt-1 w-full rounded border border-[#285044] bg-[#123127] p-2 text-white" />
                   </label>
-
-                  <select
-                    value={
-                      supplier
-                    }
-                    onChange={e =>
-                      setSupplier(
-                        e.target.value
-                      )
-                    }
-                    className="w-full bg-[#123127] border border-[#285044] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#E6B94F]"
-                  >
-
-                    <option value="Central Farms Co.">
-                      Central Farms Co.
-                    </option>
-
-                    <option value="Dairy Traders Ltd.">
-                      Dairy Traders Ltd.
-                    </option>
-
-                    <option value="Zayka Spice Importers">
-                      Zayka Spice Importers
-                    </option>
-
-                    <option value="Gourmet Provisions Inc.">
-                      Gourmet Provisions Inc.
-                    </option>
-
-                  </select>
+                  <label className="mt-2 block text-xs text-gray-300">Verified total (₹)
+                    <input required type="number" min="0" step="0.01" value={quotedTotal} onChange={e => setQuotedTotal(e.target.value)}
+                      className="mt-1 w-full rounded border border-[#285044] bg-[#123127] p-2 text-white" />
+                  </label>
+                  <label className="mt-2 block text-xs text-gray-300">Expected delivery, if confirmed
+                    <input type="date" value={expectedDelivery} onChange={e => setExpectedDelivery(e.target.value)}
+                      className="mt-1 w-full rounded border border-[#285044] bg-[#123127] p-2 text-white" />
+                  </label>
 
                 </div>
               </div>
