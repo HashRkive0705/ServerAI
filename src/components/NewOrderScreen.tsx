@@ -1,10 +1,13 @@
 import React, { useRef, useState } from 'react';
 import { ShoppingBag, Search, Plus, Minus, FileText, ChevronRight, Check, Edit3 } from 'lucide-react';
 import { MenuItem, OrderItem } from '../types';
+import { forgetPendingTicket, pendingTicketId, rememberPendingTicket } from '../lib/pendingTicket';
 
 interface NewOrderScreenProps {
   menuItems: MenuItem[];
-  onAddOrder: (id: string, customerName: string, tableNo: string, items: OrderItem[], specialInstructions: string) => Promise<void>;
+  ticketScope: string;
+  onAddOrder: (id: string, customerName: string, tableNo: string, items: OrderItem[], specialInstructions: string) =>
+    Promise<'saved' | 'previous-ticket'>;
   onNavigate: (tab: string) => void;
   onAddMenuItem?: (item: Omit<MenuItem, 'id'>) => void;
   onUpdateMenuItem?: (item: MenuItem) => void;
@@ -12,6 +15,7 @@ interface NewOrderScreenProps {
 
 export default function NewOrderScreen({
   menuItems,
+  ticketScope,
   onAddOrder,
   onNavigate,
   onAddMenuItem,
@@ -25,7 +29,8 @@ export default function NewOrderScreen({
   const [tableNo, setTableNo] = useState('Table 5');
   const [specialInstructions, setSpecialInstructions] = useState('');
   const [ticketItems, setTicketItems] = useState<{ item: MenuItem; qty: number; customPrice?: number }[]>([]);
-  const [success, setSuccess] = useState(false);
+  const [success, setSuccess] = useState<'saved' | 'previous-ticket' | null>(null);
+  const [recovering, setRecovering] = useState(() => Boolean(pendingTicketId(ticketScope)));
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(false);
   const inFlight = useRef(false);
@@ -95,15 +100,19 @@ export default function NewOrderScreen({
       quantity: ti.qty
     }));
 
-    pendingTicket.current ??= [`ORD-${crypto.randomUUID()}`, customerName.trim(), tableNo, itemsPayload, specialInstructions];
+    const id = pendingTicket.current?.[0] ?? pendingTicketId(ticketScope) ?? `ORD-${crypto.randomUUID()}`;
+    pendingTicket.current ??= [id, customerName.trim(), tableNo, itemsPayload, specialInstructions];
+    rememberPendingTicket(ticketScope, id);
     inFlight.current = true;
     setSubmitting(true);
     setSubmitError(false);
     try {
-      await onAddOrder(...pendingTicket.current);
+      const result = await onAddOrder(...pendingTicket.current);
+      forgetPendingTicket(ticketScope, id);
       pendingTicket.current = null;
-      handleClear();
-      setSuccess(true);
+      setRecovering(false);
+      if (result === 'saved') handleClear();
+      setSuccess(result);
     } catch {
       setSubmitError(true);
     } finally {
@@ -289,12 +298,19 @@ export default function NewOrderScreen({
             <span className="w-14 h-14 rounded-full bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 mb-4 animate-bounce">
               <Check size={28} strokeWidth={3} />
             </span>
-            <h4 className="font-sans font-bold text-white text-base">Ticket Submitted!</h4>
-            <p className="text-xs text-gray-400 mt-1">Dispatched to kitchen display system.</p>
+            <h4 className="font-sans font-bold text-white text-base">
+              {success === 'saved' ? 'Ticket submitted' : 'Previous ticket found'}
+            </h4>
+            <p className="text-xs text-gray-400 mt-1">
+              {success === 'saved' ? 'The ticket is saved and available to the kitchen.'
+                : 'Your earlier ticket is already saved. This draft is still open.'}
+            </p>
             <button type="button" onClick={() => onNavigate('orders')}
               className="mt-4 rounded border border-[#285044] px-3 py-2 text-sm text-white">View orders</button>
-            <button type="button" onClick={() => setSuccess(false)}
-              className="mt-2 rounded border border-[#285044] px-3 py-2 text-sm text-white">Start another ticket</button>
+            <button type="button" onClick={() => setSuccess(null)}
+              className="mt-2 rounded border border-[#285044] px-3 py-2 text-sm text-white">
+              {success === 'saved' ? 'Start another ticket' : 'Return to current draft'}
+            </button>
           </div>
         ) : (
           <form onSubmit={handleSubmitOrder} className="flex flex-col justify-between h-full space-y-5">
@@ -455,6 +471,9 @@ export default function NewOrderScreen({
 
               {submitError && <p role="alert" className="text-xs text-amber-300">
                 The ticket could not be confirmed. Retry the same ticket, or check Orders before starting another.
+              </p>}
+              {recovering && !submitError && <p role="status" className="text-xs text-amber-300">
+                An earlier ticket is awaiting confirmation. Resubmit that ticket or check Orders first.
               </p>}
               <button
                 type="submit"

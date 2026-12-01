@@ -15,7 +15,7 @@ Random Forest forecasting pipeline under `ml/`.
 | Critical | Signup, role and tenant security | Shared | Hosted role checks passed previously. ServerAI rejects customer, missing-venue and stale profile state and directs kitchen users to the kitchen workspace | 12 | Add database-backed multi-branch membership and role-specific API enforcement; exercise signup and OTP |
 | Critical | Shared grants and RLS | Shared | Legacy function privilege changes and direct anonymous grants covered by staging candidate | 12 | Verify hosted recipe RPC, trigger behavior and cross-tenant access with real Auth identities |
 | Critical | Type checks, dependencies and CI | Both apps | ServerAI local checks; Portal advisory and CI pending | 10 | Both pinned revisions pass on a clean runner with reviewed advisory results |
-| High | POS and KDS persistence | ServerAI | POS confirms committed tickets and reuses the same ID on retry. Local database retry passed. An additional hosted retry attempt was blocked before execution by credential-handling and cleanup review | 15 | Verify hosted retries and cross-terminal kitchen updates with a secure fixture runner, then check browser recovery |
+| High | POS and KDS persistence | ServerAI | POS retains only the pending ID across same-tab reloads, confirms saved tickets on retry, and preserves a different draft if the earlier ticket already exists. Local database retry passed | 13 | Verify hosted retries, browser reload, and cross-terminal kitchen updates with a secure fixture runner |
 | Critical | Reservations, seating and waitlist | Shared | Hosted booking and waitlist contention, staff completion, customer notifications and review passed | 11 | Complete browser acceptance |
 | Critical | OTP and hosted Realtime | Shared | Hosted reservation inserts reached the owning manager and stayed hidden from the other tenant; staging Phone Auth is disabled | 37 | Configure staging Phone Auth and SMS test delivery, then exercise OTP, reconnect and other scoped events |
 | High | Menu and stock | ServerAI | Inventory snapshots refresh on tenant-filtered Realtime, reconnect, focus and polling. Managers can download the displayed reconciliation report for venue count comparison | 10 | Verify cross-terminal stock in hosted staging and compare actual counts and ledger opening balances |
@@ -31,7 +31,7 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **621 hours** across both apps
+Estimated remaining engineering effort is **619 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint

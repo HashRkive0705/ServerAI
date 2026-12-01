@@ -861,6 +861,14 @@ useEffect(() => {
       timeline: saved.timeline
     }
     setOrders(prev => prev.some(order => order.id === orderId) ? prev : [newOrder, ...prev])
+    const sameItems = Array.isArray(saved.items) && saved.items.length === items.length && items.every((item, index) => {
+      const line = saved.items[index]
+      return line?.menuItemId === item.menuItemId && line?.name === item.name &&
+        line?.price === item.price && line?.quantity === item.quantity
+    })
+    return !data && (!sameItems || saved.customer_name !== customerName ||
+      saved.table_no !== tableNo || (saved.special_instructions ?? '') !== specialInstructions)
+      ? 'previous-ticket' as const : 'saved' as const
   }
 
   // -------------------------
@@ -1882,6 +1890,7 @@ useEffect(() => {
               'new-order'
           ) && (
             <NewOrderScreen
+              ticketScope={`${restaurantId}:${user.id}`}
               menuItems={
                 menuItems
               }
