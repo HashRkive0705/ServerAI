@@ -345,6 +345,32 @@ try {
   assert.equal((await withActor(21, `UPDATE public.restaurants SET attendance_timezone='UTC' WHERE id='${id(2)}'`)).rowCount, 0)
   assert.equal((await withActor(55, `UPDATE public.restaurants SET attendance_timezone='UTC' WHERE id='${id(1)}'`)).rowCount, 0)
   await assert.rejects(withActor(21, `UPDATE public.restaurants SET attendance_timezone='Invalid/Zone' WHERE id='${id(1)}'`), /valid venue time zone/)
+  await admin.query(await read('../supabase/staging/serverai-ingredient-demand.sql'))
+  await admin.query(`
+    INSERT INTO public.orders(id,restaurant_id,status) VALUES ('demand-kept','${id(1)}','Pending'),('demand-reversed','${id(1)}','Pending');
+    WITH movements AS (
+      INSERT INTO public.inventory_movements(restaurant_id,inventory_item_id,order_id,quantity_change,reason,created_at)
+      SELECT '${id(1)}','item-a',o,-q,'Order recipe consumption',
+        ((((now() AT TIME ZONE 'America/New_York')::date-6)::timestamp)+interval '12 hours') AT TIME ZONE 'America/New_York'
+      FROM (VALUES ('demand-kept',1.25),('demand-reversed',9.50)) AS fixtures(o,q)
+      RETURNING id,order_id,restaurant_id,inventory_item_id
+    ) INSERT INTO haysa_private.order_consumption(order_id,restaurant_id,inventory_item_id,consumed_movement_id)
+      SELECT order_id,restaurant_id,inventory_item_id,id FROM movements;
+    WITH reversal AS (
+      INSERT INTO public.inventory_movements(restaurant_id,inventory_item_id,order_id,quantity_change,reason)
+      VALUES ('${id(1)}','item-a','demand-reversed',9.50,'Order recipe reversal') RETURNING id
+    ) UPDATE haysa_private.order_consumption SET reversal_movement_id=(SELECT id FROM reversal) WHERE order_id='demand-reversed';
+  `)
+  const ingredientHistory = `SELECT quantity FROM public.serverai_ingredient_demand_history('${id(1)}','item-a')`
+  const observed = await withActor(21, ingredientHistory)
+  assert.equal(observed.rows.length, 8)
+  assert.deepEqual(observed.rows.map(row => row.quantity === null ? null : Number(row.quantity)),
+    [null, null, null, null, null, null, null, 1.25])
+  assert.equal((await withActor(56, ingredientHistory)).rowCount, 8)
+  await assert.rejects(withActor(22, ingredientHistory), /manager membership/)
+  await assert.rejects(withActor(55, ingredientHistory), /manager membership/)
+  await assert.rejects(withActor(11, ingredientHistory), /manager membership/)
+  await assert.rejects(withActor(21, `SELECT * FROM public.serverai_ingredient_demand_history('${id(1)}','item-b')`), /Ingredient unavailable/)
   console.log('Native PostgreSQL owner branches, staff lifecycle, and tenant isolation passed')
   console.log('Native PostgreSQL booking, seating, receipts, counts and recipe consumption races passed')
 } finally {
