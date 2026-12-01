@@ -309,6 +309,12 @@ try {
   await withActor(56, `SELECT public.serverai_set_venue_staff_state('${id(2)}','${id(57)}','revoked')`)
   assert.deepEqual((await withActor(57, visibleOrders)).rows, [])
   assert.equal(await scalar(`SELECT count(*) FROM haysa_private.venue_access_audit WHERE subject_id='${id(57)}'`), '6')
+  await admin.query(await read('../supabase/staging/serverai-operational-authorization.sql'))
+  assert.equal((await withActor(55, "UPDATE public.menu_items SET price=1 WHERE id='item-a'")).rowCount, 0)
+  await assert.rejects(withActor(55, "UPDATE public.orders SET payment_status='Paid' WHERE id='kitchen-write-a'"), /mark tickets ready/)
+  await admin.query(`SELECT haysa_private.revoke_venue_owner('${id(56)}','${id(2)}')`)
+  assert.deepEqual((await withActor(56, visibleOrders)).rows, [{ id: 'kitchen-write-a' }])
+  await assert.rejects(withActor(56, `SELECT public.serverai_switch_owner_venue('${id(2)}')`), /Venue ownership/)
   console.log('Native PostgreSQL owner branches, staff lifecycle, and tenant isolation passed')
   console.log('Native PostgreSQL booking, seating, receipts, counts and recipe consumption races passed')
 } finally {

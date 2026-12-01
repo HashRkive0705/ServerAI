@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ShoppingBag, Search, Plus, Minus, FileText, ChevronRight, Check, Edit3 } from 'lucide-react';
 import { MenuItem, OrderItem } from '../types';
 import { forgetPendingTicket, pendingTicketId, rememberPendingTicket } from '../lib/pendingTicket';
@@ -8,6 +8,7 @@ interface NewOrderScreenProps {
   ticketScope: string;
   onAddOrder: (id: string, customerName: string, tableNo: string, items: OrderItem[], specialInstructions: string) =>
     Promise<'saved' | 'previous-ticket'>;
+  onConfirmOrder: (id: string, signal: AbortSignal) => Promise<boolean>;
   onNavigate: (tab: string) => void;
   onAddMenuItem?: (item: Omit<MenuItem, 'id'>) => void;
   onUpdateMenuItem?: (item: MenuItem) => void;
@@ -17,6 +18,7 @@ export default function NewOrderScreen({
   menuItems,
   ticketScope,
   onAddOrder,
+  onConfirmOrder,
   onNavigate,
   onAddMenuItem,
   onUpdateMenuItem
@@ -31,10 +33,29 @@ export default function NewOrderScreen({
   const [ticketItems, setTicketItems] = useState<{ item: MenuItem; qty: number; customPrice?: number }[]>([]);
   const [success, setSuccess] = useState<'saved' | 'previous-ticket' | null>(null);
   const [recovering, setRecovering] = useState(() => Boolean(pendingTicketId(ticketScope)));
+  const [checkingPending, setCheckingPending] = useState(recovering);
+  const [recovered, setRecovered] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(false);
   const inFlight = useRef(false);
   const pendingTicket = useRef<Parameters<NewOrderScreenProps['onAddOrder']> | null>(null);
+
+  useEffect(() => {
+    const id = pendingTicketId(ticketScope);
+    if (!id) return;
+    const controller = new AbortController();
+    void onConfirmOrder(id, controller.signal).then(found => {
+      if (!found || controller.signal.aborted) return;
+      forgetPendingTicket(ticketScope, id);
+      setRecovering(false);
+      setRecovered(true);
+    }).catch(() => {
+      // Retain the ID when connectivity prevents confirming the earlier ticket.
+    }).finally(() => {
+      if (!controller.signal.aborted) setCheckingPending(false);
+    });
+    return () => controller.abort();
+  }, [onConfirmOrder, ticketScope]);
 
   // Custom Dish Creation Form States
   const [showAddDishModal, setShowAddDishModal] = useState(false);
@@ -91,7 +112,7 @@ export default function NewOrderScreen({
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (inFlight.current || ticketItems.length === 0 || !customerName.trim()) return;
+    if (checkingPending || inFlight.current || ticketItems.length === 0 || !customerName.trim()) return;
 
     const itemsPayload: OrderItem[] = ticketItems.map(ti => ({
       menuItemId: ti.item.id,
@@ -192,19 +213,24 @@ export default function NewOrderScreen({
         <div className="p-6 border-b border-[#285044]/40 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 shrink-0">
           <div>
             <h3 className="font-sans font-bold text-white text-base tracking-tight">POS Terminal</h3>
-            <p className="text-xs text-gray-400 mt-1">Tap items or edit their details/prices directly.</p>
+            <p className="text-xs text-gray-400 mt-1">Tap menu items to add them to the ticket.</p>
+            {checkingPending && <p role="status" className="text-xs text-amber-300">Checking the previous ticket…</p>}
+            {recovered && <p role="status" className="text-xs text-green-300">The previous ticket was saved.</p>}
+            {recovering && !checkingPending && <p role="status" className="text-xs text-amber-300">
+              The previous ticket could not be confirmed. Check Orders or retry the same ticket.
+            </p>}
           </div>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto">
             {/* Create Custom Dish Button */}
-            <button
+            {onAddMenuItem && <button
               type="button"
               onClick={() => setShowAddDishModal(true)}
               className="bg-[#E6B94F]/10 hover:bg-[#E6B94F] text-[#E6B94F] hover:text-black border border-[#E6B94F]/20 hover:border-[#E6B94F] px-3 py-1.5 rounded-lg text-xs font-sans font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all shrink-0"
             >
               <Plus size={14} strokeWidth={2.5} />
               <span>+ NEW CUSTOM DISH</span>
-            </button>
+            </button>}
 
             <div className="relative w-full sm:w-64">
               <span className="absolute left-3 top-2.5 text-gray-500">
@@ -264,14 +290,14 @@ export default function NewOrderScreen({
 
               {/* Action buttons (Edit & Add) */}
               <div className="flex items-center gap-1.5 shrink-0">
-                <button
+                {onUpdateMenuItem && <button
                   type="button"
                   onClick={(e) => handleOpenEditModal(item, e)}
                   title="Customize Dish & Price"
                   className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-[#1B4035] border border-transparent hover:border-[#285044]/40 transition-colors cursor-pointer"
                 >
                   <Edit3 size={11} />
-                </button>
+                </button>}
 
                 <button
                   type="button"
@@ -399,7 +425,7 @@ export default function NewOrderScreen({
                                 }}
                               />
                             </div>
-                          ) : (
+                          ) : onUpdateMenuItem ? (
                             <button
                               type="button"
                               onClick={() => {
@@ -412,7 +438,7 @@ export default function NewOrderScreen({
                               <span>₹{displayPrice} each</span>
                               <Edit3 size={8} className="opacity-0 group-hover:opacity-100 transition-opacity text-gray-500" />
                             </button>
-                          )}
+                          ) : <span className="text-[10px] font-mono text-[#E6B94F]">₹{displayPrice} each</span>}
                         </div>
 
                         <div className="flex items-center gap-2.5 shrink-0">
@@ -472,12 +498,9 @@ export default function NewOrderScreen({
               {submitError && <p role="alert" className="text-xs text-amber-300">
                 The ticket could not be confirmed. Retry the same ticket, or check Orders before starting another.
               </p>}
-              {recovering && !submitError && <p role="status" className="text-xs text-amber-300">
-                An earlier ticket is awaiting confirmation. Resubmit that ticket or check Orders first.
-              </p>}
               <button
                 type="submit"
-                disabled={submitting || ticketItems.length === 0 || !customerName.trim()}
+                disabled={checkingPending || submitting || ticketItems.length === 0 || !customerName.trim()}
                 className="w-full bg-[#E6B94F] hover:bg-[#C99B35] disabled:bg-gray-700 disabled:text-gray-500 text-black font-semibold text-xs font-mono py-3 rounded-lg flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-lg"
               >
                 <span>{submitting ? 'SAVING TICKET…' : submitError ? 'RETRY TICKET' : 'SUBMIT TICKET TO KITCHEN'}</span>

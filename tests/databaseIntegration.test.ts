@@ -515,6 +515,37 @@ test('Portal and ServerAI staging candidates compose under browser database role
       assert.deepEqual((await db.query("SELECT status,current_guest FROM public.tables WHERE id='synthetic-table-a'")).rows,
         [{status:'Occupied',current_guest:'Party A'}])
     })
+    await t.test('operational roles cannot change ticket finances or management data', async () => {
+      for (const name of ['kitchen-order-access', 'venue-membership', 'operational-authorization']) {
+        await run(`../supabase/staging/serverai-${name}.sql`)
+      }
+      await db.exec("UPDATE public.menu_items SET price=5 WHERE id='item-a'")
+      const staff = (sql: string) => useRole(31, tx => tx.query(sql))
+      assert.equal((await staff("UPDATE public.menu_items SET price=1 WHERE id='item-a'")).affectedRows, 0)
+      assert.deepEqual((await staff('SELECT id FROM public.staff_attendance')).rows, [])
+      await assert.rejects(staff(`INSERT INTO public.orders(id,restaurant_id,items,total,payment_status)
+        VALUES ('fake-paid','${id(1)}','[]',5,'Paid')`), /unpaid pending/)
+      const order = (price: number) => staff(`INSERT INTO public.orders(id,restaurant_id,status,items,total)
+        VALUES ('priced-staff','${id(1)}','Pending','[{"menuItemId":"item-a","price":${price},"quantity":1}]',${price})
+        ON CONFLICT (id) DO NOTHING`)
+      await assert.rejects(order(1), /must match the venue menu/)
+      assert.equal((await order(5)).affectedRows, 1)
+      await assert.rejects(staff("UPDATE public.orders SET payment_method='cash' WHERE id='priced-staff'"), /cannot change ticket/)
+      await assert.rejects(staff("UPDATE public.orders SET total=1 WHERE id='priced-staff'"), /cannot change ticket/)
+      await db.exec("UPDATE public.menu_items SET price=7 WHERE id='item-a'")
+      assert.equal((await order(5)).affectedRows, 0)
+      await db.exec(`INSERT INTO auth.users(id,email,email_confirmed_at)
+        VALUES ('${id(58)}','owner-removal@example.invalid',now());
+        SELECT haysa_private.grant_venue_owner('${id(58)}','${id(1)}');
+        SELECT haysa_private.grant_venue_owner('${id(58)}','${id(2)}');`)
+      await assert.rejects(useRole(21, tx => tx.query(`SELECT haysa_private.grant_venue_owner('${id(21)}','${id(1)}')`)), /permission denied/)
+      await db.exec(`SELECT haysa_private.revoke_venue_owner('${id(58)}','${id(1)}')`)
+      const owner = (sql: string) => useRole(58, tx => tx.query(sql))
+      assert.deepEqual((await owner("SELECT id FROM public.orders WHERE id='priced-staff'")).rows, [])
+      await assert.rejects(owner(`SELECT public.serverai_switch_owner_venue('${id(1)}')`), /Venue ownership/)
+      await db.exec(`SELECT haysa_private.revoke_venue_owner('${id(58)}','${id(2)}')`)
+      assert.deepEqual((await owner('SELECT id FROM public.serverai_owner_venues()')).rows, [])
+    })
   } finally {
     await db.close()
   }

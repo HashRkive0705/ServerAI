@@ -5,7 +5,7 @@ const operationalTabs = ['dashboard', 'orders', 'orders-new', 'new-order', 'tabl
 const roleTabs: Record<StaffRole, readonly string[]> = {
   admin: operationalTabs,
   manager: operationalTabs,
-  staff: operationalTabs,
+  staff: ['dashboard', 'orders', 'orders-new', 'new-order', 'tables', 'reservations', 'guests'],
   kitchen: ['kitchen']
 }
 

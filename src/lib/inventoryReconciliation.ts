@@ -14,10 +14,10 @@ const columns = [
   'Net recipe usage (30 days)', 'Last physical count', 'Last count timestamp'
 ]
 
-function csvCell(value: string | number | null): string {
+export function csvCell(value: string | number | null): string {
   if (value === null) return ''
   if (typeof value === 'number') return Number.isFinite(value) ? String(value) : ''
-  // Ingredient names and units are editable. Keep them literal in spreadsheet clients.
+  // Keep editable text literal in spreadsheet clients.
   const escaped = /^[\t\r\n]|^\s*[=+\-@＝＋－＠]/u.test(value) ? "'" + value : value
   return '"' + escaped.replace(/"/g, '""') + '"'
 }

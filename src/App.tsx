@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './lib/supabase'
 import { completeOrderLine, orderStatusPatch } from './lib/orderWorkflow'
 import { watchRestaurantRows } from './lib/watchRestaurantRows'
@@ -814,6 +814,14 @@ useEffect(() => {
     )
   }
 
+  const confirmPendingOrder = useCallback(async (id: string, signal: AbortSignal) => {
+    if (!restaurantId) return false
+    const { data, error } = await supabase.from('orders').select('id')
+      .eq('restaurant_id', restaurantId).eq('id', id).abortSignal(signal).maybeSingle()
+    if (error) throw error
+    return Boolean(data)
+  }, [restaurantId])
+
   const handleAddOrder = async (
     orderId: string,
     customerName: string,
@@ -822,7 +830,8 @@ useEffect(() => {
     specialInstructions: string
   ) => {
     if (!restaurantId) throw new Error('Restaurant membership required.')
-    const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0)
+    const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0)
+    const total = Number(subtotal.toFixed(2))
     const timeNow = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     const { data, error } = await supabase.from('orders').upsert({
       id: orderId,
@@ -1897,6 +1906,7 @@ useEffect(() => {
           ) && (
             <NewOrderScreen
               ticketScope={`${restaurantId}:${user.id}`}
+              onConfirmOrder={confirmPendingOrder}
               menuItems={
                 menuItems
               }
@@ -1907,10 +1917,10 @@ useEffect(() => {
                 setActiveTab
               }
               onAddMenuItem={
-                handleAddMenuItem
+                staffRole === 'staff' ? undefined : handleAddMenuItem
               }
               onUpdateMenuItem={
-                handleUpdateMenuItem
+                staffRole === 'staff' ? undefined : handleUpdateMenuItem
               }
             />
           )}

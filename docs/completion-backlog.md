@@ -3,7 +3,7 @@
 ServerAI development branch: codex/haysa-completion. The cloud branch
 dev/haysa-management-persistence and commit 492c42b were absent from the
 fetched ServerAI refs. Customer Portal baseline: codex/portal-stabilization
-at f78fcb9. Its two SQL candidates match the ServerAI fixture copies and
+at 2316661. Its two SQL candidates match the ServerAI fixture copies and
 own the customer RPC and Auth provisioning work. Its 57 checks passed,
 including synthetic HTTP and UI flows. It also contains the recovered
 Random Forest forecasting pipeline under `ml/`.
@@ -12,15 +12,15 @@ Random Forest forecasting pipeline under `ml/`.
 | --- | --- | --- | --- | ---: | --- |
 | Critical | Recover cloud work and reconcile contract | Shared | Portal source and SQL reconciled; original cloud ref unavailable | 9 | Obtain original Git bundle only if it contains additional unmerged work |
 | Critical | Fresh metadata and isolated staging | Shared | Reviewed schema-only export rehearsed in PostgreSQL 17 and applied atomically with security candidates on cpcvfaunevrsmxsdlfqa | 0 | Preserve the private archive and the migration run record |
-| Critical | Signup, role and tenant security | Shared | Operator-granted owner memberships and branch switching passed hosted SQL tenant checks | 7 | Complete resource-level API permissions and hosted browser role matrix |
+| Critical | Signup, role and tenant security | Shared | Hosted SQL denied manager ownership grants and verified immediate loss of order access after operator branch removal. Operational financial and settings restrictions added | 5 | Complete kitchen read and action scoping, endpoint review and hosted browser role matrix |
 | Critical | Shared grants and RLS | Shared | Legacy function privilege changes and direct anonymous grants covered by staging candidate | 12 | Verify hosted recipe RPC, trigger behavior and cross-tenant access with real Auth identities |
 | Critical | Type checks, dependencies and CI | Both apps | ServerAI local checks; Portal advisory and CI pending | 10 | Both pinned revisions pass on a clean runner with reviewed advisory results |
-| High | POS and KDS persistence | ServerAI | Hosted SQL replay preserved the original ticket payload and kitchen status | 12 | Verify API retries, browser reload and cross-terminal kitchen updates |
+| High | POS and KDS persistence | ServerAI | POS checks the saved ticket ID after reload. Hosted SQL replay preserved the original payload and kitchen status | 10 | Verify API retries, browser reload and cross-terminal kitchen updates with temporary Auth sessions |
 | Critical | Reservations, seating and waitlist | Shared | Hosted booking and waitlist contention, staff completion, customer notifications and review passed | 11 | Complete browser acceptance |
 | Critical | OTP and hosted Realtime | Shared | Hosted reservation inserts reached the owning manager and stayed hidden from the other tenant; staging Phone Auth is disabled | 37 | Configure staging Phone Auth and SMS test delivery, then exercise OTP, reconnect and other scoped events |
 | High | Menu and stock | ServerAI | Inventory snapshots refresh on tenant-filtered Realtime, reconnect, focus and polling. Managers can download the displayed reconciliation report for venue count comparison | 10 | Verify cross-terminal stock in hosted staging and compare actual counts and ledger opening balances |
 | Critical | Cross-app acceptance, release and pilot | Shared | Open | 88 | Two tenants, two customers, monitoring, rollback, privacy and pilot checks |
-| Medium | Staff lifecycle and payroll | ServerAI | Audited invitations, acceptance, suspension, re-invitation and revocation passed hosted SQL checks | 40 | Browser validation, legacy staff transition, attendance, timesheets and approved payroll rules |
+| Medium | Staff lifecycle and payroll | ServerAI | Audited membership lifecycle passed hosted SQL checks. Managers can export current UTC day's recorded attendance minutes | 39 | Browser validation, legacy staff transition, venue business-day and historical timesheets, approved payroll rules |
 | Medium | Procurement and recipe consumption | ServerAI | Hosted recipe deduction, shortfall protection, retries, reversal, tenant isolation, reconciliation and CSV passed. Synthetic fixtures removed | 0 | Preserve staged evidence and reconcile legacy orders under the venue stock work |
 | Medium | Payments and refunds | Shared | External dependency | 30 | Provider sandbox, business rules and reconciled ledger |
 | Medium | Messaging, loyalty and reviews | Portal | Partially synthetic | 66 | Verified delivery, redemption and moderation |
@@ -31,10 +31,19 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **609 hours** across both apps
+Estimated remaining engineering effort is **604 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
+
+Staging migration `haysa_operational_authorization` added an audited
+operator-only owner removal function and constrained management writes.
+The hosted rollback-only test authenticated database role claims against
+synthetic records. It verified menu and payment denial for operational
+roles, manager ownership grant denial, and loss of access to orders in
+the removed branch while retaining the authorized branch.
+The [permission matrix](security-acceptance.md#workspace-permission-matrix)
+records remaining access differences.
 
 On staging project `cpcvfaunevrsmxsdlfqa`, rollback-only tests proved owner
 access to two authorized branches, refusal of a third branch, manager

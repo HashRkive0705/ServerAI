@@ -12,6 +12,7 @@ import {
   LogOut
 } from 'lucide-react';
 import { Order, Staff, StaffAttendance } from '../types';
+import { dailyTimesheetCsv } from '../lib/timesheet';
 
 interface KitchenDisplayScreenProps {
   orders: Order[];
@@ -82,6 +83,15 @@ export default function KitchenDisplayScreen({
   };
 
   const isManager = userRole === 'admin' || userRole === 'manager';
+
+  const downloadTimesheet = () => {
+    const url = URL.createObjectURL(new Blob([dailyTimesheetCsv(attendance, today)], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `timesheet-${today}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
 
   const today = new Date().toISOString().split('T')[0];
 
@@ -219,7 +229,7 @@ export default function KitchenDisplayScreen({
       </div>
 
       {/* Staff Attendance */}
-      <section className="bg-[#0D251F] border border-[#285044]/80 rounded-xl overflow-hidden">
+      {isManager && <section className="bg-[#0D251F] border border-[#285044]/80 rounded-xl overflow-hidden">
         <div className="p-5 border-b border-[#285044]/50 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
@@ -243,6 +253,10 @@ export default function KitchenDisplayScreen({
             <span className="px-3 py-1.5 rounded-lg bg-[#E6B94F]/10 border border-[#E6B94F]/20 text-[#E6B94F] text-xs font-mono font-bold">
               {today}
             </span>
+            <button type="button" onClick={downloadTimesheet} disabled={!attendance.length}
+              className="rounded-lg border border-[#285044] px-3 py-1.5 text-xs text-white disabled:opacity-50">
+              Download timesheet CSV
+            </button>
           </div>
         </div>
 
@@ -372,7 +386,7 @@ export default function KitchenDisplayScreen({
             })
           )}
         </div>
-      </section>
+      </section>}
 
       {/* Quick Tick Dispatch controller */}
       <div className="bg-[#1C160F] border border-[#3E2F1F] p-4.5 rounded-xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">

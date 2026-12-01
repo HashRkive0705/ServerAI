@@ -5,7 +5,8 @@ CREATE TABLE public.staff_attendance(id text PRIMARY KEY, restaurant_id uuid NOT
 CREATE TABLE public.guests(id text PRIMARY KEY, restaurant_id uuid NOT NULL REFERENCES public.restaurants, name text NOT NULL);
 CREATE TABLE public.orders(id text PRIMARY KEY, restaurant_id uuid NOT NULL REFERENCES public.restaurants,
   status text NOT NULL CHECK (status IN ('Pending','Preparing','Ready','Served','Completed','Cancelled')),
-  items jsonb NOT NULL DEFAULT '[]', timeline jsonb NOT NULL DEFAULT '{}');
+  items jsonb NOT NULL DEFAULT '[]', timeline jsonb NOT NULL DEFAULT '{}',
+  total numeric, payment_status text DEFAULT 'Unpaid', payment_method text);
 CREATE TABLE public.waitlist_entries(id text PRIMARY KEY, restaurant_id uuid NOT NULL REFERENCES public.restaurants,
   name text NOT NULL, size integer NOT NULL CHECK (size > 0),
   status text NOT NULL CHECK (status IN ('Waiting','Notified','Seated','Cancelled')));
@@ -40,6 +41,7 @@ BEGIN
   END LOOP;
 END $$;
 ALTER TABLE public.recipes ADD COLUMN menu_item_id text;
+ALTER TABLE public.menu_items ADD COLUMN price numeric;
 ALTER TABLE public.recipe_ingredients ADD COLUMN recipe_id text, ADD COLUMN inventory_item_id text,
   ADD COLUMN quantity numeric, ADD COLUMN unit text;
 
