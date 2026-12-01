@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Sparkles, Send, X, ArrowRight, Cpu, Flame, Package } from 'lucide-react';
 import type { InventoryItem, WaitlistItem } from '../types';
+import { answerOperationsQuestion } from '../lib/operationsAssistant';
 
 interface AiCopilotPanelProps {
   onClose: () => void;
@@ -45,23 +46,7 @@ export default function AiCopilotPanel({
     setMessages(prev => [...prev, { sender: 'user', text: userMsg, time: timeStr }]);
     setInput('');
 
-    const query = userMsg.toLowerCase();
-    let reply = 'I can summarize recorded stock, tables, and the waitlist. Open the dashboard for the covers forecast.';
-    if (/\b(stock|inventory|ingredients?)\b/.test(query)) {
-      const flagged = inventory.filter(item => item.status !== 'In Stock');
-      reply = inventory.length === 0 ? 'No inventory records are available in this session.'
-        : `${flagged.length} of ${inventory.length} ingredients are flagged for stock review.`;
-      if (flagged.length) {
-        reply += ' ' + flagged.slice(0, 4)
-          .map(item => `${item.name} has ${item.currentStock} ${item.unit} recorded`).join('. ') + '.';
-      }
-    } else if (/\b(seated|waitlist|tables?|floor)\b/.test(query)) {
-      const occupied = tables.filter(table => table.status.toLowerCase() === 'occupied').length;
-      const active = waitlist.filter(party => party.status === 'Waiting' || party.status === 'Notified').length;
-      const floor = tables.length ? `${occupied} of ${tables.length} loaded tables are occupied.` : 'No table records are available in this session.';
-      const queue = waitlist.length ? `${active} loaded waitlist parties are active.` : 'No waitlist records are available in this session.';
-      reply = `${floor} ${queue}`;
-    }
+    const reply = answerOperationsQuestion(userMsg, { inventory, tables, waitlist });
     setMessages(prev => [...prev, { sender: 'system', text: reply, time: timeStr }]);
   };
 

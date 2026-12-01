@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 /** Realtime notifications invalidate the snapshot. Reads always go through RLS. */
 export function watchRestaurantRows(
   client: SupabaseClient,
-  table: 'orders' | 'reservations' | 'tables',
+  table: 'orders' | 'reservations' | 'tables' | 'inventory_items',
   restaurantId: string,
   load: (signal: AbortSignal) => Promise<void>
 ) {
@@ -46,10 +46,11 @@ export function watchRestaurantRows(
   const interval = setInterval(refresh, 30_000)
   globalThis.window?.addEventListener('focus', refresh)
 
-  return () => {
+  function stop() {
     controller.abort()
     clearInterval(interval)
     globalThis.window?.removeEventListener('focus', refresh)
     void client.removeChannel(channel)
   }
+  return Object.assign(stop, { refresh })
 }

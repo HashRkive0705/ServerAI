@@ -600,12 +600,11 @@ useEffect(() => {
   // INVENTORY LOADING
   // -------------------------
 
-  const [inventoryRefresh, setInventoryRefresh] = useState(0)
+  const refreshInventory = useRef<(() => Promise<void>) | null>(null)
   useEffect(() => {
     if (!restaurantId) return
-    const controller = new AbortController()
 
-    async function loadInventory() {
+    async function loadInventory(signal: AbortSignal) {
       const { data, error } =
         await supabase
           .from('inventory_items')
@@ -617,9 +616,9 @@ useEffect(() => {
           .order('created_at', {
             ascending: false
           })
-          .abortSignal(controller.signal)
+          .abortSignal(signal)
 
-      if (controller.signal.aborted) return
+      if (signal.aborted) return
       if (error) {
         console.error(
           'Failed to load inventory:',
@@ -655,9 +654,13 @@ useEffect(() => {
       )
     }
 
-    loadInventory()
-    return () => controller.abort()
-  }, [restaurantId, inventoryRefresh])
+    const stop = watchRestaurantRows(supabase, 'inventory_items', restaurantId, loadInventory)
+    refreshInventory.current = stop.refresh
+    return () => {
+      refreshInventory.current = null
+      stop()
+    }
+  }, [restaurantId])
 
   // -------------------------
   // TABLES LOADING
@@ -795,7 +798,7 @@ useEffect(() => {
       ? { ...saved, status: data.status, timeline: data.timeline }
       : saved))
     if (status === 'Served' || status === 'Completed' || status === 'Cancelled') {
-      setInventoryRefresh(refresh => refresh + 1)
+      void refreshInventory.current?.()
     }
   }
 
@@ -1195,7 +1198,7 @@ useEffect(() => {
       p_counted_stock: counted, p_note: note, p_request_id: requestId
     }).single<{ id: string; current_stock: number; min_stock: number; status: InventoryItem['status'] }>()
     if (error?.code === '40001') {
-      setInventoryRefresh(refresh => refresh + 1)
+      void refreshInventory.current?.()
       throw new Error('Stock changed. Verify the refreshed quantity and re-enter the physical count.')
     }
     if (error || !data) throw new Error('The count could not be confirmed. Retry the same count and note.')

@@ -341,8 +341,23 @@ not establish opening stock or replace venue counts.
 
 The candidate passed a disposable restore of the reviewed application
 schema, including a 0.003-unit deduction and exact reversal. Hosted apply
-is pending while `haysa-staging` returns an OAuth token refresh parsing
-failure. Staging SMS configuration is still required for browser OTP.
+is pending. `haysa-staging` now requires reconnection, and this workspace
+has no configured staging-only PostgreSQL login. Verify identity, migration
+history and rollback readiness before applying the candidate. Staging SMS
+configuration is still required for browser OTP.
+
+Cross-terminal inventory updates invalidate the inventory snapshot. The
+browser rereads stock under tenant RLS. Focus, reconnect, and 30-second
+polling also refresh the snapshot. Use two hosted staff sessions to observe
+an ingredient deduction and reversal without reloading either page.
+
+To evaluate forecasts offline, run
+`python server/forecast/backtest_covers.py <daily-covers.csv> --days 14`
+with the pinned Python environment. Export at least 98 consecutive daily
+totals for one venue. Each evaluation day uses only its prior 84 days.
+The report compares MAE and RMSE against last week's observed covers and
+lists how often the served model selected each method. A synthetic
+weekly series checks the evaluator but does not establish venue accuracy.
 
 On 2026-11-29, authenticated SQL through `haysa-staging` returned the
 `postgres` role on PostgreSQL 17.12. Its project URL matched

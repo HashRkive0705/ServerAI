@@ -11,7 +11,7 @@ test('restaurant snapshots refresh after changes and reconnect, coalesce events,
   const channel = {
     on(_event: string, filter: {event: string}, callback: () => void) {
       assert.deepEqual(filter, {
-        event: filter.event, schema: 'public', table: 'orders', filter: 'restaurant_id=eq.venue-a'
+        event: filter.event, schema: 'public', table: 'inventory_items', filter: 'restaurant_id=eq.venue-a'
       })
       events.push(filter.event)
       notify = callback
@@ -24,7 +24,7 @@ test('restaurant snapshots refresh after changes and reconnect, coalesce events,
   }
   const client = {
     channel(topic: string) {
-      assert.equal(topic, 'serverai-orders-venue-a')
+      assert.equal(topic, 'serverai-inventory_items-venue-a')
       return channel
     },
     async removeChannel(value: typeof channel) {
@@ -34,7 +34,7 @@ test('restaurant snapshots refresh after changes and reconnect, coalesce events,
   }
   const signals: AbortSignal[] = []
   const requests: (() => void)[] = []
-  const cleanup = watchRestaurantRows(client as unknown as SupabaseClient, 'orders', 'venue-a', signal => {
+  const cleanup = watchRestaurantRows(client as unknown as SupabaseClient, 'inventory_items', 'venue-a', signal => {
     signals.push(signal)
     return new Promise(resolve => requests.push(resolve))
   })
@@ -44,6 +44,7 @@ test('restaurant snapshots refresh after changes and reconnect, coalesce events,
     notify()
     notify()
     status('SUBSCRIBED')
+    await cleanup.refresh()
     assert.equal(requests.length, 1)
     requests[0]()
     await Promise.resolve()
@@ -52,6 +53,7 @@ test('restaurant snapshots refresh after changes and reconnect, coalesce events,
     requests[1]()
     status('SUBSCRIBED')
     notify()
+    await cleanup.refresh()
     await Promise.resolve()
     assert.equal(requests.length, 2)
     assert.ok(signals.every(signal => signal.aborted))

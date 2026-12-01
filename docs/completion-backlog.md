@@ -18,20 +18,20 @@ Random Forest forecasting pipeline under `ml/`.
 | High | POS and KDS persistence | ServerAI | Isolated order and kitchen persistence passed; hosted acceptance pending | 17 | Verify order constraint and Realtime publication; two terminals observe committed changes |
 | Critical | Reservations, seating and waitlist | Shared | Hosted booking and waitlist contention, staff completion, customer notifications and review passed | 11 | Complete browser acceptance |
 | Critical | OTP and hosted Realtime | Shared | Hosted reservation inserts reached the owning manager and stayed hidden from the other tenant; staging Phone Auth is disabled | 37 | Configure staging Phone Auth and SMS test delivery, then exercise OTP, reconnect and other scoped events |
-| High | Menu and stock | ServerAI | Manager reconciliation report shows current stock, last count, and 30-day net movements | 12 | Compare actual venue counts and ledger opening balances |
+| High | Menu and stock | ServerAI | Inventory snapshots refresh on tenant-filtered Realtime, reconnect, focus and polling. Manager reconciliation report includes last count and 30-day movements | 11 | Verify cross-terminal stock in hosted staging and compare actual counts and ledger opening balances |
 | Critical | Cross-app acceptance, release and pilot | Shared | Open | 88 | Two tenants, two customers, monitoring, rollback, privacy and pilot checks |
 | Medium | Staff lifecycle and payroll | ServerAI | Open | 44 | Approved payroll rules, timesheets, authorization and exports |
-| Medium | Procurement and recipe consumption | ServerAI | Served orders consume exact recipe quantities and managers can reverse recorded movements. Disposable PostgreSQL acceptance passed | 5 | Apply the candidate and smoke-test it in hosted staging after connector reauthentication. Reconcile legacy orders without backfilling usage |
+| Medium | Procurement and recipe consumption | ServerAI | Served orders consume exact recipe quantities and managers can reverse recorded movements. Disposable PostgreSQL acceptance passed | 5 | Reconnect staging MCP or provision a verified staging-only PostgreSQL login, then check migration history and rollback readiness before applying and smoke-testing |
 | Medium | Payments and refunds | Shared | External dependency | 30 | Provider sandbox, business rules and reconciled ledger |
 | Medium | Messaging, loyalty and reviews | Portal | Partially synthetic | 66 | Verified delivery, redemption and moderation |
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |
 | Medium | Reporting and machine learning data | ServerAI | Manager-scoped daily reservation covers CSV implemented | 50 | Verify hosted export and reconcile payment-date and consumption reporting |
-| Medium | Forecasting and model serving | Shared | Loopback forecast and CSV APIs passed using hosted staging JWTs and an 84-day synthetic series | 70 | Reconcile venue data, run rolling-origin acceptance and add monitoring |
+| Medium | Forecasting and model serving | Shared | Loopback serving passed with hosted JWTs. Offline rolling-origin evaluation compares served predictions with last week's covers | 68 | Evaluate approved venue histories and add monitoring |
 | Medium | Recommendations, segmentation and anomalies | ServerAI | Open | 86 | Measured operating thresholds and privacy review |
-| Medium | Grounded assistants | Shared | Open | 36 | Role-scoped server access, safe fallback and evaluation |
+| Medium | Grounded assistants | Shared | ServerAI snapshot assistant prioritizes stock alerts and answers combined stock and floor questions. Regression checks cover limited and missing evidence | 33 | Evaluate with operators and extend role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | Open | 20 | Complete performance and recovery acceptance |
 
-Estimated remaining engineering effort is **639 hours** across both apps
+Estimated remaining engineering effort is **633 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 The hosted orders constraint permits Cancelled, and both items and timeline
