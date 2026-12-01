@@ -19,6 +19,7 @@ type AuthContextType = {
   loading: boolean
   signIn: (email: string, password: string) => Promise<void>
   signOut: () => Promise<void>
+  reloadProfile: () => void
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
@@ -45,6 +46,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       listener.subscription.unsubscribe()
     }
   }, [])
+
+  useEffect(() => {
+    if (!userId) return
+    const refresh = () => setProfileRevision(revision => revision + 1)
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [userId])
 
   useEffect(() => {
     if (!userId) return
@@ -88,6 +96,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loading,
         signIn,
         signOut,
+        reloadProfile: () => {
+          setProfileResult(null)
+          setProfileRevision(revision => revision + 1)
+        },
       }}
     >
       {children}

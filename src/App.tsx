@@ -7,6 +7,7 @@ import { useAuth } from './context/AuthContext'
 
 import Sidebar from './components/Sidebar'
 import Header from './components/Header'
+import VenueAccess, { VenueInvitation } from './components/VenueAccess'
 
 import { topRowTiles, bottomRowTiles } from './servoraTiles'
 import { MediaTile } from './components/servora/MediaTile'
@@ -58,7 +59,7 @@ export default function App() {
 }
 
 function RestaurantWorkspace() {
-  const { user, profile, loading, signOut } = useAuth()
+  const { user, profile, loading, signOut, reloadProfile } = useAuth()
   const staffRole = staffWorkspaceRole(profile, user?.id)
   const restaurantId = staffRole ? profile?.restaurant_id ?? null : null
   const floorAccess = staffRole !== 'kitchen'
@@ -1664,6 +1665,9 @@ useEffect(() => {
       <section className="max-w-md space-y-4 text-center">
         <h1 className="text-xl font-bold">Restaurant access unavailable</h1>
         <p>This account needs a restaurant staff assignment to open ServerAI.</p>
+        <VenueInvitation reload={reloadProfile} />
+        <p className="text-sm text-gray-300">If your manager is onboarding you, share this account ID with them.</p>
+        <code className="block break-all text-xs">{user.id}</code>
         <button type="button" onClick={() => void signOut()} className="rounded border border-[#285044] px-4 py-2">
           Sign out
         </button>
@@ -1722,6 +1726,8 @@ useEffect(() => {
         />
 
         <main className="flex-1 overflow-y-auto p-6">
+          {restaurantId && (staffRole === 'admin' || staffRole === 'manager') &&
+            <VenueAccess restaurantId={restaurantId} role={staffRole} reload={reloadProfile} />}
           <Suspense fallback={<p role="status" className="p-4 text-sm text-gray-300">Loading workspace…</p>}>
 
           {/* 1. DASHBOARD */}

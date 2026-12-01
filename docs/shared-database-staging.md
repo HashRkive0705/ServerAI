@@ -271,6 +271,28 @@ separate acceptance.
 
 ## HAYSA-Staging integration
 
+### Owner and staff access
+
+The staging operator grants a venue to an existing dedicated, verified
+staff Auth identity using `haysa_private.grant_venue_owner(user_id, restaurant_id)`.
+Repeat for each approved branch. Ownership is limited to one owner per
+venue. An owner selects one active venue at a time. The selection is shared
+across the owner's sessions, and ServerAI refreshes the profile when a tab
+regains focus.
+
+| Role | Membership permissions |
+| --- | --- |
+| Owner | List and select owned branches. Invite and manage managers, kitchen users and staff at the selected branch. |
+| Manager | Invite and manage kitchen users and staff at the assigned branch. |
+| Kitchen and staff | Accept their own pending invitation and use their assigned branch. |
+| Customer | Uses Portal access. A Portal customer identity is ineligible for staff or owner enrollment. |
+
+Invitees sign in with a dedicated verified staff identity and share their
+account ID with the venue manager or owner. Invitations appear in ServerAI
+after sign-in. The system audits invitation, acceptance, suspension and
+revocation. Legacy staff assignments and each workspace's resource-level
+permission coverage require separate review.
+
 ### Direct PostgreSQL access on Windows
 
 The staging MCP endpoint returned “MCP authentication required” after earlier

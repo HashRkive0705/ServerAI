@@ -265,6 +265,51 @@ try {
   assert.equal((await kitchenWrite("UPDATE public.orders SET status='Cancelled' WHERE id='kitchen-write-b'")).rowCount, 0)
   assert.equal((await kitchenWrite(`UPDATE public.orders SET status='Ready', timeline='{"received":"12:00","ready":"12:05"}',
     items='[{"name":"Soup","quantity":1,"price":10,"completedAt":"12:04"}]' WHERE id='kitchen-write-a'`)).rowCount, 1)
+
+  await admin.query(await read('../supabase/staging/serverai-venue-membership.sql'))
+  await admin.query(`
+    INSERT INTO public.restaurants(id,name) VALUES ('${id(3)}','Synthetic Venue C');
+    INSERT INTO auth.users(id,email,email_confirmed_at) VALUES
+      ('${id(56)}','owner@example.invalid',now()),('${id(57)}','invitee@example.invalid',now());
+    SELECT haysa_private.grant_venue_owner('${id(56)}','${id(1)}');
+    SELECT haysa_private.grant_venue_owner('${id(56)}','${id(2)}');`)
+  async function withActor(who, sql) {
+    await admin.query(`BEGIN; ${actor(who)}`)
+    try {
+      const result = await admin.query(sql)
+      await admin.query('COMMIT')
+      return result
+    } catch (error) {
+      await admin.query('ROLLBACK')
+      throw error
+    }
+  }
+  const visibleOrders = "SELECT id FROM public.orders WHERE id LIKE 'kitchen-write-%' ORDER BY id"
+  assert.deepEqual((await withActor(56, 'SELECT id FROM public.serverai_owner_venues()')).rows.map(row => row.id), [id(1), id(2)])
+  assert.deepEqual((await withActor(56, visibleOrders)).rows, [{ id: 'kitchen-write-a' }])
+  await assert.rejects(withActor(56, `SELECT public.serverai_switch_owner_venue('${id(3)}')`), /Venue ownership/)
+  await assert.rejects(withActor(21, `SELECT public.serverai_switch_owner_venue('${id(2)}')`), /Venue ownership/)
+  await assert.rejects(withActor(11, `SELECT public.serverai_invite_venue_staff('${id(1)}','${id(57)}','staff')`), /management denied/)
+  await assert.rejects(withActor(55, `SELECT public.serverai_invite_venue_staff('${id(1)}','${id(57)}','staff')`), /management denied/)
+  await assert.rejects(withActor(21, `SELECT public.serverai_invite_venue_staff('${id(1)}','${id(57)}','manager')`), /management denied/)
+  await withActor(56, `SELECT public.serverai_switch_owner_venue('${id(2)}')`)
+  assert.deepEqual((await withActor(56, visibleOrders)).rows, [{ id: 'kitchen-write-b' }])
+  await assert.rejects(withActor(56, `SELECT public.serverai_invite_venue_staff('${id(1)}','${id(57)}','staff')`), /management denied/)
+  await withActor(56, `SELECT public.serverai_invite_venue_staff('${id(2)}','${id(57)}','staff')`)
+  assert.deepEqual((await withActor(57, visibleOrders)).rows, [])
+  assert.deepEqual((await withActor(57, 'SELECT restaurant_id FROM public.serverai_venue_invitation()')).rows,
+    [{ restaurant_id: id(2) }])
+  await withActor(57, 'SELECT public.serverai_accept_venue_invitation()')
+  assert.deepEqual((await withActor(57, visibleOrders)).rows, [{ id: 'kitchen-write-b' }])
+  await withActor(22, `SELECT public.serverai_set_venue_staff_state('${id(2)}','${id(57)}','suspended')`)
+  assert.deepEqual((await withActor(57, visibleOrders)).rows, [])
+  await assert.rejects(withActor(57, 'SELECT public.serverai_accept_venue_invitation()'), /No eligible/)
+  await withActor(56, `SELECT public.serverai_set_venue_staff_state('${id(2)}','${id(57)}','invited')`)
+  await withActor(57, 'SELECT public.serverai_accept_venue_invitation()')
+  await withActor(56, `SELECT public.serverai_set_venue_staff_state('${id(2)}','${id(57)}','revoked')`)
+  assert.deepEqual((await withActor(57, visibleOrders)).rows, [])
+  assert.equal(await scalar(`SELECT count(*) FROM haysa_private.venue_access_audit WHERE subject_id='${id(57)}'`), '6')
+  console.log('Native PostgreSQL owner branches, staff lifecycle, and tenant isolation passed')
   console.log('Native PostgreSQL booking, seating, receipts, counts and recipe consumption races passed')
 } finally {
   await Promise.allSettled([holder.end(), competitor.end(), admin.end()])

@@ -12,15 +12,15 @@ Random Forest forecasting pipeline under `ml/`.
 | --- | --- | --- | --- | ---: | --- |
 | Critical | Recover cloud work and reconcile contract | Shared | Portal source and SQL reconciled; original cloud ref unavailable | 9 | Obtain original Git bundle only if it contains additional unmerged work |
 | Critical | Fresh metadata and isolated staging | Shared | Reviewed schema-only export rehearsed in PostgreSQL 17 and applied atomically with security candidates on cpcvfaunevrsmxsdlfqa | 0 | Preserve the private archive and the migration run record |
-| Critical | Signup, role and tenant security | Shared | ServerAI rejects customer, missing-venue and stale profile state. Staging rollback smoke verified kitchen Ready, price-write denial and foreign tenant denial | 11 | Add owner and multi-branch membership, scope other APIs and verify the complete hosted matrix |
+| Critical | Signup, role and tenant security | Shared | Operator-granted owner memberships and branch switching passed hosted SQL tenant checks | 7 | Complete resource-level API permissions and hosted browser role matrix |
 | Critical | Shared grants and RLS | Shared | Legacy function privilege changes and direct anonymous grants covered by staging candidate | 12 | Verify hosted recipe RPC, trigger behavior and cross-tenant access with real Auth identities |
 | Critical | Type checks, dependencies and CI | Both apps | ServerAI local checks; Portal advisory and CI pending | 10 | Both pinned revisions pass on a clean runner with reviewed advisory results |
-| High | POS and KDS persistence | ServerAI | POS retains only the pending ID across same-tab reloads, confirms saved tickets on retry, and preserves a different draft if the earlier ticket already exists. Local database retry passed | 13 | Verify hosted retries, browser reload, and cross-terminal kitchen updates with a secure fixture runner |
+| High | POS and KDS persistence | ServerAI | Hosted SQL replay preserved the original ticket payload and kitchen status | 12 | Verify API retries, browser reload and cross-terminal kitchen updates |
 | Critical | Reservations, seating and waitlist | Shared | Hosted booking and waitlist contention, staff completion, customer notifications and review passed | 11 | Complete browser acceptance |
 | Critical | OTP and hosted Realtime | Shared | Hosted reservation inserts reached the owning manager and stayed hidden from the other tenant; staging Phone Auth is disabled | 37 | Configure staging Phone Auth and SMS test delivery, then exercise OTP, reconnect and other scoped events |
 | High | Menu and stock | ServerAI | Inventory snapshots refresh on tenant-filtered Realtime, reconnect, focus and polling. Managers can download the displayed reconciliation report for venue count comparison | 10 | Verify cross-terminal stock in hosted staging and compare actual counts and ledger opening balances |
 | Critical | Cross-app acceptance, release and pilot | Shared | Open | 88 | Two tenants, two customers, monitoring, rollback, privacy and pilot checks |
-| Medium | Staff lifecycle and payroll | ServerAI | Open | 44 | Approved payroll rules, timesheets, authorization and exports |
+| Medium | Staff lifecycle and payroll | ServerAI | Audited invitations, acceptance, suspension, re-invitation and revocation passed hosted SQL checks | 40 | Browser validation, legacy staff transition, attendance, timesheets and approved payroll rules |
 | Medium | Procurement and recipe consumption | ServerAI | Hosted recipe deduction, shortfall protection, retries, reversal, tenant isolation, reconciliation and CSV passed. Synthetic fixtures removed | 0 | Preserve staged evidence and reconcile legacy orders under the venue stock work |
 | Medium | Payments and refunds | Shared | External dependency | 30 | Provider sandbox, business rules and reconciled ledger |
 | Medium | Messaging, loyalty and reviews | Portal | Partially synthetic | 66 | Verified delivery, redemption and moderation |
@@ -31,15 +31,20 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **618 hours** across both apps
+Estimated remaining engineering effort is **609 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
 
-Start with database-backed owner and branch membership, scoped staff
-permissions, and audited invitation, suspension and revocation. Finish
-POS and kitchen recovery once role tests define the venue and action
-matrix. Use those identity and ledger contracts for staff reporting and
+On staging project `cpcvfaunevrsmxsdlfqa`, rollback-only tests proved owner
+access to two authorized branches, refusal of a third branch, manager
+role-escalation denial, and staff isolation through activation, suspension
+and revocation. Synthetic records were rolled back. These checks used the
+authenticated database role with synthetic claims. Browser sessions and
+the full resource-level permission matrix remain open.
+
+Finish POS and kitchen recovery through the hosted API and browsers. Use
+the membership and ledger contracts for staff reporting and
 provider-independent payment and refund states, then extend Portal
 workflows, venue analytics and intelligence. Finish with two-venue
 browser acceptance, performance and recovery rehearsals, and the release
@@ -51,9 +56,11 @@ component, guards workspace admission against profile races, and avoids
 general venue data loads in the kitchen UI. The kitchen orders trigger
 denies direct ticket creation, pricing and other non-kitchen writes.
 Current order read grants and other operational APIs still require a
-role-specific review. A preset credential remains
-in Git history; if it corresponds to an active account, its owner must
-rotate it. No historical rewrite was performed.
+role-specific review. A preset credential remains in Git history. The
+historical account identifier matched zero staging Auth identities. No
+password was submitted and production status and reuse are unknown. The
+owner must rotate it immediately if it is active or reused. Git history was
+left intact.
 
 Open external gates include approved staging SMS, payroll rules and
 review, sandbox payment credentials, live venue history, and approved
