@@ -19,10 +19,56 @@ $utf8 = [Text.UTF8Encoding]::new($false)
 $password = $null
 if (-not (Test-Path -LiteralPath $PsqlPath -PathType Leaf)) { throw 'Supply -PsqlPath to PostgreSQL 17 psql.exe.' }
 
-if ($Action -notin @('Configure','Provision')) {
-    if (-not (Test-Path -LiteralPath $config -PathType Leaf) -or -not (Test-Path -LiteralPath $secret -PathType Leaf)) {
-        throw 'Configure the staging login once before using this command.'
+function Protect-StagingPath([string] $Path, [switch] $VerifyOnly) {
+    $item = Get-Item -LiteralPath $Path -Force
+    if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        throw "Refusing a redirected staging credential path: $Path"
     }
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent().User
+    $sidType = [Security.Principal.SecurityIdentifier]
+    $sections = [Security.AccessControl.AccessControlSections]::Access -bor
+        [Security.AccessControl.AccessControlSections]::Owner
+    if ($PSVersionTable.PSEdition -eq 'Desktop') {
+        $acl = $item.GetAccessControl($sections)
+    } else {
+        $acl = [IO.FileSystemAclExtensions]::GetAccessControl($item, $sections)
+    }
+    if ($acl.GetOwner($sidType) -ne $identity) {
+        throw "The current Windows account does not own the staging credential path: $Path"
+    }
+    $inherit = if ($item.PSIsContainer) { 'ContainerInherit,ObjectInherit' } else { 'None' }
+    if (-not $VerifyOnly) {
+        # Persist only modified DACL entries. Do not set owner or request SACL access.
+        $acl.SetAccessRuleProtection($true, $false)
+        foreach ($rule in $acl.GetAccessRules($true, $false, $sidType)) {
+            $acl.PurgeAccessRules($rule.IdentityReference)
+        }
+        $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+            $identity, 'FullControl', $inherit, 'None', 'Allow'))
+        if ($PSVersionTable.PSEdition -eq 'Desktop') {
+            $item.SetAccessControl($acl)
+        } else {
+            [IO.FileSystemAclExtensions]::SetAccessControl($item, $acl)
+        }
+        Protect-StagingPath -Path $Path -VerifyOnly
+        return
+    }
+    $rules = @($acl.GetAccessRules($true, $true, $sidType))
+    if (-not $acl.AreAccessRulesProtected -or $rules.Count -ne 1 -or
+        $rules[0].IdentityReference -ne $identity -or $rules[0].AccessControlType -ne 'Allow' -or
+        $rules[0].FileSystemRights -ne 'FullControl' -or
+        $rules[0].InheritanceFlags -ne [Security.AccessControl.InheritanceFlags]$inherit) {
+        throw "Staging credential ACL is not restricted to the current Windows account: $Path"
+    }
+}
+
+if ($Action -notin @('Configure','Provision')) {
+    $missing = @($config, $secret, $ca) | Where-Object { -not (Test-Path -LiteralPath $_ -PathType Leaf) }
+    if ($missing) {
+        $names = ($missing | ForEach-Object { Split-Path -Leaf $_ }) -join ', '
+        throw "Saved staging connection is missing $names in $private. Run Configure if the database role already exists."
+    }
+    foreach ($path in @($private, $config, $secret, $ca)) { Protect-StagingPath -Path $path -VerifyOnly }
     $PoolerHost = (Get-Content -LiteralPath $config -Raw).Trim()
 }
 if ($PoolerHost -cnotmatch '^aws-[0-9]+-[a-z][a-z0-9-]+\.pooler\.supabase\.com$') {
@@ -116,15 +162,13 @@ $previousHostAddress = $env:PGHOSTADDR
 try {
     if ($Action -in @('Configure','Provision')) {
         New-Item -ItemType Directory -Path $private -Force | Out-Null
-        $identity = [Security.Principal.WindowsIdentity]::GetCurrent().User
-        $acl = [Security.AccessControl.DirectorySecurity]::new()
-        $acl.SetOwner($identity)
-        $acl.SetAccessRuleProtection($true, $false)
-        $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
-            $identity, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
-        Set-Acl -LiteralPath $private -AclObject $acl
+        Protect-StagingPath -Path $private
+        foreach ($path in @($config, $secret, $ca)) {
+            if (Test-Path -LiteralPath $path) { Protect-StagingPath -Path $path }
+        }
         if (-not (Test-Path -LiteralPath $ca -PathType Leaf)) {
             Invoke-WebRequest -UseBasicParsing -Uri 'https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt' -OutFile $ca
+            Protect-StagingPath -Path $ca
         }
         if ($Action -eq 'Provision') {
             Remove-Item Env:PGPASSWORD,Env:PGOPTIONS,Env:PGHOSTADDR -ErrorAction SilentlyContinue
@@ -187,6 +231,8 @@ ROLLBACK;
             if ($Action -in @('Configure','Provision')) {
                 [IO.File]::WriteAllText($config, $PoolerHost, $utf8)
                 [IO.File]::WriteAllText($secret, (ConvertFrom-SecureString $password), $utf8)
+                Protect-StagingPath -Path $config
+                Protect-StagingPath -Path $secret
                 Write-Host 'Verified staging connection saved for the current Windows account.'
             }
         }
