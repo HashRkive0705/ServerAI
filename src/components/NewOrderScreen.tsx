@@ -84,6 +84,7 @@ export default function NewOrderScreen({
     if (ticketItems.length === 0 || !customerName.trim()) return;
 
     const itemsPayload: OrderItem[] = ticketItems.map(ti => ({
+      menuItemId: ti.item.id,
       name: ti.item.name,
       price: ti.customPrice ?? ti.item.price,
       quantity: ti.qty

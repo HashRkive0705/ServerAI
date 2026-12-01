@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import { BookOpen, Plus, Search, HelpCircle, Edit2, Check, X, Eye, EyeOff, Star } from 'lucide-react';
-import { MenuItem } from '../types';
+import { InventoryItem, MenuItem } from '../types';
+import RecipeEditor from './RecipeEditor';
 
 interface MenuScreenProps {
   menuItems: MenuItem[];
+  inventory: InventoryItem[];
+  restaurantId: string | null | undefined;
   onAddMenuItem: (item: Omit<MenuItem, 'id'>) => void;
   onToggleAvailability: (id: string) => void;
   onUpdatePrice: (id: string, newPrice: number) => void;
@@ -11,6 +14,8 @@ interface MenuScreenProps {
 
 export default function MenuScreen({
   menuItems,
+  inventory,
+  restaurantId,
   onAddMenuItem,
   onToggleAvailability,
   onUpdatePrice
@@ -105,6 +110,8 @@ export default function MenuScreen({
           <span>ADD NEW ITEM</span>
         </button>
       </div>
+
+      {restaurantId && <RecipeEditor restaurantId={restaurantId} menuItems={menuItems} inventory={inventory} />}
 
       {/* Add Menu Item Modal Form */}
       {isFormOpen && (

@@ -59,7 +59,7 @@ test('Portal and ServerAI staging candidates compose under browser database role
       await db.exec('ROLLBACK')
       assert.deepEqual((await db.query("SELECT policyname FROM pg_policies WHERE tablename='guests'")).rows,
         [{ policyname: 'old_public_guests' }])
-      await db.exec("ALTER TABLE public.orders DROP CONSTRAINT orders_status_check; ALTER TABLE public.orders ADD CONSTRAINT orders_status_check CHECK(status IN ('Pending','Preparing','Ready','Served','Cancelled'))")
+      await db.exec("ALTER TABLE public.orders DROP CONSTRAINT orders_status_check; ALTER TABLE public.orders ADD CONSTRAINT orders_status_check CHECK(status IN ('Pending','Preparing','Ready','Served','Completed','Cancelled'))")
     })
     await t.test('inherited administrative grants reject and roll back the entire overlay', async () => {
       await db.exec('CREATE ROLE legacy_operator NOLOGIN; GRANT legacy_operator TO authenticated; GRANT TRUNCATE ON public.guests TO legacy_operator')
@@ -396,6 +396,55 @@ test('Portal and ServerAI staging candidates compose under browser database role
       assert.deepEqual((await deliver(21, 2, 902)).rows, [{ current_stock: '8', remaining_quantity: '0' }])
       assert.deepEqual((await pending()).rows, [])
       await assert.rejects(deliver(21, 1, 903), /remaining quantity/)
+    })
+
+    await t.test('order completion consumes recipe stock once and a manager can reverse the recorded amounts', async () => {
+      await run('../supabase/staging/serverai-order-consumption.sql')
+      await db.exec(`
+        UPDATE public.recipes SET menu_item_id='item-a' WHERE id='item-a';
+        UPDATE public.recipe_ingredients SET recipe_id='item-a',inventory_item_id='item-a',quantity=0.5,unit='kg' WHERE id='item-a';
+        INSERT INTO public.orders(id,restaurant_id,status,items) VALUES
+        ('recipe-order','${id(1)}','Ready','[{"menuItemId":"item-a","quantity":3},{"menuItemId":"item-a","quantity":1}]'),
+        ('excess-order','${id(1)}','Ready','[{"menuItemId":"item-a","quantity":30}]'),
+        ('foreign-menu-order','${id(1)}','Ready','[{"menuItemId":"item-b","quantity":1}]'),
+        ('legacy-order','${id(1)}','Ready','[{"name":"A","quantity":1}]');
+      `)
+      const change = (actor: number, order: string, status: string) => useRole(actor, tx => tx.query(
+        'UPDATE public.orders SET status=$1 WHERE id=$2 RETURNING status', [status, order]))
+      const stock = async () => (await db.query<{ stock: number }>(
+        "SELECT current_stock::float8 AS stock FROM public.inventory_items WHERE id='item-a'")).rows[0].stock
+      assert.deepEqual((await change(22, 'recipe-order', 'Served')).rows, [])
+      await assert.rejects(change(21, 'foreign-menu-order', 'Served'), /unavailable menu item/)
+      await assert.rejects(change(21, 'excess-order', 'Served'), /Insufficient recipe stock/)
+      await db.exec("UPDATE public.recipe_ingredients SET unit='g' WHERE id='item-a'")
+      await assert.rejects(change(21, 'recipe-order', 'Served'), /invalid quantity, unit, or restaurant/)
+      await db.exec("UPDATE public.recipe_ingredients SET unit='kg', inventory_item_id='item-b' WHERE id='item-a'")
+      await assert.rejects(change(21, 'recipe-order', 'Served'), /invalid quantity, unit, or restaurant/)
+      await db.exec("UPDATE public.recipe_ingredients SET inventory_item_id='item-a' WHERE id='item-a'")
+      assert.equal(await stock(), 8)
+      await change(32, 'recipe-order', 'Served')
+      await change(32, 'recipe-order', 'Served')
+      await change(32, 'recipe-order', 'Completed')
+      await change(32, 'legacy-order', 'Served')
+      assert.equal(await stock(), 6)
+      const report = (actor: number) => useRole(actor, tx => tx.query(
+        'SELECT current_stock::float8, recipe_usage::float8, last_counted_stock::float8 FROM public.serverai_inventory_reconciliation($1)',
+        [id(1)]))
+      await assert.rejects(report(22), /manager membership/)
+      assert.deepEqual((await report(21)).rows, [{ current_stock: 6, recipe_usage: 2, last_counted_stock: 4 }])
+      await assert.rejects(change(32, 'recipe-order', 'Cancelled'), /Manager approval/)
+      await db.exec("UPDATE public.recipe_ingredients SET quantity=3 WHERE id='item-a'")
+      await change(21, 'recipe-order', 'Cancelled')
+      await change(21, 'recipe-order', 'Cancelled')
+      await assert.rejects(change(21, 'recipe-order', 'Served'), /cannot be reopened/)
+      assert.equal(await stock(), 8)
+      assert.deepEqual((await report(21)).rows, [{ current_stock: 8, recipe_usage: 0, last_counted_stock: 4 }])
+      assert.deepEqual((await db.query(`
+        SELECT reason,quantity_change::float8 AS quantity FROM public.inventory_movements
+        WHERE order_id='recipe-order' ORDER BY quantity_change`)).rows, [
+        { reason: 'Order recipe consumption', quantity: -2 },
+        { reason: 'Order recipe reversal', quantity: 2 }
+      ])
     })
 
     await t.test('attendance validates tenant, staff reference, actor and manager role', async () => {

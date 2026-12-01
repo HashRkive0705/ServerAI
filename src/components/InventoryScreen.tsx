@@ -11,9 +11,11 @@ import {
   RefreshCw
 } from 'lucide-react'
 import { InventoryItem, PendingPurchase } from '../types'
+import InventoryReconciliation from './InventoryReconciliation'
 
 interface InventoryScreenProps {
   inventory: InventoryItem[]
+  reportRestaurantId?: string
 
   onRestockItem: (
     id: string,
@@ -36,6 +38,7 @@ interface InventoryScreenProps {
 
 export default function InventoryScreen({
   inventory,
+  reportRestaurantId,
   onRestockItem,
   onPlacePurchaseOrder,
   assetValue,
@@ -404,6 +407,8 @@ export default function InventoryScreen({
           {receiptError && <p role="status" className="text-sm text-amber-400">{receiptError}</p>}
         </section>
       )}
+
+      {reportRestaurantId && <InventoryReconciliation restaurantId={reportRestaurantId} />}
 
       {onReconcileStock && inventory.length > 0 && (
         <details className="rounded-xl border border-[#285044] bg-[#123127] p-4">

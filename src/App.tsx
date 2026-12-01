@@ -785,13 +785,18 @@ useEffect(() => {
       .select('status, timeline').maybeSingle()
 
     if (error || !data) {
-      alert('The order changed or could not be saved. Refresh and try again.')
+      alert(error?.code === '23514' ? 'Recipe stock is insufficient. Check inventory before marking this order served.'
+        : error?.code === '22023' ? 'Check the order and its recipe quantities and units before retrying.'
+        : 'The order changed or could not be saved. Refresh and try again.')
       return
     }
 
     setOrders(current => current.map(saved => saved.id === orderId
       ? { ...saved, status: data.status, timeline: data.timeline }
       : saved))
+    if (status === 'Served' || status === 'Completed' || status === 'Cancelled') {
+      setInventoryRefresh(refresh => refresh + 1)
+    }
   }
 
   const handleCancelOrder = (orderId: string) => handleUpdateOrderStatus(orderId, 'Cancelled')
@@ -1803,6 +1808,7 @@ useEffect(() => {
           {activeTab ===
             'orders' && (
             <OrderDetailsScreen
+              canReverseStock={profile?.role === 'admin' || profile?.role === 'manager'}
               orders={
                 orders
               }
@@ -1872,6 +1878,8 @@ useEffect(() => {
           {activeTab ===
             'menu' && (
             <MenuScreen
+              restaurantId={restaurantId}
+              inventory={inventory}
               menuItems={
                 menuItems
               }
@@ -1891,6 +1899,7 @@ useEffect(() => {
           {activeTab ===
             'inventory' && (
             <InventoryScreen
+              reportRestaurantId={profile?.role === 'admin' || profile?.role === 'manager' ? restaurantId ?? undefined : undefined}
               inventory={
                 inventory
               }

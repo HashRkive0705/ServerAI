@@ -9,7 +9,8 @@ const nextStatus: Partial<Record<Order['status'], Order['status']>> = {
 export function orderStatusPatch(order: Pick<Order, 'status' | 'timeline'>, status: Order['status'], timestamp: string) {
   const active = order.status in nextStatus
   const kitchenBump = order.status === 'Pending' && status === 'Ready'
-  if (!active || (status !== 'Cancelled' && !kitchenBump && nextStatus[order.status] !== status)) {
+  const reversal = status === 'Cancelled' && (order.status === 'Served' || order.status === 'Completed')
+  if (!reversal && (!active || (status !== 'Cancelled' && !kitchenBump && nextStatus[order.status] !== status))) {
     return null
   }
   const timeline = { ...order.timeline }

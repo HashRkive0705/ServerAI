@@ -51,6 +51,7 @@ try {
     '../supabase/staging/serverai-stock-reconciliation.sql',
     '../supabase/staging/serverai-portal-auth-bridge.sql',
     '../supabase/staging/serverai-partial-receiving.sql',
+    '../supabase/staging/serverai-order-consumption.sql',
   ]) await admin.query(await read(file))
   await admin.query('REVOKE USAGE ON SCHEMA auth FROM haysa_customer_api')
   assert.equal(await scalar("SELECT has_schema_privilege('haysa_customer_api','auth','USAGE')"), false)
@@ -210,7 +211,23 @@ try {
   await competitor.query('ROLLBACK')
   assert.equal(await scalar("SELECT count(*) FROM haysa_private.purchase_deliveries WHERE purchase_order_id='partial-race'"), '1')
   assert.equal(await scalar("SELECT current_stock FROM public.inventory_items WHERE id='item-a'"), '10')
-  console.log('Native PostgreSQL booking, seating, receipts and physical count races passed')
+  await admin.query(`UPDATE public.recipes SET menu_item_id='item-a' WHERE id='item-a';
+    UPDATE public.recipe_ingredients SET recipe_id='item-a',inventory_item_id='item-a',quantity=1,unit='kg' WHERE id='item-a';
+    INSERT INTO public.orders(id,restaurant_id,status,items) VALUES
+    ('stock-race-a','${id(1)}','Ready','[{"menuItemId":"item-a","quantity":8}]'),
+    ('stock-race-b','${id(1)}','Ready','[{"menuItemId":"item-a","quantity":8}]');`)
+  await holder.query(`BEGIN; ${actor(21)} UPDATE public.orders SET status='Served' WHERE id='stock-race-a';`)
+  const competingOrder = competitor.query(`BEGIN; ${actor(21)}
+    UPDATE public.orders SET status='Served' WHERE id='stock-race-b'; COMMIT;`).then(() => null, error => error)
+  await waitForCompetitor('transactionid')
+  await holder.query('COMMIT')
+  assert.equal((await competingOrder)?.code, '23514')
+  await competitor.query('ROLLBACK')
+  assert.equal(await scalar("SELECT status FROM public.orders WHERE id='stock-race-b'"), 'Ready')
+  assert.equal(await scalar("SELECT current_stock FROM public.inventory_items WHERE id='item-a'"), '2')
+  await admin.query(`BEGIN; ${actor(21)} UPDATE public.orders SET status='Cancelled' WHERE id='stock-race-a'; COMMIT;`)
+  assert.equal(await scalar("SELECT current_stock FROM public.inventory_items WHERE id='item-a'"), '10')
+  console.log('Native PostgreSQL booking, seating, receipts, counts and recipe consumption races passed')
 } finally {
   await Promise.allSettled([holder.end(), competitor.end(), admin.end()])
 }

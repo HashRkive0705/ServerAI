@@ -18,10 +18,10 @@ Random Forest forecasting pipeline under `ml/`.
 | High | POS and KDS persistence | ServerAI | Isolated order and kitchen persistence passed; hosted acceptance pending | 17 | Verify order constraint and Realtime publication; two terminals observe committed changes |
 | Critical | Reservations, seating and waitlist | Shared | Hosted booking and waitlist contention, staff completion, customer notifications and review passed | 11 | Complete browser acceptance |
 | Critical | OTP and hosted Realtime | Shared | Hosted reservation inserts reached the owning manager and stayed hidden from the other tenant; staging Phone Auth is disabled | 37 | Configure staging Phone Auth and SMS test delivery, then exercise OTP, reconnect and other scoped events |
-| High | Menu and stock | ServerAI | Hosted receipt contention, tenant denial and audited physical-count replay passed | 16 | Reconcile venue counts and connect recipe consumption |
+| High | Menu and stock | ServerAI | Manager reconciliation report shows current stock, last count, and 30-day net movements | 12 | Compare actual venue counts and ledger opening balances |
 | Critical | Cross-app acceptance, release and pilot | Shared | Open | 88 | Two tenants, two customers, monitoring, rollback, privacy and pilot checks |
 | Medium | Staff lifecycle and payroll | ServerAI | Open | 44 | Approved payroll rules, timesheets, authorization and exports |
-| Medium | Procurement and recipe consumption | ServerAI | Partial delivery entry, remaining quantities and idempotent receipt ledger implemented. Hosted rollback smoke test passed | 12 | Reconcile legacy orders and implement recipe consumption |
+| Medium | Procurement and recipe consumption | ServerAI | Served orders consume exact recipe quantities and managers can reverse recorded movements. Disposable PostgreSQL acceptance passed | 5 | Apply the candidate and smoke-test it in hosted staging after connector reauthentication. Reconcile legacy orders without backfilling usage |
 | Medium | Payments and refunds | Shared | External dependency | 30 | Provider sandbox, business rules and reconciled ledger |
 | Medium | Messaging, loyalty and reviews | Portal | Partially synthetic | 66 | Verified delivery, redemption and moderation |
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |
@@ -31,7 +31,7 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Grounded assistants | Shared | Open | 36 | Role-scoped server access, safe fallback and evaluation |
 | Low | Full-product acceptance and documentation | Shared | Open | 20 | Complete performance and recovery acceptance |
 
-Estimated remaining engineering effort is **650 hours** across both apps
+Estimated remaining engineering effort is **639 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 The hosted orders constraint permits Cancelled, and both items and timeline

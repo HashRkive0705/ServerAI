@@ -18,6 +18,7 @@ import { Order } from '../types';
 
 interface OrderDetailsScreenProps {
   orders: Order[];
+  canReverseStock: boolean;
   onUpdateOrderStatus: (orderId: string, status: Order['status']) => void;
   onCancelOrder: (orderId: string) => void;
   onAlertServer: (orderId: string, waiterName: string) => void;
@@ -25,6 +26,7 @@ interface OrderDetailsScreenProps {
 
 export default function OrderDetailsScreen({
   orders,
+  canReverseStock,
   onUpdateOrderStatus,
   onCancelOrder,
   onAlertServer
@@ -312,10 +314,15 @@ export default function OrderDetailsScreen({
                     <span>PRINT INVOICE</span>
                   </button>
                   <button 
-                    disabled={['Served', 'Cancelled'].includes(selectedOrder.status)}
-                    onClick={() => onCancelOrder(selectedOrder.id)}
+                    disabled={selectedOrder.status === 'Cancelled' ||
+                      (['Served', 'Completed'].includes(selectedOrder.status) && !canReverseStock)}
+                    onClick={() => {
+                      if (['Served', 'Completed'].includes(selectedOrder.status) &&
+                          !window.confirm('Cancel this order and restore its recorded recipe quantities to stock?')) return;
+                      onCancelOrder(selectedOrder.id);
+                    }}
                     className="px-3 bg-red-950/40 hover:bg-red-950/80 border border-red-500/20 text-red-400 rounded flex items-center justify-center cursor-pointer transition-colors"
-                    title="Cancel Ticket"
+                    title={['Served', 'Completed'].includes(selectedOrder.status) ? 'Cancel and reverse stock' : 'Cancel ticket'}
                   >
                     <Ban size={13} />
                   </button>

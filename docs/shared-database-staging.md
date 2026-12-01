@@ -328,6 +328,22 @@ delivery creates an audited stock movement, and over-delivery is refused.
 The original full-receipt RPC remains valid for orders with no partial
 deliveries.
 
+Apply `serverai-order-consumption.sql` after partial receiving. Staff can
+set per-serving amounts in the menu's recipe editor using each stock item's
+recorded unit. The first transition to Served or Completed deducts all
+configured ingredients atomically. Orders without menu IDs, and menu items
+without a recipe, create no stock movement. Stock shortfalls block the
+transition; correct or receive stock before retrying. Only a manager can
+cancel a terminal order and reverse the actual saved quantities. The
+reconciliation report summarizes net movements and recipe usage over the
+last 30 days alongside the most recent physical count. The report does
+not establish opening stock or replace venue counts.
+
+The candidate passed a disposable restore of the reviewed application
+schema, including a 0.003-unit deduction and exact reversal. Hosted apply
+is pending while `haysa-staging` returns an OAuth token refresh parsing
+failure. Staging SMS configuration is still required for browser OTP.
+
 On 2026-11-29, authenticated SQL through `haysa-staging` returned the
 `postgres` role on PostgreSQL 17.12. Its project URL matched
 `cpcvfaunevrsmxsdlfqa`. The catalog contained managed Auth tables, zero

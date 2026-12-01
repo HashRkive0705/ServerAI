@@ -12,6 +12,9 @@ test('ticket transitions preserve history and keep cancellation distinct from se
   assert.deepEqual(orderStatusPatch(order, 'Cancelled', timestamp), { status: 'Cancelled', timeline: order.timeline })
   assert.equal(orderStatusPatch(order, 'Served', timestamp), null)
   assert.equal(orderStatusPatch({ ...order, status: 'Cancelled' }, 'Ready', timestamp), null)
+  const served = { status: 'Served' as const, timeline: { ...order.timeline, served: timestamp } }
+  assert.deepEqual(orderStatusPatch(served, 'Cancelled', timestamp), { status: 'Cancelled', timeline: served.timeline })
+  assert.equal(orderStatusPatch(served, 'Preparing', timestamp), null)
 })
 
 test('duplicate item names are tracked separately and a completed line is idempotent', () => {

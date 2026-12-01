@@ -4,7 +4,7 @@ CREATE TABLE public.staff_attendance(id text PRIMARY KEY, restaurant_id uuid NOT
   staff_id text NOT NULL REFERENCES public.staff, marked_by uuid, status text NOT NULL);
 CREATE TABLE public.guests(id text PRIMARY KEY, restaurant_id uuid NOT NULL REFERENCES public.restaurants, name text NOT NULL);
 CREATE TABLE public.orders(id text PRIMARY KEY, restaurant_id uuid NOT NULL REFERENCES public.restaurants,
-  status text NOT NULL CHECK (status IN ('Pending','Preparing','Ready','Served','Cancelled')),
+  status text NOT NULL CHECK (status IN ('Pending','Preparing','Ready','Served','Completed','Cancelled')),
   items jsonb NOT NULL DEFAULT '[]', timeline jsonb NOT NULL DEFAULT '{}');
 CREATE TABLE public.waitlist_entries(id text PRIMARY KEY, restaurant_id uuid NOT NULL REFERENCES public.restaurants,
   name text NOT NULL, size integer NOT NULL CHECK (size > 0),
@@ -39,16 +39,21 @@ BEGIN
     EXECUTE format('INSERT INTO public.%I VALUES (''item-a'',''00000000-0000-0000-0000-000000000001'',''A''),(''item-b'',''00000000-0000-0000-0000-000000000002'',''B'')',relation_name);
   END LOOP;
 END $$;
+ALTER TABLE public.recipes ADD COLUMN menu_item_id text;
+ALTER TABLE public.recipe_ingredients ADD COLUMN recipe_id text, ADD COLUMN inventory_item_id text,
+  ADD COLUMN quantity numeric, ADD COLUMN unit text;
 
 CREATE TABLE public.inventory_items (
   id text PRIMARY KEY, restaurant_id uuid NOT NULL REFERENCES public.restaurants, name text NOT NULL,
   current_stock numeric NOT NULL, min_stock numeric NOT NULL, status text NOT NULL,
+  unit text NOT NULL DEFAULT 'kg',
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE public.inventory_movements (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), restaurant_id uuid NOT NULL REFERENCES public.restaurants,
   inventory_item_id text NOT NULL REFERENCES public.inventory_items,
-  quantity_change numeric NOT NULL, reason text NOT NULL
+  order_id text REFERENCES public.orders,
+  quantity_change numeric NOT NULL, reason text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
 );
 INSERT INTO public.inventory_items (id, restaurant_id, name, current_stock, min_stock, status) VALUES
 ('item-a','00000000-0000-0000-0000-000000000001','A',1,5,'Low Stock'),
