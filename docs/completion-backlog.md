@@ -21,7 +21,7 @@ Random Forest forecasting pipeline under `ml/`.
 | High | Menu and stock | ServerAI | Inventory snapshots refresh on tenant-filtered Realtime, reconnect, focus and polling. Manager reconciliation report includes last count and 30-day movements | 11 | Verify cross-terminal stock in hosted staging and compare actual counts and ledger opening balances |
 | Critical | Cross-app acceptance, release and pilot | Shared | Open | 88 | Two tenants, two customers, monitoring, rollback, privacy and pilot checks |
 | Medium | Staff lifecycle and payroll | ServerAI | Open | 44 | Approved payroll rules, timesheets, authorization and exports |
-| Medium | Procurement and recipe consumption | ServerAI | Served orders consume exact recipe quantities and managers can reverse recorded movements. Disposable PostgreSQL acceptance passed | 5 | Reconnect staging MCP or provision a verified staging-only PostgreSQL login, then check migration history and rollback readiness before applying and smoke-testing |
+| Medium | Procurement and recipe consumption | ServerAI | Recipe consumption and reversals passed disposable PostgreSQL; Windows direct staging access tooling and hosted smoke test are prepared | 5 | Complete one-time staging login provisioning, then run direct migration rehearsal and hosted recipe acceptance |
 | Medium | Payments and refunds | Shared | External dependency | 30 | Provider sandbox, business rules and reconciled ledger |
 | Medium | Messaging, loyalty and reviews | Portal | Partially synthetic | 66 | Verified delivery, redemption and moderation |
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |

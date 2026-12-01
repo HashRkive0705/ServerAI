@@ -51,8 +51,25 @@ try {
     '../supabase/staging/serverai-stock-reconciliation.sql',
     '../supabase/staging/serverai-portal-auth-bridge.sql',
     '../supabase/staging/serverai-partial-receiving.sql',
-    '../supabase/staging/serverai-order-consumption.sql',
   ]) await admin.query(await read(file))
+  await admin.query(`CREATE SCHEMA supabase_migrations;
+    CREATE TABLE supabase_migrations.schema_migrations(version text, name text);
+    INSERT INTO supabase_migrations.schema_migrations VALUES ('1','haysa_partial_purchase_receiving');`)
+  const bootstrap = await read('../supabase/staging/bootstrap-direct-access.sql')
+  await admin.query(bootstrap.replace("current_database() <> 'postgres'", "current_database() <> 'haysa_native_test'"))
+  const migrator = new Client({
+    host: '127.0.0.1', port, user: 'haysa_staging_migrator', database: 'haysa_native_test',
+    connectionTimeoutMillis: 5000, statement_timeout: 10000,
+  })
+  try {
+    await migrator.connect()
+    await migrator.query("SET haysa.environment = 'isolated-staging'")
+    await migrator.query(await read('../supabase/staging/serverai-order-consumption.sql'))
+    await migrator.query(await read('../supabase/staging/staging-direct-acceptance.sql'))
+    await assert.rejects(migrator.query('SELECT id FROM auth.users'), { code: '42501' })
+  } finally {
+    await migrator.end()
+  }
   await admin.query('REVOKE USAGE ON SCHEMA auth FROM haysa_customer_api')
   assert.equal(await scalar("SELECT has_schema_privilege('haysa_customer_api','auth','USAGE')"), false)
   assert.equal(await scalar("SELECT has_column_privilege('haysa_customer_api','auth.users','phone','SELECT')"), false)

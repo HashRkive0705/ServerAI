@@ -271,6 +271,65 @@ separate acceptance.
 
 ## HAYSA-Staging integration
 
+### Direct PostgreSQL access on Windows
+
+The staging MCP endpoint returned “MCP authentication required” after earlier
+OAuth refresh responses failed to parse. The direct workflow uses Supavisor
+Session pooler on port 5432 and does not require a Supabase CLI or MCP session.
+
+1. Open the Connect dialog for staging project `cpcvfaunevrsmxsdlfqa` and
+   copy the **hostname only** from **Session pooler**. Run the following in
+   your local Windows PowerShell from the ServerAI checkout. Enter the
+   staging database operator password only at the initial hidden prompt,
+   then choose a dedicated migrator password and enter it as prompted.
+   The operator password is used once and is never saved by the helper.
+
+   ```powershell
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\supabase\staging\staging-db.ps1 -Action Provision -PoolerHost '<staging-session-pooler-hostname>'
+   ```
+
+   The provisioning SQL checks the existing staging migration history, creates
+   the role and identity marker, and delegates ownership of orders, stock,
+   movements and stock counts. The role cannot assume `postgres`, manage
+   roles or databases, bypass RLS, or read managed Auth users. Its other
+   reads are limited to the recipe fields and actor membership needed by the
+   stock trigger, and migration history. Its schema creation privileges
+   cover application objects in `public` and `haysa_private`. Migrations
+   that need ownership of other objects require a separately reviewed grant
+   from the staging operator.
+
+2. The helper stores the new migrator password through Windows DPAPI under
+   `%LOCALAPPDATA%\HAYSA\postgres\staging-cpcvfaunevrsmxsdlfqa`. The
+   directory is restricted to the configuring Windows account. Later use on
+   that account requires no password prompt. Use `-Action Configure` with
+   the same hostname if the database role already exists and you only need
+   to save its credential. `-PsqlPath` can select a stable PostgreSQL 17
+   installation if the portable client was cleaned out of the temp directory.
+
+3. Use the same script with `-Action Check`, `History`, `Rehearse`,
+   `Apply`, or `Accept`. `Apply` first runs the same migration and
+   postconditions inside a transaction that rolls back. Its second
+   transaction verifies the TLS-routed project and restricted login again,
+   takes a migration lock, checks the Supabase history and direct migration
+   checksum, and commits the schema and history together. `Accept` is a
+   read-only catalog and privilege check. The direct history lives in
+   `haysa_staging_ops.migration_history`, separate from Supabase-managed
+   history. The rehearsal covers rollback before commit. Preserve a staging
+   recovery point before migrating any future data-bearing changes.
+
+For behavioral acceptance after applying the candidate, run
+`node tests/hostedRecipeStock.mjs` with an approved pair of staged managers
+whose synthetic emails end in `@example.invalid`. They must belong to
+different venues. Use a fresh synthetic venue named with the prefix
+`Synthetic` and containing a single-ingredient recipe. Supply its venue,
+menu item and ingredient IDs in `HAYSA_RECIPE_TEST_VENUE`,
+`HAYSA_RECIPE_TEST_MENU` and `HAYSA_RECIPE_TEST_STOCK`. Supply the two
+fixture emails in `HAYSA_RECIPE_TEST_MANAGER` and
+`HAYSA_RECIPE_TEST_OTHER_MANAGER`, the shared fixture password in
+`HAYSA_TEST_PASSWORD`, and the staging publishable key in `HAYSA_TEST_KEY`.
+The check uses the hosted Auth API and cancels its synthetic orders after
+testing. Phone OTP remains blocked pending staging SMS configuration.
+
 ### Hosted application baseline and first acceptance
 
 The private production archive reports PostgreSQL 17.11 and contains 17

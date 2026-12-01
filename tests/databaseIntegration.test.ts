@@ -399,6 +399,7 @@ test('Portal and ServerAI staging candidates compose under browser database role
     })
 
     await t.test('order completion consumes recipe stock once and a manager can reverse the recorded amounts', async () => {
+      await run('../supabase/staging/serverai-portal-auth-bridge.sql')
       await run('../supabase/staging/serverai-order-consumption.sql')
       await db.exec(`
         UPDATE public.recipes SET menu_item_id='item-a' WHERE id='item-a';

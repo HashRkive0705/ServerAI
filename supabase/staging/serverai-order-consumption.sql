@@ -43,7 +43,10 @@ BEGIN
     END IF;
     IF OLD.status::text IN ('Served','Completed') THEN
       IF NEW.status::text = 'Cancelled' THEN
-        IF NOT haysa_private.is_manager(NEW.restaurant_id) THEN
+        IF NOT EXISTS (
+          SELECT 1 FROM public.profiles p WHERE p.id = haysa_private.request_user_id()
+            AND p.restaurant_id = NEW.restaurant_id AND p.role::text IN ('admin','manager')
+        ) THEN
           RAISE EXCEPTION 'Manager approval is required to cancel a completed order' USING ERRCODE = '42501';
         END IF;
         reversing := true;
