@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ChefHat,
   Check,
@@ -12,7 +12,8 @@ import {
   LogOut
 } from 'lucide-react';
 import { Order, Staff, StaffAttendance } from '../types';
-import { dailyTimesheetCsv } from '../lib/timesheet';
+import { isTimesheetDate } from '../lib/timesheet';
+import { venueBusinessDay } from '../lib/venueBusinessDay';
 
 interface KitchenDisplayScreenProps {
   orders: Order[];
@@ -22,6 +23,7 @@ interface KitchenDisplayScreenProps {
   onCompleteItem: (orderId: string, lineIndex: number) => void;
   onUpdateOrderStatus: (orderId: string, status: Order['status']) => void;
   onToggleStaffShift: (staffId: string) => void;
+  onExportTimesheet: (date: string) => Promise<string>;
   onSetStaffAttendance: (
     staffId: string,
     status: StaffAttendance['status']
@@ -36,6 +38,7 @@ export default function KitchenDisplayScreen({
   onCompleteItem,
   onUpdateOrderStatus,
   onToggleStaffShift,
+  onExportTimesheet,
   onSetStaffAttendance
 }: KitchenDisplayScreenProps) {
   const activeOrders = orders.filter(
@@ -84,16 +87,27 @@ export default function KitchenDisplayScreen({
 
   const isManager = userRole === 'admin' || userRole === 'manager';
 
-  const downloadTimesheet = () => {
-    const url = URL.createObjectURL(new Blob([dailyTimesheetCsv(attendance, today)], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `timesheet-${today}.csv`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const today = venueBusinessDay();
+  const [exportDate, setExportDate] = useState(today);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState(false);
+  const downloadTimesheet = async () => {
+    setExporting(true);
+    setExportError(false);
+    try {
+      const csv = await onExportTimesheet(exportDate);
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `timesheet-${exportDate}.csv`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      setExportError(true);
+    } finally {
+      setExporting(false);
+    }
   };
-
-  const today = new Date().toISOString().split('T')[0];
 
   const getAttendance = (staffId: string) =>
     attendance.find(record => record.staffId === staffId && record.date === today);
@@ -253,10 +267,16 @@ export default function KitchenDisplayScreen({
             <span className="px-3 py-1.5 rounded-lg bg-[#E6B94F]/10 border border-[#E6B94F]/20 text-[#E6B94F] text-xs font-mono font-bold">
               {today}
             </span>
-            <button type="button" onClick={downloadTimesheet} disabled={!attendance.length}
+            <label className="text-xs text-gray-300">
+              Timesheet date
+              <input type="date" value={exportDate} max={today} disabled={exporting}
+                onChange={event => setExportDate(event.target.value)} className="ml-2 rounded bg-[#102A24] p-1" />
+            </label>
+            <button type="button" onClick={() => void downloadTimesheet()} disabled={exporting || !isTimesheetDate(exportDate)}
               className="rounded-lg border border-[#285044] px-3 py-1.5 text-xs text-white disabled:opacity-50">
-              Download timesheet CSV
+              {exporting ? 'Exporting…' : 'Download CSV'}
             </button>
+            {exportError && <p role="alert" className="text-xs text-red-300">Timesheet export failed. Try again.</p>}
           </div>
         </div>
 

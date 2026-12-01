@@ -5,7 +5,8 @@ export function watchRestaurantRows(
   client: SupabaseClient,
   table: 'orders' | 'reservations' | 'tables' | 'inventory_items',
   restaurantId: string,
-  load: (signal: AbortSignal) => Promise<void>
+  load: (signal: AbortSignal) => Promise<void>,
+  options: { realtime?: boolean; intervalMs?: number } = {}
 ) {
   const controller = new AbortController()
   let loading = false
@@ -32,7 +33,7 @@ export function watchRestaurantRows(
     }
   }
 
-  const channel = client.channel(`serverai-${table}-${restaurantId}`)
+  const channel = options.realtime === false ? null : client.channel(`serverai-${table}-${restaurantId}`)
     .on('postgres_changes', {
       event: 'INSERT', schema: 'public', table, filter: `restaurant_id=eq.${restaurantId}`
     }, refresh)
@@ -43,14 +44,14 @@ export function watchRestaurantRows(
       if (status === 'SUBSCRIBED') void refresh()
     })
   void refresh()
-  const interval = setInterval(refresh, 30_000)
+  const interval = setInterval(refresh, options.intervalMs ?? 30_000)
   globalThis.window?.addEventListener('focus', refresh)
 
   function stop() {
     controller.abort()
     clearInterval(interval)
     globalThis.window?.removeEventListener('focus', refresh)
-    void client.removeChannel(channel)
+    if (channel) void client.removeChannel(channel)
   }
   return Object.assign(stop, { refresh })
 }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { dailyTimesheetCsv } from '../src/lib/timesheet'
+import { dailyTimesheetCsv, isTimesheetDate } from '../src/lib/timesheet'
+import { venueBusinessDay } from '../src/lib/venueBusinessDay'
 import type { StaffAttendance } from '../src/types'
 
 test('daily timesheets export recorded minutes and leave open or invalid shifts blank', () => {
@@ -20,4 +21,13 @@ test('daily timesheets export recorded minutes and leave open or invalid shifts 
   assert.ok(rows[2].endsWith(','))
   assert.ok(rows[3].endsWith(','))
   assert.doesNotMatch(csv, /private note/)
+})
+
+test('timesheet business dates follow the venue calendar across UTC day boundaries', () => {
+  const now = new Date('2026-12-01T18:30:00Z')
+  assert.equal(venueBusinessDay(now), '2026-12-02')
+  assert.equal(venueBusinessDay(new Date(now.valueOf() - 1)), '2026-12-01')
+  assert.equal(isTimesheetDate('2026-12-02', now), true)
+  assert.equal(isTimesheetDate('2026-12-03', now), false)
+  assert.equal(isTimesheetDate('2026-02-30', now), false)
 })

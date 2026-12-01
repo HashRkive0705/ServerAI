@@ -2,6 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './lib/supabase'
 import { completeOrderLine, orderStatusPatch } from './lib/orderWorkflow'
 import { watchRestaurantRows } from './lib/watchRestaurantRows'
+import { venueBusinessDay } from './lib/venueBusinessDay'
+import { dailyTimesheetCsv, isTimesheetDate } from './lib/timesheet'
 import { canOpenWorkspaceTab, staffRoleLabels, staffWorkspaceRole } from './lib/workspaceAccess'
 import { useAuth } from './context/AuthContext'
 
@@ -63,6 +65,8 @@ function RestaurantWorkspace() {
   const staffRole = staffWorkspaceRole(profile, user?.id)
   const restaurantId = staffRole ? profile?.restaurant_id ?? null : null
   const floorAccess = staffRole !== 'kitchen'
+  const kitchenOnly = staffRole === 'kitchen'
+  const refreshOrders = useRef<(() => Promise<void>) | null>(null)
 
   const [activePortal, setActivePortal] =
     useState<PortalType>(null)
@@ -234,7 +238,7 @@ useEffect(() => {
 
     const loadAttendance = async () => {
       const today =
-        new Date().toISOString().split('T')[0]
+        venueBusinessDay()
 
       const { data, error } = await supabase
         .from('staff_attendance')
@@ -331,7 +335,9 @@ useEffect(() => {
   setOrders([])
   if (!restaurantId) return
   const loadOrders = async (signal: AbortSignal) => {
-    const { data, error } = await supabase
+    const { data, error } = kitchenOnly
+      ? await supabase.rpc('serverai_kitchen_tickets', { p_restaurant_id: restaurantId }).abortSignal(signal)
+      : await supabase
       .from('orders')
       .select(`
         id,
@@ -353,6 +359,7 @@ useEffect(() => {
 
     if (signal.aborted) return
     if (error) {
+      if (kitchenOnly && error.code === '42501') setOrders([])
       console.error(
         'Failed to load orders:',
         error
@@ -408,8 +415,14 @@ useEffect(() => {
     setOrders(loadedOrders)
   }
 
-  return watchRestaurantRows(supabase, 'orders', restaurantId, loadOrders)
-}, [restaurantId])
+  const stop = watchRestaurantRows(supabase, 'orders', restaurantId, loadOrders,
+    kitchenOnly ? { realtime: false, intervalMs: 5_000 } : undefined)
+  refreshOrders.current = stop.refresh
+  return () => {
+    stop()
+    refreshOrders.current = null
+  }
+}, [restaurantId, kitchenOnly])
 
   // -------------------------
   // LOAD RESERVATIONS
@@ -776,9 +789,21 @@ useEffect(() => {
   // ORDER HANDLERS
   // -------------------------
 
+  const advanceKitchenTicket = async (orderId: string, lineIndex: number | null) => {
+    const { data, error } = await supabase.rpc('serverai_kitchen_advance', {
+      p_restaurant_id: restaurantId, p_order_id: orderId, p_line_index: lineIndex
+    })
+    void refreshOrders.current?.()
+    if (error || !data) alert('The kitchen ticket changed or could not be saved.')
+  }
+
   const handleUpdateOrderStatus = async (orderId: string, status: Order['status']) => {
     const order = orders.find(({ id }) => id === orderId)
     if (!restaurantId || !order || order.status === status) return
+    if (kitchenOnly) {
+      if (status === 'Ready') await advanceKitchenTicket(orderId, null)
+      return
+    }
 
     const patch = orderStatusPatch(order, status, new Date().toISOString())
     if (!patch) return
@@ -888,6 +913,10 @@ useEffect(() => {
   const handleCompleteKitchenItem = async (orderId: string, lineIndex: number) => {
     const order = orders.find(({ id }) => id === orderId)
     if (!order || !restaurantId) return
+    if (kitchenOnly) {
+      await advanceKitchenTicket(orderId, lineIndex)
+      return
+    }
 
     const items = completeOrderLine(order, lineIndex, new Date().toISOString())
     if (!items) return
@@ -1545,14 +1574,34 @@ useEffect(() => {
   // STAFF & SIMULATION
   // -------------------------
 
- const handleSetStaffAttendance = async (
+  const exportTimesheet = async (date: string) => {
+    if (!restaurantId || !['admin', 'manager'].includes(staffRole ?? '') || !isTimesheetDate(date)) {
+      throw new Error('Choose a valid attendance date.')
+    }
+    const rows: StaffAttendance[] = []
+    const pageSize = 200
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await supabase.from('staff_attendance')
+        .select('id,restaurant_id,staff_id,date,status,check_in,check_out')
+        .eq('restaurant_id', restaurantId).eq('date', date)
+        .order('id').range(offset, offset + pageSize - 1)
+      if (error) throw error
+      rows.push(...data.map(row => ({
+        id: row.id, restaurantId: row.restaurant_id, staffId: row.staff_id, date: row.date,
+        status: row.status, checkIn: row.check_in, checkOut: row.check_out, notes: null, markedBy: null
+      })))
+      if (data.length < pageSize) return dailyTimesheetCsv(rows, date)
+    }
+  }
+
+  const handleSetStaffAttendance = async (
     staffId: string,
     status: StaffAttendance['status']
   ) => {
     if (!restaurantId) { alert('Restaurant not found.'); return }
     const staffMember = staff.find(member => member.id === staffId)
     if (!staffMember) { alert('Staff member not found.'); return }
-    const today = new Date().toISOString().split('T')[0]
+    const today = venueBusinessDay()
     const now = new Date().toISOString()
     const existingAttendance = attendance.find(record => record.staffId === staffId && record.date === today)
     try {
@@ -1580,7 +1629,7 @@ useEffect(() => {
     if (!staffMember) { alert('Staff member not found.'); return }
     if (staffMember.status === 'ON SHIFT') {
       if (!restaurantId) { alert('Restaurant not found.'); return }
-      const today = new Date().toISOString().split('T')[0]
+      const today = venueBusinessDay()
       const existingAttendance = attendance.find(record => record.staffId === staffId && record.date === today)
       if (!existingAttendance) { alert('No attendance record found for this shift.'); return }
       const now = new Date().toISOString()
@@ -1807,6 +1856,7 @@ useEffect(() => {
               onUpdateOrderStatus={handleUpdateOrderStatus}
               onToggleStaffShift={handleToggleStaffShift}
               onSetStaffAttendance={handleSetStaffAttendance}
+              onExportTimesheet={exportTimesheet}
             />
           )}
 

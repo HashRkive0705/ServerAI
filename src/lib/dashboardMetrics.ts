@@ -1,12 +1,10 @@
 import type { Order } from '../types'
+import { venueBusinessDay } from './venueBusinessDay'
 
-const venueDay = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'
-})
 const weekday = new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', weekday: 'short' })
 
 export function dashboardMetrics(orders: Order[], tables: { occupied: boolean }[], now = new Date()) {
-  const today = venueDay.format(now)
+  const today = venueBusinessDay(now)
   const lastDay = new Date(today + 'T00:00:00Z')
   const sales = Array.from({ length: 7 }, (_, index) => {
     const day = new Date(lastDay)
@@ -22,7 +20,7 @@ export function dashboardMetrics(orders: Order[], tables: { occupied: boolean }[
     if (order.status === 'Cancelled' || order.paymentStatus !== 'Paid' || !order.createdAt) continue
     const created = new Date(order.createdAt)
     if (!Number.isFinite(created.valueOf()) || created > now) continue
-    const day = byDay.get(venueDay.format(created))
+    const day = byDay.get(venueBusinessDay(created))
     if (day && Number.isFinite(order.total)) day.total += order.total
   }
   const occupiedTables = tables.filter(table => table.occupied).length

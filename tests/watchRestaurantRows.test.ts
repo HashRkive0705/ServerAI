@@ -62,3 +62,21 @@ test('restaurant snapshots refresh after changes and reconnect, coalesce events,
     if (!removed) cleanup()
   }
 })
+
+test('a projected kitchen snapshot refreshes without subscribing to raw order changes', async () => {
+  const client = {
+    channel() { assert.fail('The kitchen must not subscribe to raw order changes') }
+  }
+  const scopes: AbortSignal[] = []
+  const stop = watchRestaurantRows(client as unknown as SupabaseClient, 'orders', 'venue-a', async signal => {
+    scopes.push(signal)
+  }, { realtime: false })
+  try {
+    await Promise.resolve()
+    await stop.refresh()
+    assert.equal(scopes.length, 2)
+  } finally {
+    stop()
+  }
+  assert.ok(scopes.every(scope => scope.aborted))
+})
