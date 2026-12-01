@@ -399,11 +399,17 @@ last 30 days alongside the most recent physical count. The report does
 not establish opening stock or replace venue counts.
 
 The candidate passed a disposable restore of the reviewed application
-schema, including a 0.003-unit deduction and exact reversal. Hosted apply
-is pending. `haysa-staging` now requires reconnection, and this workspace
-has no configured staging-only PostgreSQL login. Verify identity, migration
-history and rollback readiness before applying the candidate. Staging SMS
-configuration is still required for browser OTP.
+schema, including a 0.003-unit deduction and exact reversal. The saved
+staging-only login verified project `cpcvfaunevrsmxsdlfqa` and all three
+Supabase migration records. The recipe migration passed a rollback
+rehearsal, committed through direct PostgreSQL, and passed the hosted
+catalog and privilege checks. Hosted behavior acceptance still requires
+two active synthetic manager accounts and a synthetic recipe fixture.
+Staging SMS configuration is still required for browser OTP.
+
+The manager can download the displayed reconciliation report as CSV.
+The export retains signed quantities and blank physical counts, and
+quotes ingredient names and units for safe spreadsheet use.
 
 Cross-terminal inventory updates invalidate the inventory snapshot. The
 browser rereads stock under tenant RLS. Focus, reconnect, and 30-second

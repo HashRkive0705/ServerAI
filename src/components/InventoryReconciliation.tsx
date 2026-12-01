@@ -1,16 +1,6 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
-
-interface ReconciliationRow {
-  id: string
-  name: string
-  unit: string
-  current_stock: number
-  net_movement: number
-  recipe_usage: number
-  last_counted_stock: number | null
-  last_counted_at: string | null
-}
+import { inventoryReconciliationCsv, type ReconciliationRow } from '../lib/inventoryReconciliation'
 
 export default function InventoryReconciliation({ restaurantId }: { restaurantId: string }) {
   const [rows, setRows] = useState<ReconciliationRow[] | null>(null)
@@ -32,12 +22,28 @@ export default function InventoryReconciliation({ restaurantId }: { restaurantId
     }
   }
 
+  function download() {
+    if (!rows?.length || busy) return
+    const url = URL.createObjectURL(new Blob([inventoryReconciliationCsv(rows)], { type: 'text/csv;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'inventory-reconciliation.csv'
+    document.body.append(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
   return <details className="rounded-xl border border-[#285044] bg-[#123127] p-4">
     <summary className="cursor-pointer font-semibold text-white">Stock reconciliation report</summary>
     <button type="button" disabled={busy} onClick={() => void refresh()}
       className="my-3 rounded bg-[#E6B94F] px-3 py-2 text-sm text-black">
       {busy ? 'Loading…' : 'Refresh report'}
     </button>
+    {rows && rows.length > 0 && <button type="button" disabled={busy} onClick={download}
+      className="ml-2 rounded border border-[#285044] px-3 py-2 text-sm text-white">
+      Download displayed CSV
+    </button>}
     {error && <p role="alert" className="text-sm">{error}</p>}
     {rows?.length === 0 && <p role="status" className="text-sm">No inventory items to report.</p>}
     {rows && rows.length > 0 && <div className="overflow-x-auto">
