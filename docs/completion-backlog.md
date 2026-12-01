@@ -15,13 +15,13 @@ Random Forest forecasting pipeline under `ml/`.
 | Critical | Signup, role and tenant security | Shared | Hosted JWT login, denial of customer promotion and audited manager enrollment passed with synthetic fixtures | 12 | Exercise signup and OTP delivery through a staging provider |
 | Critical | Shared grants and RLS | Shared | Legacy function privilege changes and direct anonymous grants covered by staging candidate | 12 | Verify hosted recipe RPC, trigger behavior and cross-tenant access with real Auth identities |
 | Critical | Type checks, dependencies and CI | Both apps | ServerAI local checks; Portal advisory and CI pending | 10 | Both pinned revisions pass on a clean runner with reviewed advisory results |
-| High | POS and KDS persistence | ServerAI | Isolated order and kitchen persistence passed; hosted acceptance pending | 17 | Verify order constraint and Realtime publication; two terminals observe committed changes |
+| High | POS and KDS persistence | ServerAI | POS confirms committed tickets and reuses the same ID on retry. Native order and kitchen persistence passed | 15 | Verify cross-terminal kitchen updates and browser recovery |
 | Critical | Reservations, seating and waitlist | Shared | Hosted booking and waitlist contention, staff completion, customer notifications and review passed | 11 | Complete browser acceptance |
 | Critical | OTP and hosted Realtime | Shared | Hosted reservation inserts reached the owning manager and stayed hidden from the other tenant; staging Phone Auth is disabled | 37 | Configure staging Phone Auth and SMS test delivery, then exercise OTP, reconnect and other scoped events |
 | High | Menu and stock | ServerAI | Inventory snapshots refresh on tenant-filtered Realtime, reconnect, focus and polling. Managers can download the displayed reconciliation report for venue count comparison | 10 | Verify cross-terminal stock in hosted staging and compare actual counts and ledger opening balances |
 | Critical | Cross-app acceptance, release and pilot | Shared | Open | 88 | Two tenants, two customers, monitoring, rollback, privacy and pilot checks |
 | Medium | Staff lifecycle and payroll | ServerAI | Open | 44 | Approved payroll rules, timesheets, authorization and exports |
-| Medium | Procurement and recipe consumption | ServerAI | Recipe migration rehearsed and applied using the saved staging login; hosted catalog and privilege checks passed | 4 | Run hosted behavior acceptance with active synthetic managers and a recipe fixture |
+| Medium | Procurement and recipe consumption | ServerAI | Hosted recipe deduction, shortfall protection, retries, reversal, tenant isolation, reconciliation and CSV passed. Synthetic fixtures removed | 0 | Preserve staged evidence and reconcile legacy orders under the venue stock work |
 | Medium | Payments and refunds | Shared | External dependency | 30 | Provider sandbox, business rules and reconciled ledger |
 | Medium | Messaging, loyalty and reviews | Portal | Partially synthetic | 66 | Verified delivery, redemption and moderation |
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |
@@ -31,7 +31,7 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Grounded assistants | Shared | ServerAI snapshot assistant prioritizes stock alerts and answers combined stock and floor questions. Regression checks cover limited and missing evidence | 33 | Evaluate with operators and extend role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | Open | 20 | Complete performance and recovery acceptance |
 
-Estimated remaining engineering effort is **631 hours** across both apps
+Estimated remaining engineering effort is **625 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 The hosted orders constraint permits Cancelled, and both items and timeline

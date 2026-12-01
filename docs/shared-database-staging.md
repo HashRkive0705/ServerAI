@@ -318,7 +318,7 @@ Session pooler on port 5432 and does not require a Supabase CLI or MCP session.
    recovery point before migrating any future data-bearing changes.
 
 For behavioral acceptance after applying the candidate, run
-`node tests/hostedRecipeStock.mjs` with an approved pair of staged managers
+`node --import tsx tests/hostedRecipeStock.mjs` with an approved pair of staged managers
 whose synthetic emails end in `@example.invalid`. They must belong to
 different venues. Use a fresh synthetic venue named with the prefix
 `Synthetic` and containing a single-ingredient recipe. Supply its venue,
@@ -403,9 +403,15 @@ schema, including a 0.003-unit deduction and exact reversal. The saved
 staging-only login verified project `cpcvfaunevrsmxsdlfqa` and all three
 Supabase migration records. The recipe migration passed a rollback
 rehearsal, committed through direct PostgreSQL, and passed the hosted
-catalog and privilege checks. Hosted behavior acceptance still requires
-two active synthetic manager accounts and a synthetic recipe fixture.
-Staging SMS configuration is still required for browser OTP.
+catalog and privilege checks. On 2026-12-02, two temporary hosted managers
+verified exact 0.003 kg deduction, shortfall protection, duplicate
+completion and reversal, foreign-tenant read and write denial, and
+reconciliation and CSV values. The ledger contained one deduction and
+one reversal with a net of zero. Cleanup removed both venues and their
+fixture records and revoked both synthetic accounts before deleting them.
+Readback showed zero remaining fixture venues, users, profiles, identities,
+sessions, and orders. Staging SMS configuration is still required for
+browser OTP.
 
 The manager can download the displayed reconciliation report as CSV.
 The export retains signed quantities and blank physical counts, and

@@ -814,115 +814,53 @@ useEffect(() => {
   }
 
   const handleAddOrder = async (
+    orderId: string,
     customerName: string,
     tableNo: string,
     items: OrderItem[],
     specialInstructions: string
   ) => {
-    if (!restaurantId) {
-      alert(
-        'Restaurant not found.'
-      )
-      return
+    if (!restaurantId) throw new Error('Restaurant membership required.')
+    const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0)
+    const timeNow = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    const { data, error } = await supabase.from('orders').upsert({
+      id: orderId,
+      restaurant_id: restaurantId,
+      customer_name: customerName,
+      table_no: tableNo,
+      waiter_name: 'Julian V.',
+      items,
+      total,
+      time: timeNow,
+      timeline: { received: timeNow },
+      special_instructions: specialInstructions || null,
+      status: 'Pending'
+    }, { onConflict: 'id', ignoreDuplicates: true }).select().maybeSingle()
+    if (error) throw error
+
+    // If the first response was lost, a retry finds the existing ticket.
+    const existing = data ? null : await supabase.from('orders').select('*')
+      .eq('restaurant_id', restaurantId).eq('id', orderId).single()
+    if (existing?.error) throw existing.error
+    const saved = data ?? existing?.data
+    if (!saved) throw new Error('Order persistence could not be confirmed.')
+
+    const newOrder: Order = {
+      id: orderId,
+      customerName: saved.customer_name,
+      tableNo: saved.table_no,
+      waiterName: saved.waiter_name,
+      items: saved.items,
+      status: saved.status,
+      total: Number(saved.total),
+      time: saved.time,
+      createdAt: saved.created_at,
+      paymentStatus: saved.payment_status,
+      paymentMethod: saved.payment_method ?? undefined,
+      specialInstructions: saved.special_instructions ?? undefined,
+      timeline: saved.timeline
     }
-
-    try {
-      const total =
-        items.reduce(
-          (sum, it) =>
-            sum +
-            it.price *
-              it.quantity,
-          0
-        )
-
-      const timeNow =
-        new Date().toLocaleTimeString(
-          [],
-          {
-            hour: '2-digit',
-            minute: '2-digit'
-          }
-        )
-
-      const orderId = `ORD-${crypto.randomUUID()}`
-
-      const { data, error } =
-        await supabase
-          .from('orders')
-          .insert({
-            id: orderId,
-            restaurant_id:
-              restaurantId,
-            customer_name:
-              customerName,
-            table_no:
-              tableNo,
-            waiter_name:
-              'Julian V.',
-            items: items,
-            total: total,
-            time: timeNow,
-            timeline: { received: timeNow },
-            special_instructions: specialInstructions || null,
-            status: 'Pending'
-          })
-          .select()
-          .single()
-
-      if (error) {
-        console.error(
-          'Failed to create order:',
-          error
-        )
-
-        alert(
-          'Failed to create order. Please try again.'
-        )
-
-        return
-      }
-
-      const newOrder: Order = {
-        id: orderId,
-        customerName,
-        tableNo,
-        waiterName:
-          'Julian V.',
-        items,
-        status: 'Pending',
-        total,
-        time: timeNow,
-        createdAt: data.created_at,
-        paymentStatus:
-          'Unpaid',
-        specialInstructions:
-          specialInstructions ||
-          undefined,
-        timeline: {
-          received:
-            timeNow
-        }
-      }
-
-      setOrders(prev => [
-        newOrder,
-        ...prev
-      ])
-
-      alert(
-        `Order ${orderId} created successfully.`
-      )
-    } catch (error) {
-      console.error(
-        'Order creation failed:',
-        error
-      )
-
-      alert(
-        'Failed to create order. Please try again.'
-      )
-    }
+    setOrders(prev => prev.some(order => order.id === orderId) ? prev : [newOrder, ...prev])
   }
 
   // -------------------------

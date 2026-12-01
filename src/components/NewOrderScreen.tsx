@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ShoppingBag, Search, Plus, Minus, FileText, ChevronRight, Check, Edit3 } from 'lucide-react';
 import { MenuItem, OrderItem } from '../types';
 
 interface NewOrderScreenProps {
   menuItems: MenuItem[];
-  onAddOrder: (customerName: string, tableNo: string, items: OrderItem[], specialInstructions: string) => void;
+  onAddOrder: (id: string, customerName: string, tableNo: string, items: OrderItem[], specialInstructions: string) => Promise<void>;
   onNavigate: (tab: string) => void;
   onAddMenuItem?: (item: Omit<MenuItem, 'id'>) => void;
   onUpdateMenuItem?: (item: MenuItem) => void;
@@ -26,6 +26,10 @@ export default function NewOrderScreen({
   const [specialInstructions, setSpecialInstructions] = useState('');
   const [ticketItems, setTicketItems] = useState<{ item: MenuItem; qty: number; customPrice?: number }[]>([]);
   const [success, setSuccess] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState(false);
+  const inFlight = useRef(false);
+  const pendingTicket = useRef<Parameters<NewOrderScreenProps['onAddOrder']> | null>(null);
 
   // Custom Dish Creation Form States
   const [showAddDishModal, setShowAddDishModal] = useState(false);
@@ -54,6 +58,7 @@ export default function NewOrderScreen({
   });
 
   const handleAddItem = (item: MenuItem) => {
+    if (pendingTicket.current) return;
     setTicketItems(prev => {
       const existing = prev.find(i => i.item.id === item.id);
       if (existing) {
@@ -79,9 +84,9 @@ export default function NewOrderScreen({
     setSpecialInstructions('');
   };
 
-  const handleSubmitOrder = (e: React.FormEvent) => {
+  const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (ticketItems.length === 0 || !customerName.trim()) return;
+    if (inFlight.current || ticketItems.length === 0 || !customerName.trim()) return;
 
     const itemsPayload: OrderItem[] = ticketItems.map(ti => ({
       menuItemId: ti.item.id,
@@ -90,15 +95,21 @@ export default function NewOrderScreen({
       quantity: ti.qty
     }));
 
-    onAddOrder(customerName, tableNo, itemsPayload, specialInstructions);
-    
-    // Play success screen
-    setSuccess(true);
-    setTimeout(() => {
-      setSuccess(false);
+    pendingTicket.current ??= [`ORD-${crypto.randomUUID()}`, customerName.trim(), tableNo, itemsPayload, specialInstructions];
+    inFlight.current = true;
+    setSubmitting(true);
+    setSubmitError(false);
+    try {
+      await onAddOrder(...pendingTicket.current);
+      pendingTicket.current = null;
       handleClear();
-      onNavigate('orders');
-    }, 1500);
+      setSuccess(true);
+    } catch {
+      setSubmitError(true);
+    } finally {
+      inFlight.current = false;
+      setSubmitting(false);
+    }
   };
 
   const subtotal = ticketItems.reduce((sum, ti) => sum + ((ti.customPrice ?? ti.item.price) * ti.qty), 0);
@@ -280,10 +291,14 @@ export default function NewOrderScreen({
             </span>
             <h4 className="font-sans font-bold text-white text-base">Ticket Submitted!</h4>
             <p className="text-xs text-gray-400 mt-1">Dispatched to kitchen display system.</p>
+            <button type="button" onClick={() => onNavigate('orders')}
+              className="mt-4 rounded border border-[#285044] px-3 py-2 text-sm text-white">View orders</button>
+            <button type="button" onClick={() => setSuccess(false)}
+              className="mt-2 rounded border border-[#285044] px-3 py-2 text-sm text-white">Start another ticket</button>
           </div>
         ) : (
           <form onSubmit={handleSubmitOrder} className="flex flex-col justify-between h-full space-y-5">
-            <div className="space-y-4 flex-1 flex flex-col overflow-hidden">
+            <fieldset disabled={submitting || submitError} className="min-w-0 space-y-4 flex-1 flex flex-col overflow-hidden">
               <div className="flex justify-between items-center shrink-0 border-b border-[#285044]/40 pb-3">
                 <h4 className="font-sans font-bold text-white text-sm tracking-tight flex items-center gap-1.5">
                   <ShoppingBag size={16} className="text-[#E6B94F]" /> Kitchen Ticket Builder
@@ -419,7 +434,7 @@ export default function NewOrderScreen({
                   />
                 </div>
               )}
-            </div>
+            </fieldset>
 
             {/* Price Calculations & Submission block */}
             <div className="shrink-0 border-t border-[#285044]/40 pt-4 space-y-4">
@@ -438,12 +453,15 @@ export default function NewOrderScreen({
                 </div>
               </div>
 
+              {submitError && <p role="alert" className="text-xs text-amber-300">
+                The ticket could not be confirmed. Retry the same ticket, or check Orders before starting another.
+              </p>}
               <button
                 type="submit"
-                disabled={ticketItems.length === 0 || !customerName.trim()}
+                disabled={submitting || ticketItems.length === 0 || !customerName.trim()}
                 className="w-full bg-[#E6B94F] hover:bg-[#C99B35] disabled:bg-gray-700 disabled:text-gray-500 text-black font-semibold text-xs font-mono py-3 rounded-lg flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-lg"
               >
-                <span>SUBMIT TICKET TO KITCHEN</span>
+                <span>{submitting ? 'SAVING TICKET…' : submitError ? 'RETRY TICKET' : 'SUBMIT TICKET TO KITCHEN'}</span>
                 <ChevronRight size={14} strokeWidth={2.5} />
               </button>
             </div>

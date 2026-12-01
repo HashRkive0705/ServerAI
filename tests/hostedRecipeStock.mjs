@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
+import { inventoryReconciliationCsv } from '../src/lib/inventoryReconciliation.ts'
 
 const key = process.env.HAYSA_TEST_KEY
 const tenant = process.env.HAYSA_RECIPE_TEST_VENUE
@@ -43,6 +44,7 @@ try {
     p_restaurant_id: tenant
   }), 'Stock reconciliation').find(row => row.id === stockId)
   const initial = await report()
+  assert.ok(initial, 'Fixture ingredient must appear in the reconciliation report')
   assert.ok(perServing > 0 && initial.current_stock >= perServing)
   const excess = Math.floor(initial.current_stock / perServing) + 2
   assert.ok(excess <= 10000, 'Choose a fixture with limited starting stock')
@@ -65,17 +67,24 @@ try {
   assert.equal(get(await manager.from('orders').select('status').eq('id', shortfall).single(), 'Read shortfall').status, 'Ready')
   const order = await create(1)
   assert.deepEqual(get(await other.from('orders').select('id').eq('id', order), 'Cross-tenant order read'), [])
+  assert.deepEqual(get(await other.from('orders').update({ status: 'Served' }).eq('id', order).select('id'),
+    'Cross-tenant order update'), [])
   get(await change(order, 'Served'), 'Serve order')
   get(await change(order, 'Served'), 'Repeat serve')
   const after = await report()
   close(after.current_stock, initial.current_stock - perServing)
   close(after.recipe_usage, initial.recipe_usage + perServing)
+  close(after.net_movement, initial.net_movement - perServing)
+  const csv = inventoryReconciliationCsv([after])
+  assert.ok(csv.includes(`,"${after.unit}",${after.current_stock},${after.net_movement},${after.recipe_usage},`),
+    'CSV should preserve the exact hosted quantities')
   get(await change(order, 'Cancelled'), 'Reverse served order')
   get(await change(order, 'Cancelled'), 'Repeat reversal')
   const reversed = await report()
   close(reversed.current_stock, initial.current_stock)
   close(reversed.recipe_usage, initial.recipe_usage)
-  console.log('Hosted recipe deduction, retries, shortfall, reversal, tenant isolation, and reporting passed')
+  assert.equal(inventoryReconciliationCsv([reversed]), inventoryReconciliationCsv([initial]))
+  console.log('Hosted recipe deduction, retries, shortfall, reversal, tenant isolation, reporting, and CSV passed')
 } finally {
   await Promise.allSettled(orders.map(id => manager.from('orders').update({ status: 'Cancelled' }).eq('restaurant_id', tenant).eq('id', id)))
   await Promise.allSettled([manager.auth.signOut(), other.auth.signOut()])

@@ -465,6 +465,18 @@ test('Portal and ServerAI staging candidates compose under browser database role
       assert.deepEqual((await useRole(22, tx => tx.query('SELECT id FROM public.staff_attendance'))).rows, [])
     })
 
+    await t.test('POS persistence retry keeps the first ticket and preserves kitchen progress', async () => {
+      const insert = (items: string) => useRole(21, tx => tx.query(
+        "INSERT INTO public.orders(id,restaurant_id,status,items) VALUES ('pos-retry',$1,'Pending',$2) ON CONFLICT (id) DO NOTHING RETURNING id",
+        [id(1), items]))
+      const first = '[{"menuItemId":"item-a","name":"A","quantity":1,"price":5}]'
+      assert.deepEqual((await insert(first)).rows, [{ id: 'pos-retry' }])
+      await useRole(21, tx => tx.exec("UPDATE public.orders SET status='Preparing' WHERE id='pos-retry'"))
+      assert.deepEqual((await insert('[]')).rows, [])
+      const saved = await useRole(21, tx => tx.query("SELECT status,items FROM public.orders WHERE id='pos-retry'"))
+      assert.deepEqual(saved.rows, [{ status: 'Preparing', items: JSON.parse(first) }])
+    })
+
     await t.test('order status and kitchen completion survive reload and reject stale writes', async () => {
       const items = [{ name: 'Soup', quantity: 1, price: 10 }]
       const done = completeOrderLine({ status: 'Pending', items }, 0, '2026-11-14T12:00:00Z')
