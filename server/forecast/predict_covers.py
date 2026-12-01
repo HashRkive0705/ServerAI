@@ -14,7 +14,14 @@ def main():
         series.write_text(sys.stdin.read(8192), encoding="utf-8")
         bundle = train(read_series(series), "demand", "observed")
     report = forecast(bundle)
-    report["mae"] = bundle["metrics"][bundle["selected"]]["mae"]
+    selected = bundle["metrics"][bundle["selected"]]
+    report["mae"] = selected["mae"]
+    report["evaluation"] = {
+        "from": bundle["validation_start"],
+        "days": bundle["validation_days"],
+        "rmse": selected["rmse"],
+        "weekly_baseline_mae": bundle["metrics"]["seasonal_naive"]["mae"],
+    }
     print(json.dumps(report, allow_nan=False))
 
 

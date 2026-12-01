@@ -5,7 +5,7 @@ import { createForecastApi } from './forecastApi.mjs'
 
 const ref = process.env.HAYSA_STAGING_PROJECT_REF
 const key = process.env.HAYSA_STAGING_PUBLISHABLE_KEY
-if (!/^[a-z]{20}$/.test(ref ?? '') || ref === 'llavoxzbtriwkecdqpns'
+if (ref !== 'cpcvfaunevrsmxsdlfqa'
   || !key?.startsWith('sb_publishable_')) {
   throw new Error('Set the isolated staging project ref and its publishable key')
 }
@@ -45,8 +45,11 @@ const handler = createForecastApi({
 })
 
 createServer(async (request, response) => {
+  const startedAt = performance.now()
+  let endpoint
   try {
     const url = new URL('http://127.0.0.1:4315' + request.url)
+    if (url.pathname === '/api/forecast' || url.pathname === '/api/daily-covers') endpoint = url.pathname
     const authorization = request.headers.authorization
     const result = await handler(new Request(url, {
       method: request.method, headers: authorization ? { authorization } : undefined
@@ -56,5 +59,10 @@ createServer(async (request, response) => {
   } catch {
     if (!response.headersSent) response.writeHead(500, { 'Cache-Control': 'no-store' })
     response.end()
+  } finally {
+    if (endpoint) process.stdout.write(JSON.stringify({
+      event: 'forecast_api_request', endpoint,
+      status: response.statusCode, duration_ms: Math.round(performance.now() - startedAt)
+    }) + '\n')
   }
 }).listen(4315, '127.0.0.1')

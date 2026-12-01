@@ -3,6 +3,7 @@ const timeZone = 'Asia/Kolkata'
 const formatDay = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const isoDay = /^\d{4}-\d{2}-\d{2}$/
+const nonnegative = value => Number.isFinite(value) && value >= 0
 const json = (status, value) => Response.json(value, {
   status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
 })
@@ -58,13 +59,23 @@ export function createForecastApi({ readCovers, runModel, clock = () => new Date
       training = true
       try {
         const forecast = await runModel(csv)
+        const evaluation = forecast?.evaluation
         if (forecast?.date !== today || forecast.trained_through !== through
-          || !Number.isFinite(forecast.value) || forecast.value < 0
+          || !nonnegative(forecast.value)
           || !['seasonal_naive', 'random_forest'].includes(forecast.model)
-          || !Number.isFinite(forecast.mae) || forecast.mae < 0) {
+          || !nonnegative(forecast.mae) || evaluation?.days !== 28 || evaluation.from !== day(-28)
+          || !nonnegative(evaluation.rmse) || !nonnegative(evaluation.weekly_baseline_mae)
+          || evaluation.weekly_baseline_mae < forecast.mae) {
           return json(503, { code: 'model_unavailable' })
         }
-        const report = { date: forecast.date, value: forecast.value, model: forecast.model, mae: forecast.mae }
+        const report = {
+          date: forecast.date, value: forecast.value, model: forecast.model, mae: forecast.mae,
+          trained_through: forecast.trained_through,
+          evaluation: {
+            from: evaluation.from, days: evaluation.days, rmse: evaluation.rmse,
+            weekly_baseline_mae: evaluation.weekly_baseline_mae
+          }
+        }
         cache.delete(tenant)
         cache.set(tenant, { csv, forecast: report })
         if (cache.size > 32) cache.delete(cache.keys().next().value)

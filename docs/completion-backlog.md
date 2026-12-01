@@ -14,7 +14,7 @@ Random Forest forecasting pipeline under `ml/`.
 | Critical | Fresh metadata and isolated staging | Shared | Reviewed schema-only export rehearsed in PostgreSQL 17 and applied atomically with security candidates on cpcvfaunevrsmxsdlfqa | 0 | Preserve the private archive and the migration run record |
 | Critical | Signup, role and tenant security | Shared | Hosted SQL verified the projected kitchen feed, restricted writes, foreign-venue denial and immediate suspension. Legacy manual stock receipt now requires management | 4 | Complete endpoint review and hosted browser role matrix |
 | Critical | Shared grants and RLS | Shared | Legacy function privilege changes and direct anonymous grants covered by staging candidate | 12 | Verify hosted recipe RPC, trigger behavior and cross-tenant access with real Auth identities |
-| Critical | Type checks, dependencies and CI | Both apps | ServerAI local checks; Portal advisory and CI pending | 10 | Both pinned revisions pass on a clean runner with reviewed advisory results |
+| Critical | Type checks, dependencies and CI | Both apps | ServerAI lockfile regenerated with npm 11.21.3. Clean install and both GitHub Actions jobs passed on 83c9bed | 9 | Portal clean-run and advisory review |
 | High | POS and KDS persistence | ServerAI | POS checks the saved ticket ID after reload. Hosted SQL replay preserved the original payload and kitchen status. Browser Auth smoke runner is implemented | 9 | Run Auth smoke with approved credentials, then add venue fixtures for browser reload, retries and cross-terminal updates |
 | Critical | Reservations, seating and waitlist | Shared | Hosted booking and waitlist contention, staff completion, customer notifications and review passed | 11 | Complete browser acceptance |
 | Critical | OTP and hosted Realtime | Shared | Hosted reservation inserts reached the owning manager and stayed hidden from the other tenant; staging Phone Auth is disabled | 37 | Configure staging Phone Auth and SMS test delivery, then exercise OTP, reconnect and other scoped events |
@@ -26,15 +26,30 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Messaging, loyalty and reviews | Portal | Partially synthetic | 66 | Verified delivery, redemption and moderation |
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |
 | Medium | Reporting and machine learning data | ServerAI | Manager-scoped daily reservation covers CSV implemented | 50 | Verify hosted export and reconcile payment-date and consumption reporting |
-| Medium | Forecasting and model serving | Shared | Loopback serving passed with hosted JWTs. Offline rolling-origin evaluation compares served predictions with last week's covers | 68 | Evaluate approved venue histories and add monitoring |
+| Medium | Forecasting and model serving | Shared | Loopback serving passed with hosted JWTs in the prior checkpoint. Manager covers forecast exposes a dated holdout and weekly baseline error. Loopback HTTP emits status and latency | 66 | Evaluate approved venue histories and configure operational alerting, drift tracking and model rollout |
 | Medium | Recommendations, segmentation and anomalies | ServerAI | Open | 86 | Measured operating thresholds and privacy review |
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **597 hours** across both apps
+Estimated remaining engineering effort is **594 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
+
+GitHub Actions run [46769815076](https://github.com/HashRkive0705/ServerAI/actions/runs/46769815076)
+passed both `validate` and `native-postgres` on the regenerated lockfile.
+The optional Tailwind WASM peer is resolved by npm. No dependency entries
+were edited manually.
+
+The reservation covers forecast now returns the training cutoff, the
+evaluation dates, average absolute and root mean square error, and
+weekly baseline error. These metrics describe a chronological holdout
+and support model selection. They do not establish prospective accuracy.
+Structured request logs contain only the API route, HTTP status and
+latency. Authorized venue histories remain necessary for prospective model
+validation. Ingredient prediction, purchasing recommendations, menu
+intelligence, segmentation, anomaly detection and broader assistant
+evaluation remain open.
 
 The browser smoke runner requires an approved staging Auth Admin secret
 from a private store. Its local preflight rejected the missing credential

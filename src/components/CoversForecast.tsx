@@ -1,7 +1,14 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 
-type Forecast = { date: string; value: number; model: 'random_forest' | 'seasonal_naive'; mae: number }
+type Forecast = {
+  date: string
+  value: number
+  model: 'random_forest' | 'seasonal_naive'
+  mae: number
+  trained_through: string
+  evaluation: { from: string; days: number; rmse: number; weekly_baseline_mae: number }
+}
 
 export default function CoversForecast({ restaurantId }: { restaurantId: string }) {
   const [forecast, setForecast] = useState<Forecast | null>(null)
@@ -37,7 +44,11 @@ export default function CoversForecast({ restaurantId }: { restaurantId: string 
         link.click()
         setTimeout(() => URL.revokeObjectURL(url), 1000)
       } else {
-        setForecast(await response.json() as Forecast)
+        const result: Forecast = await response.json()
+        if (!result?.evaluation || !Number.isFinite(result.evaluation.weekly_baseline_mae)) {
+          throw new Error('Forecast evaluation is unavailable')
+        }
+        setForecast(result)
       }
     } catch {
       setMessage('Reservation covers are temporarily unavailable.')
@@ -51,7 +62,12 @@ export default function CoversForecast({ restaurantId }: { restaurantId: string 
       {forecast && (
         <div className="mt-3" aria-live="polite">
           <p className="text-lg font-semibold text-white">{Math.round(forecast.value)} reservation covers</p>
-          <p className="text-xs text-gray-400">For {forecast.date} · {forecast.model === 'random_forest' ? 'Random Forest' : 'Weekly baseline'} · Holdout MAE {forecast.mae.toFixed(1)} covers</p>
+          <p className="text-xs text-gray-400">For {forecast.date} · {forecast.model === 'random_forest' ? 'Random Forest' : 'Weekly baseline'}</p>
+          <dl className="mt-2 space-y-1 text-xs text-gray-300">
+            <div><dt className="inline font-medium">Evaluation dates</dt> <dd className="inline">{forecast.evaluation.from} through {forecast.trained_through} ({forecast.evaluation.days} days)</dd></div>
+            <div><dt className="inline font-medium">Average absolute error</dt> <dd className="inline">{forecast.mae.toFixed(1)} covers</dd></div>
+            <div><dt className="inline font-medium">Weekly baseline error</dt> <dd className="inline">{forecast.evaluation.weekly_baseline_mae.toFixed(1)} covers</dd></div>
+          </dl>
         </div>
       )}
       {message && <p role="status" className="mt-2 text-xs text-gray-400">{message}</p>}
