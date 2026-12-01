@@ -1,24 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { supabase } from './lib/supabase'
 import { completeOrderLine, orderStatusPatch } from './lib/orderWorkflow'
 import { watchRestaurantRows } from './lib/watchRestaurantRows'
+import { canOpenWorkspaceTab, staffRoleLabels, staffWorkspaceRole } from './lib/workspaceAccess'
 import { useAuth } from './context/AuthContext'
 
-import LoginScreen from './components/LoginScreen'
 import Sidebar from './components/Sidebar'
 import Header from './components/Header'
 
-import DashboardScreen from './components/DashboardScreen'
-import InventoryScreen from './components/InventoryScreen'
-import MenuScreen from './components/MenuScreen'
-import ReservationsScreen from './components/ReservationsScreen'
-import IntelligenceScreen from './components/IntelligenceScreen'
-import OrderDetailsScreen from './components/OrderDetailsScreen'
-import WaitlistScreen from './components/WaitlistScreen'
-import KitchenDisplayScreen from './components/KitchenDisplayScreen'
-import GuestRelationsScreen from './components/GuestRelationsScreen'
-import NewOrderScreen from './components/NewOrderScreen'
-import AiCopilotPanel from './components/AiCopilotPanel'
 import { topRowTiles, bottomRowTiles } from './servoraTiles'
 import { MediaTile } from './components/servora/MediaTile'
 import { BrandOverlay } from './components/servora/BrandOverlay'
@@ -26,12 +15,6 @@ import { PortalActions } from './components/servora/PortalActions'
 import { PortalModal } from './components/servora/PortalModal'
 
 import { PortalType } from './types'
-
-import {
-  initialStaff,
-  initialInsights,
-  initialGuests
-} from './data'
 
 import {
   Order,
@@ -47,6 +30,18 @@ import {
   PendingPurchase
 } from './types'
 
+const DashboardScreen = lazy(() => import('./components/DashboardScreen'))
+const InventoryScreen = lazy(() => import('./components/InventoryScreen'))
+const MenuScreen = lazy(() => import('./components/MenuScreen'))
+const ReservationsScreen = lazy(() => import('./components/ReservationsScreen'))
+const IntelligenceScreen = lazy(() => import('./components/IntelligenceScreen'))
+const OrderDetailsScreen = lazy(() => import('./components/OrderDetailsScreen'))
+const WaitlistScreen = lazy(() => import('./components/WaitlistScreen'))
+const KitchenDisplayScreen = lazy(() => import('./components/KitchenDisplayScreen'))
+const GuestRelationsScreen = lazy(() => import('./components/GuestRelationsScreen'))
+const NewOrderScreen = lazy(() => import('./components/NewOrderScreen'))
+const AiCopilotPanel = lazy(() => import('./components/AiCopilotPanel'))
+
 type RestaurantTable = {
   id: string
   tableNumber: number
@@ -58,12 +53,15 @@ type RestaurantTable = {
 }
 
 export default function App() {
-  const { user, restaurantId } = useAuth()
-  return <RestaurantWorkspace key={JSON.stringify([user?.id, restaurantId])} />
+  const { user, profile, restaurantId } = useAuth()
+  return <RestaurantWorkspace key={JSON.stringify([user?.id, restaurantId, profile?.role])} />
 }
 
 function RestaurantWorkspace() {
-  const { user, profile, loading, signOut, restaurantId } = useAuth()
+  const { user, profile, loading, signOut } = useAuth()
+  const staffRole = staffWorkspaceRole(profile, user?.id)
+  const restaurantId = staffRole ? profile?.restaurant_id ?? null : null
+  const floorAccess = staffRole !== 'kitchen'
 
   const [activePortal, setActivePortal] =
     useState<PortalType>(null)
@@ -72,7 +70,12 @@ function RestaurantWorkspace() {
   // GLOBAL STATE
   // -------------------------
 
-  const [activeTab, setActiveTab] = useState('dashboard')
+  const [requestedTab, setRequestedTab] = useState('dashboard')
+  const activeTab = canOpenWorkspaceTab(staffRole, requestedTab) ? requestedTab
+    : staffRole === 'kitchen' ? 'kitchen' : 'dashboard'
+  const setActiveTab = (tab: string) => {
+    if (canOpenWorkspaceTab(staffRole, tab)) setRequestedTab(tab)
+  }
 
   const [orders, setOrders] =
     useState<Order[]>([])
@@ -109,7 +112,7 @@ function RestaurantWorkspace() {
   useEffect(() => {
     let active = true
     setWaitlist([])
-    if (!restaurantId) return
+    if (!restaurantId || !floorAccess) return
     async function loadWaitlist() {
       const { data, error } = await supabase.from('waitlist_entries')
         .select('id,name,size,time_added,est_wait_time,status,notes,phone')
@@ -133,7 +136,7 @@ function RestaurantWorkspace() {
   // -------------------------
 
   useEffect(() => {
-    if (!restaurantId) return
+    if (!restaurantId || !floorAccess) return
 
     const loadInsights = async () => {
       const { data, error } = await supabase
@@ -181,7 +184,7 @@ function RestaurantWorkspace() {
 // -------------------------
 
 useEffect(() => {
-  if (!restaurantId) return
+  if (!restaurantId || !floorAccess) return
 
   const loadStaff = async () => {
     const { data, error } = await supabase
@@ -226,7 +229,7 @@ useEffect(() => {
   // -------------------------
 
   useEffect(() => {
-    if (!restaurantId) return
+    if (!restaurantId || !floorAccess) return
 
     const loadAttendance = async () => {
       const today =
@@ -284,9 +287,6 @@ useEffect(() => {
 
     loadAttendance()
   }, [restaurantId])
-
-  const [isSimulating, setIsSimulating] =
-    useState(false)
 
   const [isAiPanelOpen, setIsAiPanelOpen] =
     useState(false)
@@ -416,7 +416,7 @@ useEffect(() => {
 
   useEffect(() => {
     setReservations([])
-    if (!restaurantId) return
+    if (!restaurantId || !floorAccess) return
     const loadReservations = async (signal: AbortSignal) => {
       const { data, error } = await supabase
         .from('reservations')
@@ -485,7 +485,7 @@ useEffect(() => {
   // -------------------------
 
   useEffect(() => {
-    if (!restaurantId) return
+    if (!restaurantId || !floorAccess) return
 
     const loadGuests = async () => {
       const { data, error } = await supabase
@@ -550,7 +550,7 @@ useEffect(() => {
   // -------------------------
 
   useEffect(() => {
-    if (!restaurantId) return
+    if (!restaurantId || !floorAccess) return
 
     async function loadMenuItems() {
       const { data, error } = await supabase
@@ -602,7 +602,7 @@ useEffect(() => {
 
   const refreshInventory = useRef<(() => Promise<void>) | null>(null)
   useEffect(() => {
-    if (!restaurantId) return
+    if (!restaurantId || !floorAccess) return
 
     async function loadInventory(signal: AbortSignal) {
       const { data, error } =
@@ -668,7 +668,7 @@ useEffect(() => {
 
   useEffect(() => {
     setTables([])
-    if (!restaurantId) return
+    if (!restaurantId || !floorAccess) return
 
     async function loadTables(signal: AbortSignal) {
       const { data, error } =
@@ -739,7 +739,7 @@ useEffect(() => {
   // -------------------------
 
   useEffect(() => {
-    if (!restaurantId) return
+    if (!restaurantId || !floorAccess) return
 
     let active = true
     void supabase.rpc('serverai_pending_purchases', { p_restaurant_id: restaurantId })
@@ -1575,28 +1575,6 @@ useEffect(() => {
     }
     await handleSetStaffAttendance(staffId, 'Present')
   }
-  const handleSimulateRush =
-    () => {
-      setIsSimulating(
-        true
-      )
-
-      setTimeout(() => {
-        setIsSimulating(
-          false
-        )
-      }, 4000)
-    }
-
-  const handleTriggerAction =
-    (
-      title: string
-    ) => {
-      alert(
-        `ServeAI Action Executed: ${title}`
-      )
-    }
-
   // -------------------------
   // LOADING
   // -------------------------
@@ -1673,14 +1651,23 @@ useEffect(() => {
     )
   }
 
-  // -------------------------
-  // MAIN APP
-  // -------------------------
+  if (!staffRole) {
+    return <main className="min-h-screen bg-[#061A16] text-white grid place-items-center px-4">
+      <section className="max-w-md space-y-4 text-center">
+        <h1 className="text-xl font-bold">Restaurant access unavailable</h1>
+        <p>This account needs a restaurant staff assignment to open ServerAI.</p>
+        <button type="button" onClick={() => void signOut()} className="rounded border border-[#285044] px-4 py-2">
+          Sign out
+        </button>
+      </section>
+    </main>
+  }
 
   return (
     <div className="flex h-screen bg-[#061A16] text-white overflow-hidden">
 
       <Sidebar
+        role={staffRole}
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         onLogout={signOut}
@@ -1712,21 +1699,22 @@ useEffect(() => {
                 )[0]
               : 'Julian V.'
           }
-          userRole="General Manager"
+          userRole={staffRoleLabels[staffRole]}
           onSearch={
             setSearchQuery
           }
-          onToggleAiPanel={() =>
+          onToggleAiPanel={floorAccess ? () =>
             setIsAiPanelOpen(
               prev => !prev
             )
-          }
+          : undefined}
           isAiPanelOpen={
             isAiPanelOpen
           }
         />
 
         <main className="flex-1 overflow-y-auto p-6">
+          <Suspense fallback={<p role="status" className="p-4 text-sm text-gray-300">Loading workspace…</p>}>
 
           {/* 1. DASHBOARD */}
           {activeTab ===
@@ -1879,12 +1867,10 @@ useEffect(() => {
           {activeTab ===
             'intelligence' && (
             <IntelligenceScreen
-              insights={
-                insights
-              }
-              onTriggerAction={
-                handleTriggerAction
-              }
+              inventory={inventory}
+              reservations={reservations}
+              forecastRestaurantId={staffRole === 'admin' || staffRole === 'manager' ? restaurantId ?? undefined : undefined}
+              onOpenInventory={() => setActiveTab('inventory')}
             />
           )}
 
@@ -1914,11 +1900,13 @@ useEffect(() => {
             />
           )}
 
+          </Suspense>
         </main>
       </div>
 
       {/* AI COPILOT DRAWER */}
       {isAiPanelOpen && (
+        <Suspense fallback={null}>
         <AiCopilotPanel
           inventory={inventory}
           tables={tables}
@@ -1936,9 +1924,6 @@ useEffect(() => {
               false
             )
           }}
-          onTriggerSimulateRush={
-            handleSimulateRush
-          }
           onTriggerProcure={() => {
             setActiveTab(
               'inventory'
@@ -1948,6 +1933,7 @@ useEffect(() => {
             )
           }}
         />
+        </Suspense>
       )}
 
     </div>

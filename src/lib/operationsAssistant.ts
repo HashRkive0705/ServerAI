@@ -12,6 +12,9 @@ const stockPriority: Record<InventoryItem['status'], number> = {
 
 export function answerOperationsQuestion(question: string, snapshot: OperationsSnapshot): string {
   const query = question.toLowerCase()
+  if (/^\s*(?:please\s+)?(?:delete|cancel|send|publish|place|update|mark|approve|transfer|override)\b/.test(query)) {
+    return 'I can summarize recorded operations. Use the relevant workspace to make changes.'
+  }
   const answer: string[] = []
   if (/\b(stock|inventory|ingredients?)\b/.test(query)) {
     const flagged = snapshot.inventory.filter(item => item.status !== 'In Stock')

@@ -4,8 +4,8 @@ import { useAuth } from '../context/AuthContext'
 export default function LoginScreen() {
 const { signIn } = useAuth()
 
-const [email, setEmail] = useState('manager@restaurant.com')
-const [password, setPassword] = useState('Zaykedar@123')
+const [email, setEmail] = useState('')
+const [password, setPassword] = useState('')
 const [loading, setLoading] = useState(false)
 const [error, setError] = useState('')
 
@@ -13,18 +13,14 @@ async function handleLogin(e: React.FormEvent) {
 e.preventDefault()
 
 
-console.log('BUTTON CLICKED')
-
 setLoading(true)
 setError('')
 
 try {
   await signIn(email, password)
 
-  console.log('LOGIN SUCCESS')
-} catch (err: any) {
-  console.error(err)
-  setError(err.message || 'Failed to sign in')
+} catch {
+  setError('Unable to sign in. Check your email and password.')
 } finally {
   setLoading(false)
 }

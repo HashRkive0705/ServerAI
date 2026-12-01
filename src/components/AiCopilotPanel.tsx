@@ -1,12 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Sparkles, Send, X, ArrowRight, Cpu, Flame, Package } from 'lucide-react';
+import { Sparkles, Send, X, ArrowRight, Cpu, Package } from 'lucide-react';
 import type { InventoryItem, WaitlistItem } from '../types';
 import { answerOperationsQuestion } from '../lib/operationsAssistant';
 
 interface AiCopilotPanelProps {
   onClose: () => void;
   onNavigate: (tab: string) => void;
-  onTriggerSimulateRush: () => void;
   onTriggerProcure: () => void;
   inventory: InventoryItem[];
   tables: { status: string }[];
@@ -16,7 +15,6 @@ interface AiCopilotPanelProps {
 export default function AiCopilotPanel({
   onClose,
   onNavigate,
-  onTriggerSimulateRush,
   onTriggerProcure,
   inventory,
   tables,
@@ -111,18 +109,11 @@ export default function AiCopilotPanel({
           <span className="text-[9px] font-mono text-gray-500 uppercase tracking-wider block">Quick Operations</span>
           <div className="flex gap-1.5 overflow-x-auto custom-scrollbar pb-1">
             <button
-              onClick={onTriggerSimulateRush}
-              className="px-2.5 py-1 bg-[#1C160F] border border-[#3E2F1F] text-[#E6B94F] hover:bg-[#E6B94F] hover:text-[#0A211B] text-[9px] font-mono font-bold rounded-lg cursor-pointer transition-all shrink-0 flex items-center gap-1"
-            >
-              <Flame size={10} />
-              <span>SIMULATE RUSH</span>
-            </button>
-            <button
               onClick={onTriggerProcure}
               className="px-2.5 py-1 bg-[#1B4035] border border-[#285044] text-white hover:bg-white hover:text-black text-[9px] font-mono font-bold rounded-lg cursor-pointer transition-all shrink-0 flex items-center gap-1"
             >
               <Package size={10} />
-              <span>PROCURE STOCKS</span>
+              <span>OPEN INVENTORY</span>
             </button>
           </div>
         </div>

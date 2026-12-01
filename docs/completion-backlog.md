@@ -12,7 +12,7 @@ Random Forest forecasting pipeline under `ml/`.
 | --- | --- | --- | --- | ---: | --- |
 | Critical | Recover cloud work and reconcile contract | Shared | Portal source and SQL reconciled; original cloud ref unavailable | 9 | Obtain original Git bundle only if it contains additional unmerged work |
 | Critical | Fresh metadata and isolated staging | Shared | Reviewed schema-only export rehearsed in PostgreSQL 17 and applied atomically with security candidates on cpcvfaunevrsmxsdlfqa | 0 | Preserve the private archive and the migration run record |
-| Critical | Signup, role and tenant security | Shared | Hosted JWT login, denial of customer promotion and audited manager enrollment passed with synthetic fixtures | 12 | Exercise signup and OTP delivery through a staging provider |
+| Critical | Signup, role and tenant security | Shared | Hosted role checks passed previously. ServerAI rejects customer, missing-venue and stale profile state and directs kitchen users to the kitchen workspace | 12 | Add database-backed multi-branch membership and role-specific API enforcement; exercise signup and OTP |
 | Critical | Shared grants and RLS | Shared | Legacy function privilege changes and direct anonymous grants covered by staging candidate | 12 | Verify hosted recipe RPC, trigger behavior and cross-tenant access with real Auth identities |
 | Critical | Type checks, dependencies and CI | Both apps | ServerAI local checks; Portal advisory and CI pending | 10 | Both pinned revisions pass on a clean runner with reviewed advisory results |
 | High | POS and KDS persistence | ServerAI | POS confirms committed tickets and reuses the same ID on retry. Local database retry passed. An additional hosted retry attempt was blocked before execution by credential-handling and cleanup review | 15 | Verify hosted retries and cross-terminal kitchen updates with a secure fixture runner, then check browser recovery |
@@ -28,11 +28,36 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Reporting and machine learning data | ServerAI | Manager-scoped daily reservation covers CSV implemented | 50 | Verify hosted export and reconcile payment-date and consumption reporting |
 | Medium | Forecasting and model serving | Shared | Loopback serving passed with hosted JWTs. Offline rolling-origin evaluation compares served predictions with last week's covers | 68 | Evaluate approved venue histories and add monitoring |
 | Medium | Recommendations, segmentation and anomalies | ServerAI | Open | 86 | Measured operating thresholds and privacy review |
-| Medium | Grounded assistants | Shared | ServerAI snapshot assistant prioritizes stock alerts and answers combined stock and floor questions. Regression checks cover limited and missing evidence | 33 | Evaluate with operators and extend role-scoped assistance |
-| Low | Full-product acceptance and documentation | Shared | Open | 20 | Complete performance and recovery acceptance |
+| Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
+| Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **625 hours** across both apps
+Estimated remaining engineering effort is **621 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
+
+## Execution checkpoint
+
+Start with database-backed owner and branch membership, scoped staff
+permissions, and audited invitation, suspension and revocation. Finish
+POS and kitchen recovery once role tests define the venue and action
+matrix. Use those identity and ledger contracts for staff reporting and
+provider-independent payment and refund states, then extend Portal
+workflows, venue analytics and intelligence. Finish with two-venue
+browser acceptance, performance and recovery rehearsals, and the release
+readiness report. Keep independent work moving when an external gate is
+unavailable.
+
+The current ServerAI change clears preset login values from an unused
+component, guards workspace admission against profile races, and avoids
+general venue data loads in the kitchen UI. Kitchen navigation is a
+client restriction. Existing database grants still control API access,
+and a narrower kitchen API policy is pending. A preset credential remains
+in Git history; if it corresponds to an active account, its owner must
+rotate it. No historical rewrite was performed.
+
+Open external gates include approved staging SMS, payroll rules and
+review, sandbox payment credentials, live venue history, and approved
+operating thresholds. Portal browser OTP, complete role/branch hosted
+matrix, provider live tests, and final pilot readiness remain pending.
 
 The hosted orders constraint permits Cancelled, and both items and timeline
 are JSONB. Kitchen completion uses a JSONB compare and

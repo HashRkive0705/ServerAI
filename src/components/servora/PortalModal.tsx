@@ -53,13 +53,8 @@ export function PortalModal({
       } else {
         setError('Guest Portal is coming soon.');
       }
-    } catch (err: any) {
-      console.error('Portal sign-in failed:', err);
-
-      setError(
-        err?.message ||
-          'Unable to sign in. Please check your email and password.'
-      );
+    } catch {
+      setError('Unable to sign in. Please check your email and password.');
     } finally {
       setIsLoading(false);
     }

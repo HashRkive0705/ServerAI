@@ -4,7 +4,7 @@ interface HeaderProps {
   userName: string;
   userRole: string;
   onSearch: (query: string) => void;
-  onToggleAiPanel: () => void;
+  onToggleAiPanel?: () => void;
   isAiPanelOpen: boolean;
 }
 
@@ -38,7 +38,7 @@ export default function Header({
         </button>
 
         {/* AI Copilot Sparkles button */}
-        <button
+        {onToggleAiPanel && <button
           onClick={onToggleAiPanel}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono font-bold border transition-all cursor-pointer relative group ${
             isAiPanelOpen 
@@ -53,7 +53,7 @@ export default function Header({
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
             <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
           </span>
-        </button>
+        </button>}
 
         {/* Notifications */}
         <div className="relative group">

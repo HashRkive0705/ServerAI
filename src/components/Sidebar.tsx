@@ -12,8 +12,10 @@ import {
   Plus, 
   Bell
 } from 'lucide-react';
+import { canOpenWorkspaceTab, type StaffRole } from '../lib/workspaceAccess';
 
 interface SidebarProps {
+  role: StaffRole;
   activeTab: string;
   setActiveTab: (tab: string) => void;
   onLogout: () => void;
@@ -22,6 +24,7 @@ interface SidebarProps {
 }
 
 export default function Sidebar({ 
+  role,
   activeTab, 
   setActiveTab, 
   onLogout, 
@@ -49,7 +52,8 @@ export default function Sidebar({
         { id: 'intelligence', name: 'Intelligence Suite', icon: BrainCircuit, premium: true },
       ]
     }
-  ];
+  ].map(group => ({ ...group, items: group.items.filter(item => canOpenWorkspaceTab(role, item.id)) }))
+    .filter(group => group.items.length > 0);
 
   return (
     <aside id="app_sidebar" className="w-16 lg:w-64 bg-[#0A211B] border-r border-[#285044]/80 flex flex-col justify-between h-screen sticky top-0 shrink-0 select-none z-30 transition-all duration-300">
@@ -83,10 +87,7 @@ export default function Sidebar({
                 return (
                   <button
                     key={item.id}
-                    onClick={() => {
-  console.log('SIDEBAR CLICKED:', item.id)
-  setActiveTab(item.id)
-}}
+                    onClick={() => setActiveTab(item.id)}
                     className={`w-full flex items-center justify-center lg:justify-between px-3 py-2.5 rounded-lg text-sm transition-all duration-200 group cursor-pointer ${
                       isActive 
                         ? 'bg-[#16382E] text-white font-medium border-l-2 border-[#E6B94F]' 
@@ -116,14 +117,14 @@ export default function Sidebar({
 
       {/* Bottom Actions */}
       <div className="p-3 lg:p-4 border-t border-[#285044]/40 space-y-3 bg-[#071612]/80">
-        <button
+        {canOpenWorkspaceTab(role, 'orders-new') && <button
           onClick={() => setActiveTab('orders-new')}
           className="w-full bg-[#E6B94F] hover:bg-[#C99B35] text-black font-semibold text-xs font-mono py-2.5 px-3 rounded-lg flex items-center justify-center gap-2 cursor-pointer transition-all shadow-md shadow-[#E6B94F]/5 hover:shadow-lg hover:shadow-[#E6B94F]/10"
           title="New Order"
         >
           <Plus size={14} strokeWidth={3} className="shrink-0" />
           <span className="hidden lg:block">NEW ORDER (POS)</span>
-        </button>
+        </button>}
 
         <button
           onClick={onLogout}

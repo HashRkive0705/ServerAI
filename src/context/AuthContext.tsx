@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react'
+import type { User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 
 type Profile = {
@@ -12,7 +13,7 @@ type Profile = {
 }
 
 type AuthContextType = {
-  user: any
+  user: User | null
   profile: Profile | null
   restaurantId: string | null
   loading: boolean
@@ -23,55 +24,21 @@ type AuthContextType = {
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<any>(null)
-  const [profile, setProfile] = useState<Profile | null>(null)
-  const [loading, setLoading] = useState(true)
-
-  async function loadProfile(userId: string) {
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', userId)
-      .single()
-
-    if (error) {
-      console.error('Failed to load profile:', error)
-      setProfile(null)
-      return
-    }
-
-    setProfile(data)
-  }
+  const [user, setUser] = useState<User | null>(null)
+  const [profileResult, setProfileResult] = useState<{ userId: string; profile: Profile | null } | null>(null)
+  const [sessionReady, setSessionReady] = useState(false)
+  const [profileRevision, setProfileRevision] = useState(0)
+  const userId = user?.id
+  const profile = profileResult?.userId === userId ? profileResult?.profile ?? null : null
+  const loading = !sessionReady || Boolean(userId && profileResult?.userId !== userId)
 
   useEffect(() => {
-    // Restore session on refresh
-    supabase.auth
-      .getSession()
-      .then(async ({ data: { session } }) => {
-        const currentUser = session?.user ?? null
-        setUser(currentUser)
-
-        if (currentUser) {
-          await loadProfile(currentUser.id)
-        }
-      })
-      .catch((err) => {
-        console.error('Failed to get session:', err)
-      })
-      .finally(() => {
-        setLoading(false)
-      })
-
-    // Listen for login/logout changes
-    const {
-      data: listener,
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      const currentUser = session?.user ?? null
-      setUser(currentUser)
-
-      if (!currentUser) {
-        setProfile(null)
-      }
+    // INITIAL_SESSION and subsequent login/logout events use the same source.
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      setUser(session?.user ?? null)
+      if (!session) setProfileResult(null)
+      if (event === 'TOKEN_REFRESHED') setProfileRevision(revision => revision + 1)
+      setSessionReady(true)
     })
 
     return () => {
@@ -79,15 +46,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
-  // Load profile whenever the authenticated user changes
   useEffect(() => {
-    if (!user) {
-      setProfile(null)
-      return
-    }
-
-    loadProfile(user.id)
-  }, [user])
+    if (!userId) return
+    const controller = new AbortController()
+    void (async () => {
+      try {
+        const { data, error } = await supabase.from('profiles')
+          .select('id,restaurant_id,full_name,phone,email,role,avatar_url')
+          .eq('id', userId).abortSignal(controller.signal).single()
+        if (!controller.signal.aborted) {
+          setProfileResult({ userId, profile: error || data?.id !== userId ? null : data as Profile })
+        }
+      } catch {
+        if (!controller.signal.aborted) setProfileResult({ userId, profile: null })
+      }
+    })()
+    return () => controller.abort()
+  }, [userId, profileRevision])
 
   async function signIn(email: string, password: string) {
     const { error } = await supabase.auth.signInWithPassword({
