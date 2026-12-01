@@ -66,6 +66,8 @@ try {
     await migrator.query("SET haysa.environment = 'isolated-staging'")
     await migrator.query(await read('../supabase/staging/serverai-order-consumption.sql'))
     await migrator.query(await read('../supabase/staging/staging-direct-acceptance.sql'))
+    await migrator.query(await read('../supabase/staging/serverai-kitchen-order-access.sql'))
+    await migrator.query(await read('../supabase/staging/staging-kitchen-acceptance.sql'))
     await assert.rejects(migrator.query('SELECT id FROM auth.users'), { code: '42501' })
   } finally {
     await migrator.end()
@@ -244,6 +246,25 @@ try {
   assert.equal(await scalar("SELECT current_stock FROM public.inventory_items WHERE id='item-a'"), '2')
   await admin.query(`BEGIN; ${actor(21)} UPDATE public.orders SET status='Cancelled' WHERE id='stock-race-a'; COMMIT;`)
   assert.equal(await scalar("SELECT current_stock FROM public.inventory_items WHERE id='item-a'"), '10')
+  await admin.query(`
+    INSERT INTO auth.users(id) VALUES ('${id(55)}');
+    UPDATE public.profiles SET restaurant_id='${id(1)}',role='kitchen' WHERE id='${id(55)}';
+    INSERT INTO public.orders(id,restaurant_id,status,items,timeline) VALUES
+    ('kitchen-write-a','${id(1)}','Pending','[{"name":"Soup","quantity":1,"price":10}]','{"received":"12:00"}'),
+    ('kitchen-write-b','${id(2)}','Pending','[{"name":"Soup","quantity":1,"price":10}]','{"received":"12:00"}');`)
+  const kitchenWrite = async statement => {
+    await admin.query(`BEGIN; ${actor(55)}`)
+    try { return await admin.query(statement) }
+    finally { await admin.query('ROLLBACK') }
+  }
+  await assert.rejects(kitchenWrite(`INSERT INTO public.orders(id,restaurant_id,status)
+    VALUES ('kitchen-fake','${id(1)}','Pending')`), /cannot create tickets/)
+  await assert.rejects(kitchenWrite("UPDATE public.orders SET status='Served' WHERE id='kitchen-write-a'"), /mark tickets ready/)
+  await assert.rejects(kitchenWrite("UPDATE public.orders SET items='[{\"name\":\"Soup\",\"quantity\":9,\"price\":10}]' WHERE id='kitchen-write-a'"), /cannot change ticket items/)
+  await assert.rejects(kitchenWrite("UPDATE public.orders SET timeline='{\"received\":\"12:30\"}' WHERE id='kitchen-write-a'"), /only record the ready time/)
+  assert.equal((await kitchenWrite("UPDATE public.orders SET status='Cancelled' WHERE id='kitchen-write-b'")).rowCount, 0)
+  assert.equal((await kitchenWrite(`UPDATE public.orders SET status='Ready', timeline='{"received":"12:00","ready":"12:05"}',
+    items='[{"name":"Soup","quantity":1,"price":10,"completedAt":"12:04"}]' WHERE id='kitchen-write-a'`)).rowCount, 1)
   console.log('Native PostgreSQL booking, seating, receipts, counts and recipe consumption races passed')
 } finally {
   await Promise.allSettled([holder.end(), competitor.end(), admin.end()])

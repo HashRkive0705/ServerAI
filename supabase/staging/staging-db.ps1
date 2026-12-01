@@ -4,6 +4,8 @@ param(
     [ValidateSet('Provision','Configure','Check','History','Rehearse','Apply','Accept')]
     [string] $Action,
     [string] $PoolerHost,
+    [ValidateSet('RecipeStock','KitchenOrders')]
+    [string] $Migration = 'RecipeStock',
     [string] $PsqlPath = (Join-Path $env:TEMP 'haysa-pg17-17.12/pgsql/bin/psql.exe')
 )
 
@@ -106,8 +108,13 @@ function Invoke-StagingSql([string] $Sql) {
     }
 }
 
-function Invoke-RecipeMigration([bool] $Rehearsal) {
-    $name = 'serverai-order-consumption'
+function Invoke-StagingMigration([bool] $Rehearsal) {
+    $name = if ($Migration -eq 'KitchenOrders') { 'serverai-kitchen-order-access' } else { 'serverai-order-consumption' }
+    $catalogMarker = if ($Migration -eq 'KitchenOrders') {
+        "to_regprocedure('haysa_private.guard_kitchen_order_write()')"
+    } else {
+        "to_regclass('haysa_private.order_consumption')"
+    }
     $file = Join-Path $PSScriptRoot ($name + '.sql')
     $bytes = [IO.File]::ReadAllBytes($file)
     # Canonical LF hashing agrees across Git checkout line-ending settings.
@@ -136,10 +143,10 @@ function Invoke-RecipeMigration([bool] $Rehearsal) {
                  WHERE migration_name = '$name' AND sha256 <> '$digest') THEN
         RAISE EXCEPTION 'Migration checksum differs from the applied version';
       END IF;
-      IF to_regclass('haysa_private.order_consumption') IS NOT NULL AND NOT EXISTS (
+      IF $catalogMarker IS NOT NULL AND NOT EXISTS (
         SELECT 1 FROM haysa_staging_ops.migration_history WHERE migration_name = '$name'
       ) THEN
-        RAISE EXCEPTION 'Recipe objects exist without a matching history record';
+        RAISE EXCEPTION 'Migration objects exist without a matching history record';
       END IF;
     END `$preflight`$;
     SELECT NOT EXISTS (SELECT 1 FROM haysa_staging_ops.migration_history WHERE migration_name = '$name') AS apply_recipe \gset
@@ -155,6 +162,9 @@ function Invoke-RecipeMigration([bool] $Rehearsal) {
 }
 
 $acceptance = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'staging-direct-acceptance.sql') -Raw
+if ($Migration -eq 'KitchenOrders') {
+    $acceptance += "`n" + (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'staging-kitchen-acceptance.sql') -Raw)
+}
 $previousPassword = $env:PGPASSWORD
 $previousCa = $env:PGSSLROOTCERT
 $previousOptions = $env:PGOPTIONS
@@ -214,8 +224,8 @@ SET password_encryption = 'scram-sha-256';
     Remove-Item Env:PGHOSTADDR -ErrorAction SilentlyContinue
 
     switch ($Action) {
-        'Rehearse' { Invoke-RecipeMigration $true }
-        'Apply' { Invoke-RecipeMigration $true; Invoke-RecipeMigration $false }
+        'Rehearse' { Invoke-StagingMigration $true }
+        'Apply' { Invoke-StagingMigration $true; Invoke-StagingMigration $false }
         'Accept' { Invoke-StagingSql ("BEGIN READ ONLY;`n$guard`n$acceptance`nROLLBACK;") }
         'History' {
             Invoke-StagingSql @"

@@ -422,6 +422,22 @@ browser rereads stock under tenant RLS. Focus, reconnect, and 30-second
 polling also refresh the snapshot. Use two hosted staff sessions to observe
 an ingredient deduction and reversal without reloading either page.
 
+Apply the kitchen order write guard with
+`staging-db.ps1 -Action Apply -Migration KitchenOrders` after the recipe
+migration. The runner checks the authenticated project and role, rehearses
+the change with rollback, and verifies the trigger and direct function
+permissions before commit. A kitchen account may mark active lines
+complete and record the Ready transition while the existing tenant
+policies continue to filter orders. Creating or cancelling tickets and
+overwriting prices, quantities or payment details requires a non-kitchen
+role. For a reviewed staging rollback, remove the trigger and function
+together with a compensating migration and preserve the migration record.
+Staging accepted the migration after a rollback rehearsal. A separate
+rollback-only SQL acceptance check created two synthetic venues and a
+disabled kitchen identity. The same-venue Ready transition succeeded,
+the price change was denied, and the other venue's write affected zero
+rows. No fixture rows persisted. Hosted browser acceptance remains open.
+
 To evaluate forecasts offline, run
 `python server/forecast/backtest_covers.py <daily-covers.csv> --days 14`
 with the pinned Python environment. Export at least 98 consecutive daily
