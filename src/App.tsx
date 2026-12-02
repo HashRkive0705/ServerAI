@@ -1178,8 +1178,18 @@ useEffect(() => {
     } : item))
   }
 
-  const handleReceivePurchase = async (purchaseId: string, quantity: number, requestId: string) => {
+  const handleReceivePurchase = async (purchaseId: string, quantity: number, requestId: string, lot?: { code: string; expires: string | null }) => {
     if (!restaurantId) throw new Error('Restaurant membership required.')
+    if (lot) {
+      const { error } = await supabase.rpc('serverai_receive_delivery_lot', {
+        p_restaurant: restaurantId, p_purchase: purchaseId, p_quantity: quantity,
+        p_request: requestId, p_code: lot.code, p_expires: lot.expires
+      })
+      if (error) throw new Error('Lot receipt could not be confirmed. Check the lot, expiry and remaining quantity before retrying.')
+      setPurchaseQueueRevision(revision => revision + 1)
+      void refreshInventory.current?.()
+      return
+    }
     const { data, error } = await supabase.rpc('serverai_receive_purchase_delivery', {
       p_restaurant_id: restaurantId, p_purchase_id: purchaseId, p_quantity: quantity, p_request_id: requestId
     }).single<{ id: string; current_stock: number; min_stock: number; status: InventoryItem['status']; remaining_quantity: number }>()

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { InventoryItem, PendingPurchase } from '../types'
 import InventoryReconciliation from './InventoryReconciliation'
+import InventoryLots from './InventoryLots'
 
 interface InventoryScreenProps {
   inventory: InventoryItem[]
@@ -33,7 +34,7 @@ interface InventoryScreenProps {
   assetValue: number
 
   purchases: PendingPurchase[]
-  onReceivePurchase?: (id: string, quantity: number, requestId: string) => Promise<void>
+  onReceivePurchase?: (id: string, quantity: number, requestId: string, lot?: { code: string; expires: string | null }) => Promise<void>
   onConfirmDeliveryDate?: (id: string, date: string) => Promise<void>
   onReconcileStock?: (itemId: string, expected: number, counted: number, note: string, requestId: string) => Promise<void>
 }
@@ -50,6 +51,9 @@ export default function InventoryScreen({
   onReconcileStock
 }: InventoryScreenProps) {
   const [countItem, setCountItem] = useState('')
+  const [lotCodes, setLotCodes] = useState<Record<string, string>>({})
+  const [lotExpiries, setLotExpiries] = useState<Record<string, string>>({})
+  const [lotRevision, setLotRevision] = useState(0)
   const [count, setCount] = useState('')
   const [countNote, setCountNote] = useState('')
   const [countResult, setCountResult] = useState('')
@@ -270,14 +274,23 @@ export default function InventoryScreen({
 
   async function receivePurchase(id: string, quantity: number) {
     if (!onReceivePurchase) return
-    const key = JSON.stringify([id, quantity])
+    const code = lotCodes[id]?.trim()
+    const expires = lotExpiries[id] || null
+    if (expires && !code) {
+      setReceiptError('Enter the supplier lot code with its expiry date.')
+      return
+    }
+    const key = JSON.stringify([id, quantity, code, expires])
     const requestId = deliveryRequests.current.get(key) ?? crypto.randomUUID()
     deliveryRequests.current.set(key, requestId)
     setReceiving(id)
     setReceiptError('')
     try {
-      await onReceivePurchase(id, quantity, requestId)
+      await onReceivePurchase(id, quantity, requestId, code ? { code, expires } : undefined)
       deliveryRequests.current.delete(key)
+      setLotRevision(revision => revision + 1)
+      setLotCodes(previous => ({ ...previous, [id]: '' }))
+      setLotExpiries(previous => ({ ...previous, [id]: '' }))
       setDeliveryQuantities(previous => {
         const next = { ...previous }
         delete next[id]
@@ -421,7 +434,7 @@ export default function InventoryScreen({
                   <button disabled={confirmingDelivery} className="rounded border border-[#285044] px-2 py-1 text-[#E6B94F]">Confirm date</button>
                 </form>}
                 {onReceivePurchase && (
-                  <form className="flex items-center gap-2" onSubmit={event => {
+                  <form className="flex flex-wrap items-center gap-2" onSubmit={event => {
                     event.preventDefault()
                     void receivePurchase(purchase.id, Number(deliveryQuantities[purchase.id] ?? purchase.quantity))
                   }}>
@@ -432,6 +445,16 @@ export default function InventoryScreen({
                         value={deliveryQuantities[purchase.id] ?? purchase.quantity}
                         disabled={receiving !== null}
                         onChange={event => setDeliveryQuantities(previous => ({ ...previous, [purchase.id]: event.target.value }))} />
+                    </label>
+                    <label className="flex items-center gap-1">Lot code
+                      <input value={lotCodes[purchase.id] ?? ''} maxLength={120} disabled={receiving !== null}
+                        onChange={event => setLotCodes(previous => ({ ...previous, [purchase.id]: event.target.value }))}
+                        className="w-24 rounded border border-[#285044] bg-[#081A15] p-1" placeholder="If available" />
+                    </label>
+                    <label className="flex items-center gap-1">Expiry
+                      <input type="date" value={lotExpiries[purchase.id] ?? ''} disabled={receiving !== null}
+                        onChange={event => setLotExpiries(previous => ({ ...previous, [purchase.id]: event.target.value }))}
+                        className="rounded border border-[#285044] bg-[#081A15] p-1" />
                     </label>
                     <button disabled={receiving !== null || Number(deliveryQuantities[purchase.id] ?? purchase.quantity) <= 0}
                       className="rounded border border-[#285044] px-3 py-1 text-[#E6B94F]">
@@ -448,6 +471,7 @@ export default function InventoryScreen({
       )}
 
       {reportRestaurantId && <InventoryReconciliation restaurantId={reportRestaurantId} />}
+      {reportRestaurantId && <InventoryLots restaurantId={reportRestaurantId} inventory={inventory} revision={lotRevision} />}
 
       {onReconcileStock && inventory.length > 0 && (
         <details className="rounded-xl border border-[#285044] bg-[#123127] p-4">

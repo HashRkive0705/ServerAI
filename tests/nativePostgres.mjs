@@ -416,6 +416,47 @@ try {
   assert.equal(await scalar(`SELECT count(*) FROM public.purchase_orders WHERE planning_request_id='${id(92)}'`),'1')
   await withActor(21, `SELECT public.serverai_receive_purchase_delivery('${id(1)}','${placed}',4,'${id(93)}')`)
   assert.equal(await scalar("SELECT current_stock FROM public.inventory_items WHERE id='planning-item'"), '6')
+  await admin.query(await read('../supabase/staging/serverai-stock-lots.sql'))
+  const takeLot = (request, code, days) => `SELECT public.serverai_receive_delivery_lot(
+    '${id(1)}','${placed}',3,'${id(request)}','${code}',(now() AT TIME ZONE 'UTC')::date+${days})`
+  await assert.rejects(withActor(22, takeLot(94,'short',2)), /Manager required/)
+  await withActor(21, takeLot(94,'short',2))
+  await withActor(21, takeLot(94,'short',2))
+  await assert.rejects(withActor(21, takeLot(94,'changed',2)), /already used/)
+  await withActor(21, takeLot(95,'long',5))
+  assert.equal(await scalar("SELECT current_stock FROM public.inventory_items WHERE id='planning-item'"), '12')
+  const lots = `SELECT * FROM public.serverai_inventory_lots('${id(1)}','planning-item')`
+  await assert.rejects(withActor(55, lots), /manager membership/)
+  const initial = (await withActor(21, lots)).rows
+  assert.deepEqual(initial.map(row => [row.lot_code, Number(row.quantity)]), [['short',3],['long',3]])
+  const spoil = `SELECT public.serverai_record_lot_spoilage('${id(1)}','planning-item',
+    '${initial[0].id}',1,'Damaged package','${id(96)}')`
+  await withActor(21, spoil)
+  await withActor(21, spoil)
+  assert.equal(await scalar("SELECT current_stock FROM public.inventory_items WHERE id='planning-item'"), '11')
+  await admin.query(`
+    UPDATE public.inventory_items SET current_stock=8 WHERE id='planning-item';
+    INSERT INTO public.inventory_movements(id,restaurant_id,inventory_item_id,order_id,quantity_change,reason)
+      VALUES('${id(97)}','${id(1)}','planning-item','planning-history-1',-3,'Order recipe consumption');
+  `)
+  assert.deepEqual((await withActor(21, lots)).rows.map(row => [row.lot_code, Number(row.quantity)]), [['long',2]])
+  await admin.query(`UPDATE haysa_private.order_consumption SET consumed_movement_id='${id(97)}' WHERE order_id='planning-history-1';
+    UPDATE public.inventory_items SET current_stock=11 WHERE id='planning-item';
+    INSERT INTO public.inventory_movements(id,restaurant_id,inventory_item_id,order_id,quantity_change,reason)
+      VALUES('${id(98)}','${id(1)}','planning-item','planning-history-1',3,'Order recipe reversal');
+    UPDATE haysa_private.inventory_lots SET expires_on=(now() AT TIME ZONE 'UTC')::date-1 WHERE id='${initial[0].id}';
+  `)
+  assert.deepEqual((await withActor(21, lots)).rows.map(row => [row.lot_code, Number(row.quantity), row.expired]),
+    [['short',2,true],['long',3,false]])
+  assert.equal((await plan(21)).expired_stock, 2)
+  const history = `SELECT * FROM public.serverai_inventory_lot_history('${id(1)}','planning-item')`
+  assert.ok((await withActor(21, history)).rows.some(row => row.reason === 'Lot spoilage' && row.note === 'Damaged package'))
+  await assert.rejects(withActor(22, history), /manager membership/)
+  await assert.rejects(admin.query(`BEGIN; UPDATE public.inventory_items SET current_stock=1 WHERE id='planning-item';
+    INSERT INTO public.inventory_movements(restaurant_id,inventory_item_id,quantity_change,reason)
+    VALUES('${id(1)}','planning-item',-10,'Order recipe consumption'); COMMIT;`), /Unexpired stock/)
+  await admin.query('ROLLBACK')
+  assert.equal(await scalar("SELECT current_stock FROM public.inventory_items WHERE id='planning-item'"), '11')
   console.log('Native PostgreSQL owner branches, staff lifecycle, and tenant isolation passed')
   console.log('Native PostgreSQL booking, seating, receipts, counts and recipe consumption races passed')
 } finally {
