@@ -508,6 +508,29 @@ try {
   await assert.rejects(withActor(22,insight),/manager membership/)
   await assert.rejects(withActor(55,insight),/manager membership/)
   await assert.rejects(withActor(11,insight),/manager membership/)
+  await admin.query(await read('../supabase/staging/serverai-loyalty-vouchers.sql'))
+  await admin.query(`
+    UPDATE haysa_private.loyalty_policy SET enabled=true WHERE singleton;
+    INSERT INTO public.reservations(id,restaurant_id,customer_id,guest_name,status)
+      VALUES ('voucher-award','${id(1)}','${id(11)}','Synthetic','Completed');
+    INSERT INTO public.customer_loyalty_ledger(customer_id,reservation_id,points)
+      VALUES ('${id(11)}','voucher-award',75) ON CONFLICT(reservation_id) DO UPDATE SET points=75;
+    INSERT INTO haysa_private.loyalty_reward_offers(id,restaurant_id,title,points,enabled,expires_at)
+      VALUES ('${id(170)}','${id(1)}','Synthetic offer',50,true,now()+interval '1 day'),
+             ('${id(171)}','${id(1)}','Expired offer',1,true,now()-interval '1 day');
+  `)
+  const issue = (offer, request) => `SELECT public.customer_portal_issue_voucher('${id(offer)}','${id(request)}') AS code`
+  const code = (await withActor(11,issue(170,172))).rows[0].code
+  assert.equal((await withActor(11,issue(170,172))).rows[0].code,code)
+  assert.equal((await withActor(11,issue(170,173))).rows[0].code,code)
+  await assert.rejects(withActor(11,issue(171,174)),/Offer unavailable/)
+  await assert.rejects(withActor(12,issue(170,174)),/Insufficient points/)
+  assert.deepEqual((await withActor(12,'SELECT public.customer_portal_vouchers() AS report')).rows[0].report.vouchers,[])
+  const honor = venue => `SELECT public.serverai_honor_voucher('${id(venue)}','${code}') AS state`
+  await assert.rejects(withActor(22,honor(2)),/Voucher unavailable/)
+  await assert.rejects(withActor(55,honor(1)),/manager membership/)
+  assert.equal((await withActor(21,honor(1))).rows[0].state,'used')
+  assert.equal((await withActor(21,honor(1))).rows[0].state,'already_used')
   console.log('Native PostgreSQL owner branches, staff lifecycle, and tenant isolation passed')
   console.log('Native PostgreSQL booking, seating, receipts, counts and recipe consumption races passed')
 } finally {

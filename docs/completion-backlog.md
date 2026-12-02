@@ -23,7 +23,7 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Staff lifecycle and payroll | ServerAI | Owners and managers can configure the attendance time zone, export historical date ranges and close overnight shifts against their start date | 34 | Browser validation, legacy staff transition, concurrent shift starts, reporting corrections and approved payroll rules |
 | Medium | Procurement and recipe consumption | ServerAI | Hosted recipe deduction, shortfall protection, retries, reversal, tenant isolation, reconciliation and CSV passed. Synthetic fixtures removed | 0 | Preserve staged evidence and reconcile legacy orders under the venue stock work |
 | Medium | Payments and refunds | Shared | External dependency | 30 | Provider sandbox, business rules and reconciled ledger |
-| Medium | Messaging, loyalty and reviews | Portal | Removed unreachable simulated redemption actions. Existing loyalty history remains server-backed | 65 | Verified delivery, real redemption and moderation |
+| Medium | Messaging, loyalty and reviews | Shared | Verified staging voucher issuance, points debit, private wallet and one-time venue honor. Portal and ServerAI interfaces implemented | 59 | Approve offers and refund rules, complete browser acceptance, and verify notification delivery and review moderation |
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |
 | Medium | Reporting and machine learning data | ServerAI | Manager-scoped daily reservation covers CSV implemented | 50 | Verify hosted export and reconcile payment-date and consumption reporting |
 | Medium | Forecasting and model serving | Shared | Forecast request logs distinguish insufficient evidence, worker contention and model failures. Input fingerprint and holdout metrics remain available | 60 | Evaluate approved venue histories, configure alerts and drift thresholds, and assess order-level demand |
@@ -31,10 +31,22 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **558 hours** across both apps
+Estimated remaining engineering effort is **552 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
+
+The starting ServerAI and Portal development CI runs passed. Staging
+migration `haysa_loyalty_vouchers` adds operator-configured offers, a
+spendable balance separate from lifetime earned points, private vouchers,
+and a venue manager redemption record. Customers can issue at most one
+voucher per offer. Issuance serializes by customer and use locks the
+voucher row. Customer and manager interfaces use separate scoped RPCs.
+The [hosted rollback check](../tests/hostedLoyaltyVouchers.sql) verified
+insufficient points, expired offers, private listings, foreign-venue
+denial, issuance retries and one-time use. No active offers were seeded.
+Commercial refund rules, offer configuration UI, and real browser
+acceptance remain open.
 
 Staging migration `haysa_venue_insights` adds manager-only aggregate
 reservation cohorts and physical count discrepancies. Cohorts use the

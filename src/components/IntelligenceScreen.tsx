@@ -3,6 +3,7 @@ import type { InventoryItem, Reservation } from '../types'
 import CoversForecast from './CoversForecast'
 import IngredientDemand from './IngredientDemand'
 import VenueInsights from './VenueInsights'
+import VoucherDesk from './VoucherDesk'
 
 export default function IntelligenceScreen({ inventory, reservations, forecastRestaurantId, onOpenInventory, onPurchaseCreated }: {
   inventory: InventoryItem[]
@@ -47,6 +48,7 @@ export default function IntelligenceScreen({ inventory, reservations, forecastRe
       {forecastRestaurantId && <CoversForecast key={forecastRestaurantId} restaurantId={forecastRestaurantId} />}
       {forecastRestaurantId && <IngredientDemand key={`ingredient-${forecastRestaurantId}`} restaurantId={forecastRestaurantId} inventory={inventory} onPurchaseCreated={onPurchaseCreated} />}
       {forecastRestaurantId && <VenueInsights key={`insights-${forecastRestaurantId}`} restaurantId={forecastRestaurantId} onOpenInventory={onOpenInventory} />}
+      {forecastRestaurantId && <VoucherDesk key={`vouchers-${forecastRestaurantId}`} restaurantId={forecastRestaurantId} />}
     </section>
   )
 }
