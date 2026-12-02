@@ -67,6 +67,23 @@ export default function VerifiedGuestVisits({ restaurantId, guestId }: { restaur
     }
   }
 
+  async function withdraw() {
+    if (pending || !requestCode) return
+    setPending(true)
+    setMessage('')
+    try {
+      const { data, error } = await supabase.rpc('serverai_end_guest_identity', { p_link: requestCode })
+      if (error || data !== true) throw new Error('Withdrawal was not confirmed')
+      setRequestCode('')
+      setRevision(value => value + 1)
+      setMessage('Sharing request withdrawn.')
+    } catch {
+      setMessage('Could not withdraw the request. Check your venue access and try again.')
+    } finally {
+      setPending(false)
+    }
+  }
+
   return <section className="space-y-2 border-t border-[#285044] pt-4 text-sm">
     <h5 className="font-medium">Verified reservation visits</h5>
     <button type="button" className="text-[#E6B94F]" onClick={() => {
@@ -88,6 +105,9 @@ export default function VerifiedGuestVisits({ restaurantId, guestId }: { restaur
       <button type="submit" disabled={pending} className="text-[#E6B94F]">Create consent request</button>
     </form>}
     {requestCode && <p role="status" className="break-all">Give this request code to the customer to review in their Portal profile. {requestCode}</p>}
-    {message && <p role="alert">{message}</p>}
+    {requestCode && <button type="button" disabled={pending} className="text-[#E6B94F]" onClick={() => void withdraw()}>
+      End sharing request
+    </button>}
+    {message && <p role="status">{message}</p>}
   </section>
 }

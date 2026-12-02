@@ -53,6 +53,23 @@ test('sandbox adapter verifies before forwarding, preserves retry identity and w
   assert.deepEqual(await ingest(packet('merchant-a')), { acknowledged: false, reason: 'ledger_rejected' })
 })
 
+test('an uncertain delivery without an exact ledger receipt remains retryable', async () => {
+  const queries: string[] = []
+  const ingest = createSandboxPaymentIngestion({
+    adapter: {
+      mode: 'sandbox', provider: settled.provider, merchantId: settled.merchantId,
+      verify: () => ({ evidence: { ...settled, eventId: 'event-01' }, bodySha256: 'e'.repeat(64) })
+    },
+    query: async (sql: string) => {
+      queries.push(sql)
+      if (queries.length === 1) throw Object.assign(new Error('unknown commit'), { code: '08006' })
+      return { rows: [{ outcome: null }] }
+    }
+  })
+  assert.deepEqual(await ingest({}), { acknowledged: false, reason: 'ledger_unavailable' })
+  assert.match(queries[1], /sandbox_payment_event_receipt/)
+})
+
 test('sandbox evidence must match the persisted provider, merchant, currency and amount', () => {
   assert.equal(reconcileSandboxPayment(settled, settled), 'paid')
   assert.equal(reconcileSandboxPayment(settled, { ...settled, mode: 'live' }), 'wrong_environment')

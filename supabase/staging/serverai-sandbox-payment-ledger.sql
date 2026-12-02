@@ -95,4 +95,21 @@ REVOKE ALL ON FUNCTION haysa_private.record_sandbox_payment_event(
 GRANT EXECUTE ON FUNCTION haysa_private.record_sandbox_payment_event(
   text,text,text,text,text,text,text,bigint,text,bigint
 ) TO haysa_payment_worker;
+
+-- A trusted adapter can reconcile a lost acknowledgment without exposing
+-- payment rows or acknowledging an event whose original bytes differ.
+CREATE FUNCTION haysa_private.sandbox_payment_event_receipt(
+  p_provider text,p_merchant text,p_provider_payment text,p_event text,p_hash text
+) RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
+  SELECT event.result
+  FROM haysa_private.sandbox_payment_events event
+  JOIN haysa_private.sandbox_payments payment ON payment.id=event.payment_id
+  WHERE event.provider=p_provider AND event.merchant_id=p_merchant AND event.event_id=p_event
+    AND payment.provider=p_provider AND payment.merchant_id=p_merchant
+    AND payment.provider_payment_id=p_provider_payment AND event.body_sha256=p_hash;
+$$;
+REVOKE ALL ON FUNCTION haysa_private.sandbox_payment_event_receipt(text,text,text,text,text)
+  FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION haysa_private.sandbox_payment_event_receipt(text,text,text,text,text)
+  TO haysa_payment_worker;
 COMMIT;

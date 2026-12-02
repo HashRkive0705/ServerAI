@@ -146,7 +146,7 @@ try {
         !Array.isArray(exported.reservations) || !Array.isArray(exported.notifications) ||
         JSON.stringify(exported).includes('00000000-0000-0000-0000-000000000012')) throw new Error('Unexpected synthetic account export')
     stage = 'Synthetic Portal guest identity consent'
-    const consentCode = '00000000-0000-0000-0000-000000000099'
+    let consentCode = '00000000-0000-0000-0000-000000000099'
     let revoked = false
     let approved = false
     for (const [rpc, reply] of [
@@ -190,6 +190,15 @@ try {
     await page.getByText('Venue access removed.', { exact: true }).waitFor()
     await page.getByText('No current sharing requests.').waitFor()
     if (!approved || !revoked) throw new Error('Consent actions did not complete')
+    consentCode = '00000000-0000-0000-0000-000000000097'
+    approved = false
+    revoked = false
+    await page.getByRole('button', { name: 'Refresh sharing requests' }).click()
+    await page.getByRole('button', { name: 'Synthetic Consent Venue — Review sharing request' }).click()
+    await page.getByRole('button', { name: 'Decline sharing request' }).click()
+    await page.getByText('Sharing request declined.').waitFor()
+    await page.getByText('No current sharing requests.').waitFor()
+    if (approved || !revoked) throw new Error('Pending sharing request was not declined')
     await page.getByRole('button', { name: 'Sign out', exact: true }).click()
     await page.goto(portalOrigin + '/portal/profile')
     await page.getByRole('button', { name: 'Sign in', exact: true }).first().waitFor()

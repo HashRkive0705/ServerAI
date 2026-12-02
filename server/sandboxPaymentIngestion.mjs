@@ -1,7 +1,10 @@
 const retryable = new Set(['40001', '40P01'])
+const connectionErrors = new Set(['ECONNRESET', 'EPIPE', 'ETIMEDOUT', '57P01'])
 const ledgerSql = `SELECT haysa_private.record_sandbox_payment_event(
   $1,$2,$3,$4,$5,$6,$7,$8,$9,$10
 ) AS outcome`
+const receiptSql = 'SELECT haysa_private.sandbox_payment_event_receipt($1,$2,$3,$4,$5) AS outcome'
+const recorded = new Set(['pending', 'failed', 'paid', 'partially_refunded', 'refunded', 'stale_evidence'])
 
 // The process supplies a fixed sandbox adapter and an autocommit, ledger-only connection.
 // A delivery is acknowledged only once the database statement has succeeded.
@@ -36,13 +39,23 @@ export function createSandboxPaymentIngestion({ adapter, query }) {
       try {
         const result = await query(ledgerSql, params)
         const outcome = result.rows[0]?.outcome
-        if (!['pending', 'failed', 'paid', 'partially_refunded', 'refunded', 'duplicate', 'stale_evidence'].includes(outcome)) {
+        if (outcome !== 'duplicate' && !recorded.has(outcome)) {
           return { acknowledged: false, reason: 'ledger_unavailable' }
         }
         return { acknowledged: true, outcome }
       } catch (error) {
         if (error?.code === '22023' || error?.code === '23505') {
           return { acknowledged: false, reason: 'ledger_rejected' }
+        }
+        if (typeof error?.code === 'string' && (error.code.startsWith('08') || connectionErrors.has(error.code))) {
+          try {
+            const receipt = await query(receiptSql, [adapter.provider, adapter.merchantId,
+              providerPaymentId, eventId, verified.bodySha256])
+            if (recorded.has(receipt.rows[0]?.outcome)) return { acknowledged: true, outcome: 'duplicate' }
+          } catch {
+            // The sender can retry the original signed delivery.
+          }
+          break
         }
         if (!retryable.has(error?.code)) break
       }

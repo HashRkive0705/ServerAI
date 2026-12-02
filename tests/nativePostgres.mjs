@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { Client } from 'pg'
-import { createHmac, randomBytes } from 'node:crypto'
+import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { createMockPaymentAdapter } from '../server/mockPaymentWebhook.mjs'
 import { createSandboxPaymentRouter } from '../server/sandboxPaymentRouter.mjs'
 
@@ -555,6 +555,14 @@ try {
   const replacement = (await withActor(21,guestLink(1,'guest-a','cohort-repeat'))).rows[0].link
   assert.notEqual(replacement, expiredLink)
   assert.equal(await scalar(`SELECT ended_by::text FROM haysa_private.guest_identity_links WHERE id='${expiredLink}'`),id(21))
+  const endRequest = candidate => `SELECT public.serverai_end_guest_identity('${candidate}')`
+  await assert.rejects(withActor(22,endRequest(replacement)), /Guest link unavailable/)
+  await withActor(21,endRequest(replacement))
+  assert.equal(await scalar(`SELECT ended_by::text FROM haysa_private.guest_identity_links WHERE id='${replacement}'`),id(21))
+  const declined = (await withActor(21,guestLink(1,'guest-a','cohort-repeat'))).rows[0].link
+  await withActor(165,endRequest(declined))
+  assert.equal(await scalar(`SELECT ended_by::text FROM haysa_private.guest_identity_links WHERE id='${declined}'`),id(165))
+  assert.equal(await scalar(`SELECT approved_at IS NULL FROM haysa_private.guest_identity_links WHERE id='${declined}'`),true)
   await admin.query(await read('../supabase/staging/serverai-sandbox-payment-ledger.sql'))
   const paymentRole = 'haysa_payment_worker'
   assert.equal(await scalar("SELECT has_table_privilege('authenticated','haysa_private.sandbox_payment_events','SELECT')"),false)
@@ -628,7 +636,19 @@ try {
     assert.equal((await routePayment(deliveryRequest(signature, 'foreign'))).status,404)
     assert.equal((await routePayment(deliveryRequest(signature, 'merchant-a', Buffer.alloc(16_385)))).status,413)
     assert.equal((await routePayment(deliveryRequest('0'.repeat(64)))).status,401)
-    assert.equal((await routePayment(deliveryRequest(signature))).status,503)
+    const reconciled = await routePayment(deliveryRequest(signature))
+    assert.equal(reconciled.status,200)
+    assert.deepEqual(await reconciled.json(),{code:'duplicate'})
+    const receipt = async (merchant, payment, digest) => (await holder.query(
+      "SELECT haysa_private.sandbox_payment_event_receipt('mock',$1,$2,'signed',$3) AS outcome",
+      [merchant,payment,digest]
+    )).rows[0].outcome
+    const digest = createHash('sha256').update(body).digest('hex')
+    assert.equal(await receipt('merchant-a','payment-signed',digest),'paid')
+    assert.equal(await receipt('merchant-b','payment-signed',digest),null)
+    assert.equal(await receipt('merchant-a','payment-one',digest),null)
+    assert.equal(await receipt('merchant-a','payment-signed','0'.repeat(64)),null)
+    assert.equal(await scalar("SELECT has_function_privilege('authenticated','haysa_private.sandbox_payment_event_receipt(text,text,text,text,text)','EXECUTE')"),false)
     const recovered = await routePayment(deliveryRequest(signature))
     assert.equal(recovered.status,200)
     assert.deepEqual(await recovered.json(),{ code:'duplicate' })
