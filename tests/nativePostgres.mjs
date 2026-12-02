@@ -604,6 +604,40 @@ try {
   assert.equal(reviews.length,1)
   assert.deepEqual(reviews[0].evidence,coverCheck)
   assert.equal(reviews[0].resolution,'Synthetic note')
+  await admin.query(await read('../supabase/staging/serverai-anomaly-monitoring.sql'))
+  await admin.query(`INSERT INTO haysa_private.anomaly_monitor_routes VALUES ('postgres','${id(1)}');
+    ALTER TABLE haysa_private.manager_anomaly_notifications ADD CONSTRAINT synthetic_failure CHECK (published_at<'2000-01-01');`)
+  const runTick = async () => {
+    await admin.query('BEGIN; SET LOCAL ROLE haysa_anomaly_worker')
+    try {
+      const result = await admin.query('SELECT haysa_private.run_anomaly_monitor_tick(20) AS states')
+      await admin.query('COMMIT')
+      return result.rows[0].states
+    } catch (error) {
+      await admin.query('ROLLBACK')
+      throw error
+    }
+  }
+  assert.equal(await scalar("SELECT has_function_privilege('authenticated','haysa_private.run_anomaly_monitor_tick(integer)','EXECUTE')"),false)
+  assert.deepEqual(await runTick(),['retry'])
+  assert.deepEqual(await runTick(),[])
+  assert.equal(await scalar('SELECT count(*) FROM haysa_private.manager_anomaly_notifications'),'0')
+  await admin.query(`ALTER TABLE haysa_private.manager_anomaly_notifications DROP CONSTRAINT synthetic_failure;
+    UPDATE haysa_private.anomaly_monitor_runs SET next_attempt_at=clock_timestamp();`)
+  assert.deepEqual(await runTick(),['complete'])
+  assert.deepEqual(await runTick(),[])
+  assert.equal(await scalar('SELECT attempts FROM haysa_private.anomaly_monitor_runs'),2)
+  const inbox = `SELECT public.serverai_manager_anomaly_inbox('${id(1)}') AS inbox`
+  const anomalyNotifications = (await withActor(21,inbox)).rows[0].inbox
+  assert.equal(anomalyNotifications.length,1)
+  assert.equal(anomalyNotifications[0].state,'unread')
+  assert.deepEqual(anomalyNotifications[0].evidence,coverCheck)
+  const markRead = `SELECT public.serverai_read_manager_anomaly('${id(1)}','${anomalyNotifications[0].id}')`
+  await assert.rejects(withActor(22,markRead),/manager membership/)
+  await withActor(21,markRead)
+  await withActor(21,markRead)
+  assert.equal((await withActor(21,inbox)).rows[0].inbox[0].state,'read')
+  assert.equal((await withActor(56,inbox)).rows[0].inbox[0].state,'unread')
   console.log('Native PostgreSQL owner branches, staff lifecycle, and tenant isolation passed')
   console.log('Native PostgreSQL booking, seating, receipts, counts and recipe consumption races passed')
 } finally {

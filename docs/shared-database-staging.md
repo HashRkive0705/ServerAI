@@ -271,6 +271,23 @@ separate acceptance.
 
 ## HAYSA-Staging integration
 
+### In-app anomaly monitor
+
+Keep the runner disabled until a staging operator provisions an approved
+worker login and binds each intended venue in
+`haysa_private.anomaly_monitor_routes`. The login inherits
+`haysa_anomaly_worker` and has no direct table grants. Configure its
+staging pooler host, login, private password and verified CA through
+`PGHOST`, `PGUSER`, `PGPASSWORD` and `PGSSLROOTCERT` in the worker
+process. After approval, run `node server/startAnomalyMonitor.mjs` from
+the development install with `HAYSA_ANOMALY_MONITOR_ENABLED=1`.
+
+The worker verifies staging identity before each bounded tick. It records
+one run per venue and completed covers date and retries failed work with
+backoff. Five failures move a run to attention. Only in-app manager
+notifications are generated. Schedule activation and long-term retention
+still need operational approval.
+
 ### Supplier dispatch
 
 The Inventory screen lets managers queue a confirmed purchase and inspect

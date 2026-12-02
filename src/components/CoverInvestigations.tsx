@@ -9,9 +9,10 @@ type Investigation = {
   resolution: string | null
 }
 
-export default function CoverInvestigations({ restaurantId, anomalyDay }: {
+export default function CoverInvestigations({ restaurantId, anomalyDay, inboxRevision }: {
   restaurantId: string
   anomalyDay?: string
+  inboxRevision: number
 }) {
   const [rows, setRows] = useState<Investigation[] | null>(null)
   const [selected, setSelected] = useState('')
@@ -29,7 +30,7 @@ export default function CoverInvestigations({ restaurantId, anomalyDay }: {
         else setRows(data)
       }, () => { if (!controller.signal.aborted) setMessage('Could not load investigations.') })
     return () => controller.abort()
-  }, [restaurantId, revision])
+  }, [restaurantId, revision, inboxRevision])
 
   async function save(name: string, args: Record<string, unknown>) {
     setBusy(true)

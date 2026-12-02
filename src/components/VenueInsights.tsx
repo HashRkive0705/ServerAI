@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import CoverInvestigations from './CoverInvestigations'
+import AnomalyInbox from './AnomalyInbox'
 
 const cohorts = [
   ['recent_single', 'One recorded visit, active in the last 30 days'],
@@ -28,6 +29,7 @@ export default function VenueInsights({ restaurantId, onOpenInventory }: { resta
   const [revision, setRevision] = useState(0)
   const [covers, setCovers] = useState<CoverCheck | null>(null)
   const [coversFailed, setCoversFailed] = useState(false)
+  const [inboxRevision, setInboxRevision] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
     void supabase.rpc('serverai_venue_insights', { p_restaurant: restaurantId })
@@ -67,7 +69,9 @@ export default function VenueInsights({ restaurantId, onOpenInventory }: { resta
         Recorded covers were {covers.status} the usual range. Review booking completion and service changes for that day.
       </p>}
     </div>
-    <CoverInvestigations restaurantId={restaurantId} anomalyDay={covers?.status === 'above' || covers?.status === 'below' ? covers.date : undefined} />
+    <CoverInvestigations restaurantId={restaurantId} inboxRevision={inboxRevision}
+      anomalyDay={covers?.status === 'above' || covers?.status === 'below' ? covers.date : undefined} />
+    <AnomalyInbox restaurantId={restaurantId} onInvestigationOpened={() => setInboxRevision(value => value + 1)} />
     {data && <>
       <div>
         <h4 className="font-medium">Reservation customer groups</h4>
