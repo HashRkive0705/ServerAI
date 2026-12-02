@@ -65,6 +65,14 @@ try {
     await Promise.all([rejected, page.getByRole('button', { name: /Verify & Continue/ }).click()])
     await page.getByRole('alert').filter({ hasText: /expired|invalid/i }).waitFor()
     if (await page.getByText('Where are you dining?').count() !== 0) throw new Error('Invalid code unlocked onboarding')
+    stage = 'Synthetic Portal verification throttling'
+    await page.route(syntheticApi + '/auth/v1/verify', route => route.fulfill({
+      status: 429, headers: { 'access-control-allow-origin': portalOrigin },
+      json: { code: 'over_request_rate_limit', msg: 'Synthetic rate limit' }
+    }), { times: 1 })
+    await page.getByRole('button', { name: /Verify & Continue/ }).click()
+    await page.getByRole('alert').filter({ hasText: /too many verification attempts/i }).waitFor()
+    if (await page.getByText('Where are you dining?').count() !== 0) throw new Error('Throttled verification unlocked onboarding')
     await page.getByLabel('SMS verification code').fill('000000')
     const verified = page.waitForResponse(response => response.url() === syntheticApi + '/auth/v1/verify' && response.ok())
     await Promise.all([verified, page.getByRole('button', { name: /Verify & Continue/ }).click()])
@@ -145,7 +153,9 @@ try {
     const { data, error } = await admin.auth.admin.createUser({
       email, password, email_confirm: true, app_metadata: { haysa_browser_run: runId }
     })
-    if (error || data.user?.email !== email) throw new Error('Fixture creation failed')
+    if (error || data.user?.email !== email || data.user.app_metadata.haysa_browser_run !== runId) {
+      throw new Error('Fixture creation failed')
+    }
     fixtureId = data.user.id
 
     stage = 'Temporary browser sign-in'
@@ -183,9 +193,14 @@ try {
       if (!fixtureId) throw new Error('Fixture creation outcome remains unknown')
     }
     if (fixtureId) {
-      await admin.auth.admin.deleteUser(fixtureId)
-      const { error } = await admin.auth.admin.getUserById(fixtureId)
-      if (error?.status !== 404 && error?.code !== 'user_not_found') throw new Error('Deletion could not be confirmed')
+      let deleted = false
+      for (let attempt = 0; attempt < 3 && !deleted; attempt++) {
+        await admin.auth.admin.deleteUser(fixtureId).catch(() => {})
+        const result = await admin.auth.admin.getUserById(fixtureId).catch(() => null)
+        deleted = result?.error?.status === 404 || result?.error?.code === 'user_not_found'
+        if (!deleted && attempt < 2) await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)))
+      }
+      if (!deleted) throw new Error('Deletion could not be confirmed')
     }
     cleanupPassed = true
   } catch {

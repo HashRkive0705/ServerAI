@@ -3,7 +3,7 @@
 ServerAI development branch: codex/haysa-completion. The cloud branch
 dev/haysa-management-persistence and commit 492c42b were absent from the
 fetched ServerAI refs. Customer Portal baseline: codex/portal-stabilization
-at 54ca9e8. Its two SQL candidates match the ServerAI fixture copies and
+at b78086f. Its two SQL candidates match the ServerAI fixture copies and
 own the customer RPC and Auth provisioning work. Its 58 checks passed,
 including synthetic HTTP and UI flows. It also contains the recovered
 Random Forest forecasting pipeline under `ml/`.
@@ -17,7 +17,7 @@ Random Forest forecasting pipeline under `ml/`.
 | Critical | Type checks, dependencies and CI | Both apps | ServerAI clean install and both GitHub Actions jobs passed on 83c9bed. Portal 2316661 passed a clean install, source scan, 57 tests, type checking, build and dependency audit | 8 | Maintain CI evidence on both development branches |
 | High | POS and KDS persistence | Shared | Portal browser runner checks synthetic sign-in recovery, account export and sign-out | 4 | Run hosted Auth with approved credentials and add venue fixtures for cross-app booking, POS reload and cross-terminal updates |
 | Critical | Reservations, seating and waitlist | Shared | Hosted booking and waitlist contention, staff completion, customer notifications and review passed | 11 | Complete browser acceptance |
-| Critical | OTP and hosted Realtime | Shared | Hosted reservation inserts reached the owning manager and stayed hidden from the other tenant; staging Phone Auth is disabled | 37 | Configure staging Phone Auth and SMS test delivery, then exercise OTP, reconnect and other scoped events |
+| Critical | OTP and hosted Realtime | Shared | Portal explains verification throttling and synthetic Chromium verified recovery. Staging Phone Auth is disabled | 36 | Configure approved staging Phone Auth and provider, then exercise OTP, reconnect and other scoped events |
 | High | Menu and stock | ServerAI | Tagged receipts, lot balances, expiry, spoilage and lot history are implemented. Hosted recipe use and reversal follow the tracked lots | 5 | Verify browser flow and cross-terminal updates, reconcile opening stock, and add audited lot assignment for legacy stock |
 | Critical | Cross-app acceptance, release and pilot | Shared | Open | 88 | Two tenants, two customers, monitoring, rollback, privacy and pilot checks |
 | Medium | Staff lifecycle and payroll | ServerAI | Owners and managers can configure the attendance time zone, export historical date ranges and close overnight shifts against their start date | 34 | Browser validation, legacy staff transition, concurrent shift starts, reporting corrections and approved payroll rules |
@@ -26,15 +26,30 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Messaging, loyalty and reviews | Shared | Manager drafts, owner approvals, opt-in unused voucher refunds and venue reconciliation passed hosted SQL acceptance | 54 | Approve live commercial policies, resolve used or expired voucher exceptions, complete browser acceptance, and verify delivery and moderation |
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |
 | Medium | Reporting and machine learning data | Shared | The Portal discloses exactly which session data the JSON download includes. Guest Relations distinguishes directory profiles from verified customer metrics | 46 | Verify hosted exports and reconcile payment-date and consumption reporting |
-| Medium | Forecasting and model serving | Shared | Forecast service rejects inconsistent evaluation metrics and mismatched weekly-baseline reports before caching | 55 | Evaluate approved venue histories, configure alerts and drift thresholds, and assess order-level demand |
+| Medium | Forecasting and model serving | Shared | Pinned public YAZ item-demand backtest verified against a weekly baseline with chronological retraining | 53 | Evaluate the remaining item series and approved venue histories. Configure alerts, drift thresholds and order-level evaluation |
 | Medium | Recommendations, segmentation and anomalies | ServerAI | Guest Relations shows manager-only reservation cohorts and management recommendations from the verified venue report | 38 | Add an audited directory-to-customer identity link before displaying individual visits, spend or Portal loyalty. Validate thresholds on approved histories and provision approved worker routes |
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **505 hours** across both apps
+Estimated remaining engineering effort is **502 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
+
+The [commercial validation notes](commercial-validation.md) record dataset
+licensing and suitability, reproducible public benchmark results, and the
+staging SMS, sandbox payment, identity-link and cross-app acceptance
+requirements. The YAZ steak benchmark used 28 held-out dates and a trailing
+84-day input window per forecast. The weekly baseline beat the served
+selection policy on MAE and RMSE in that window. Swapped input files were
+rejected by hash. These results apply to the public benchmark only.
+
+Synthetic Chromium verified that a verification 429 explains throttling
+and does not allow onboarding until verification succeeds. Hosted Auth
+cleanup now checks the run marker and retries unconfirmed deletion.
+That hosted path awaits staging-only Auth Admin access. Provider sandbox
+credentials, approved refund rules, SMS approval, and authorized venue
+history are still required for external acceptance.
 
 Guest Relations now reuses the venue-specific customer cohort report for
 owners and managers. The cohorts count completed reservation visit days,
