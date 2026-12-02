@@ -5,6 +5,11 @@ const timeZone = 'Asia/Kolkata'
 const formatDay = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const isoDay = /^\d{4}-\d{2}-\d{2}$/
+const calendarDay = value => {
+  if (typeof value !== 'string' || !isoDay.test(value)) return false
+  const parsed = new Date(value + 'T00:00:00Z')
+  return Number.isFinite(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === value
+}
 const nonnegative = value => Number.isFinite(value) && value >= 0
 const json = (status, value) => Response.json(value, {
   status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
@@ -43,7 +48,7 @@ export function createForecastApi({ readCovers, runModel, clock = () => new Date
     const isExport = url.pathname === '/api/daily-covers'
     const from = isExport ? url.searchParams.get('from') ?? day(-180) : day(-84)
     const end = isExport ? url.searchParams.get('through') ?? through : through
-    if (!isoDay.test(from) || !isoDay.test(end) || from < day(-366) || end > through || from > end) {
+    if (!calendarDay(from) || !calendarDay(end) || from < day(-366) || end > through || from > end) {
       return json(400, { code: 'invalid_date_range' })
     }
 
@@ -54,7 +59,7 @@ export function createForecastApi({ readCovers, runModel, clock = () => new Date
       if (result.status === 400) return json(400, { code: 'invalid_date_range' })
       if (result.status !== 200 || !Array.isArray(result.rows)) return json(503, { code: 'covers_unavailable' })
       const rows = result.rows
-      if (rows.some(({ date, value }, index) => !isoDay.test(date) || date < from || date > end
+      if (rows.some(({ date, value }, index) => !calendarDay(date) || date < from || date > end
         || (index > 0 && rows[index - 1].date >= date) || !Number.isSafeInteger(value) || value < 1)) {
         return json(503, { code: 'covers_unavailable' })
       }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { menuVolumeSignal } from '../lib/menuSignals'
 
 type Report = { through: string; ticketCount: number; excludedLines: number;
   items: { menu_id: string; name: string; latest: number; previous: number }[] }
@@ -40,6 +41,17 @@ export default function MenuPerformance({ restaurantId }: { restaurantId: string
           </tr>)}</tbody>
         </table>
       </div> : <p>No eligible menu lines were recorded in this period.</p>}
+      {report.excludedLines === 0 && report.items.some(item => menuVolumeSignal(item.previous, item.latest, 0)) && <div>
+        <h4 className="font-medium">Changes to review</h4>
+        <p className="text-gray-300">Flags changes of at least 40% when the prior week had at least 20 units. Verify the reason before changing the menu.</p>
+        <ul className="mt-1 list-inside list-disc">
+          {report.items.map(item => {
+            const signal = menuVolumeSignal(item.previous, item.latest, report.excludedLines)
+            return signal && <li key={item.menu_id}>{item.name}: {signal === 'review_supply' ?
+              'Check ingredient availability and prep capacity.' : 'Check item availability and recent menu changes.'}</li>
+          })}
+        </ul>
+      </div>}
     </>}
   </section>
 }

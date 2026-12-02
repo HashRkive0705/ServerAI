@@ -566,6 +566,24 @@ try {
   await assert.rejects(withActor(22,menuSql),/manager membership/)
   await assert.rejects(withActor(55,menuSql),/manager membership/)
   await assert.rejects(withActor(11,menuSql),/manager membership/)
+  await admin.query(await read('../supabase/staging/serverai-covers-anomaly.sql'))
+  const anomalySql = `SELECT public.serverai_reservation_cover_anomaly('${id(1)}') AS result`
+  assert.equal((await withActor(21,anomalySql)).rows[0].result.status,'insufficient_history')
+  await admin.query(`
+    INSERT INTO public.reservations(id,restaurant_id,guest_name,party_size,status,starts_at)
+    SELECT 'cover-anomaly-'||week,'${id(1)}'::uuid,'Synthetic',10,'Completed',
+      (((now() AT TIME ZONE 'Asia/Kolkata')::date-1-7*week)::timestamp+interval '12h') AT TIME ZONE 'Asia/Kolkata'
+    FROM generate_series(1,8) week
+    UNION ALL
+    SELECT 'cover-anomaly-target-'||ticket,'${id(1)}'::uuid,'Synthetic',10,'Completed',
+      (((now() AT TIME ZONE 'Asia/Kolkata')::date-1)::timestamp+interval '12h') AT TIME ZONE 'Asia/Kolkata'
+    FROM generate_series(1,3) ticket;
+  `)
+  const coverCheck = (await withActor(21,anomalySql)).rows[0].result
+  assert.deepEqual([coverCheck.status,coverCheck.observed,coverCheck.baseline,coverCheck.threshold,coverCheck.sampleCount],
+    ['above',30,10,5,8])
+  await assert.rejects(withActor(11,anomalySql),/manager membership/)
+  await assert.rejects(withActor(22,anomalySql),/manager membership/)
   console.log('Native PostgreSQL owner branches, staff lifecycle, and tenant isolation passed')
   console.log('Native PostgreSQL booking, seating, receipts, counts and recipe consumption races passed')
 } finally {

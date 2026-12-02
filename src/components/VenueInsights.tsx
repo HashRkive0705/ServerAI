@@ -12,11 +12,21 @@ type Insights = {
   segments: Record<typeof cohorts[number][0], number | null>
   discrepancies: { id: string; name: string; unit: string; counted_at: string; difference: number; previous_stock: number; counted_stock: number }[]
 }
+type CoverCheck = {
+  status: 'insufficient_history' | 'above' | 'below' | 'within_range'
+  date: string
+  observed: number | null
+  sampleCount: number
+  baseline?: number
+  threshold?: number
+}
 
 export default function VenueInsights({ restaurantId, onOpenInventory }: { restaurantId: string; onOpenInventory: () => void }) {
   const [data, setData] = useState<Insights | null>(null)
   const [failed, setFailed] = useState(false)
   const [revision, setRevision] = useState(0)
+  const [covers, setCovers] = useState<CoverCheck | null>(null)
+  const [coversFailed, setCoversFailed] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
     void supabase.rpc('serverai_venue_insights', { p_restaurant: restaurantId })
@@ -25,6 +35,12 @@ export default function VenueInsights({ restaurantId, onOpenInventory }: { resta
         if (error || !result?.segments || !Array.isArray(result.discrepancies)) setFailed(true)
         else setData(result)
       }, () => { if (!controller.signal.aborted) setFailed(true) })
+    void supabase.rpc('serverai_reservation_cover_anomaly', { p_venue: restaurantId })
+      .abortSignal(controller.signal).then(({ data: result, error }) => {
+        if (controller.signal.aborted) return
+        if (error || !result) setCoversFailed(true)
+        else setCovers(result)
+      }, () => { if (!controller.signal.aborted) setCoversFailed(true) })
     return () => controller.abort()
   }, [restaurantId, revision])
 
@@ -32,11 +48,24 @@ export default function VenueInsights({ restaurantId, onOpenInventory }: { resta
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="font-semibold">Venue activity and stock exceptions</h3>
       <button type="button" className="text-sm text-[#E6B94F]" onClick={() => {
-        setFailed(false); setData(null); setRevision(previous => previous + 1)
+        setFailed(false); setData(null); setCovers(null); setCoversFailed(false); setRevision(previous => previous + 1)
       }}>Refresh</button>
     </div>
     {failed && <p role="alert" className="text-sm">Could not load venue insights. Check your access and try again.</p>}
     {!failed && !data && <p role="status" className="text-sm">Loading venue insights…</p>}
+    <div className="space-y-1 text-sm">
+      <h4 className="font-medium">Reservation cover anomaly check</h4>
+      {coversFailed && <p role="alert">Could not check reservation covers.</p>}
+      {!coversFailed && !covers && <p role="status">Checking reservation covers…</p>}
+      {covers && <p className="text-gray-300">
+        {covers.status === 'insufficient_history'
+          ? `Insufficient recorded covers for ${covers.date}. Found ${covers.sampleCount} of eight matching prior weekdays.`
+          : `${covers.date}: ${covers.observed} covers vs weekday median ${covers.baseline}. Review threshold: ${covers.threshold} covers.`}
+      </p>}
+      {covers && (covers.status === 'above' || covers.status === 'below') && <p className="text-amber-200">
+        Recorded covers were {covers.status} the usual range. Review booking completion and service changes for that day.
+      </p>}
+    </div>
     {data && <>
       <div>
         <h4 className="font-medium">Reservation customer groups</h4>

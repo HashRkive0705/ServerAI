@@ -15,7 +15,7 @@ Random Forest forecasting pipeline under `ml/`.
 | Critical | Signup, role and tenant security | Shared | Hosted SQL verified the projected kitchen feed, restricted writes, foreign-venue denial and immediate suspension. Legacy manual stock receipt now requires management | 4 | Complete endpoint review and hosted browser role matrix |
 | Critical | Shared grants and RLS | Shared | Catalog acceptance covers private loyalty and supplier relations. Hosted SQL denied cross-customer and foreign venue access | 10 | Complete the remaining resource audit and verify role changes with real browser Auth |
 | Critical | Type checks, dependencies and CI | Both apps | ServerAI clean install and both GitHub Actions jobs passed on 83c9bed. Portal 2316661 passed a clean install, source scan, 57 tests, type checking, build and dependency audit | 8 | Maintain CI evidence on both development branches |
-| High | POS and KDS persistence | ServerAI | Credential-free browser preflight verified the local staff sign-in form. Hosted SQL replay still covers ticket retry and kitchen status | 8 | Run hosted Auth smoke with approved credentials and add venue fixtures for browser reload, retries and cross-terminal updates |
+| High | POS and KDS persistence | Shared | Browser runner exercised local Portal synthetic phone sign-in and profile persistence. Hosted SQL replay still covers POS retry and kitchen status | 7 | Run hosted Auth with approved credentials and add venue fixtures for cross-app booking, POS reload and cross-terminal updates |
 | Critical | Reservations, seating and waitlist | Shared | Hosted booking and waitlist contention, staff completion, customer notifications and review passed | 11 | Complete browser acceptance |
 | Critical | OTP and hosted Realtime | Shared | Hosted reservation inserts reached the owning manager and stayed hidden from the other tenant; staging Phone Auth is disabled | 37 | Configure staging Phone Auth and SMS test delivery, then exercise OTP, reconnect and other scoped events |
 | High | Menu and stock | ServerAI | Tagged receipts, lot balances, expiry, spoilage and lot history are implemented. Hosted recipe use and reversal follow the tracked lots | 5 | Verify browser flow and cross-terminal updates, reconcile opening stock, and add audited lot assignment for legacy stock |
@@ -25,16 +25,34 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Payments and refunds | Shared | External dependency | 30 | Provider sandbox, business rules and reconciled ledger |
 | Medium | Messaging, loyalty and reviews | Shared | Manager drafts, owner approvals, opt-in unused voucher refunds and venue reconciliation passed hosted SQL acceptance | 54 | Approve live commercial policies, resolve used or expired voucher exceptions, complete browser acceptance, and verify delivery and moderation |
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |
-| Medium | Reporting and machine learning data | ServerAI | Manager-scoped daily reservation covers CSV implemented | 50 | Verify hosted export and reconcile payment-date and consumption reporting |
+| Medium | Reporting and machine learning data | ServerAI | Covers endpoint rejects impossible dates before the database request and validates dates returned by the backend | 49 | Verify hosted export and reconcile payment-date and consumption reporting |
 | Medium | Forecasting and model serving | Shared | Offline validation reports input fingerprint, declared source, runtime version and lag configuration | 59 | Evaluate approved venue histories, configure alerts and drift thresholds, and assess order-level demand |
-| Medium | Recommendations, segmentation and anomalies | ServerAI | Managers can compare served menu quantities across complete weeks. Reservation cohorts and audited stock discrepancies remain available | 60 | Validate menu coverage, add margins and further anomaly checks, and connect approved supplier adapters |
+| Medium | Recommendations, segmentation and anomalies | ServerAI | Manager-only covers anomaly check and evidence-gated menu review suggestions implemented alongside existing cohorts and stock discrepancies | 55 | Validate thresholds on approved histories, extend segmentation and margin reporting, and connect approved supplier adapters |
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **540 hours** across both apps
+Estimated remaining engineering effort is **533 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
+
+The covers anomaly check uses the daily reservation covers date boundary
+and compares the latest complete day with eight recorded prior matching
+weekdays. It withholds judgments for missing days and flags deviations
+beyond a five-cover minimum or three scaled median absolute deviations,
+whichever is larger. Manager access is checked at the active venue.
+Menu review suggestions require a prior volume of 20 units, a change of
+at least 40%, and zero excluded lines. Both rules are review prompts and
+remain uncalibrated on actual venue histories.
+The [hosted rollback check](../tests/hostedCoversAnomaly.sql) matched 30
+observed covers, a median of 10, and a five-cover threshold. It also
+verified missing-history suppression and foreign-venue and anonymous
+denial. No fixture data persisted.
+
+The browser runner verified phone onboarding, profile save and reload
+against the Portal's disposable loopback backend. No hosted requests,
+real SMS, or Auth admin credentials were used. Approved staging Auth
+and SMS access are still needed for live workflows.
 
 `haysa_menu_performance` passed native PostgreSQL 17 and a
 [hosted rollback test](../tests/hostedMenuPerformance.sql). Managers see

@@ -7,16 +7,20 @@ const publishableKey = process.env.HAYSA_STAGING_PUBLISHABLE_KEY
 const adminKey = process.env.HAYSA_STAGING_AUTH_ADMIN_KEY
 const debug = Object.keys(process.env).some(name => /^(DEBUG|PWDEBUG|DEBUG_FILE|NODE_DEBUG)$/i.test(name) && process.env[name])
 const preflight = process.argv[2] === '--preflight'
+const portalSynthetic = process.argv[2] === '--portal-synthetic'
+const localOnly = preflight || portalSynthetic
+const portalOrigin = 'http://127.0.0.1:3001'
+const syntheticApi = 'http://127.0.0.1:4400'
 
 if (!/^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/.test(localApp) || debug ||
-    (!preflight && (!publishableKey?.startsWith('sb_publishable_') || !adminKey?.startsWith('sb_secret_')))) {
+    (!localOnly && (!publishableKey?.startsWith('sb_publishable_') || !adminKey?.startsWith('sb_secret_')))) {
   process.stderr.write('Browser acceptance needs a loopback app, staging keys from a private store, and disabled debug logging. No fixtures created.\n')
   process.exit(2)
 }
 
 const options = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
-const admin = preflight ? null : createClient(staging, adminKey, options)
-const publicAuth = preflight ? null : createClient(staging, publishableKey, options)
+const admin = localOnly ? null : createClient(staging, adminKey, options)
+const publicAuth = localOnly ? null : createClient(staging, publishableKey, options)
 const runId = randomUUID()
 const email = `haysa-browser-${runId}@example.invalid`
 const password = randomBytes(32).toString('hex') + 'A!7'
@@ -38,19 +42,43 @@ try {
   const context = await browser.newContext({ serviceWorkers: 'block' })
   await context.route('**/*', route => {
     const origin = new URL(route.request().url()).origin
-    return origin === localApp || (!preflight && origin === staging) ? route.continue() : route.abort()
+    const allowed = portalSynthetic ? origin === portalOrigin || origin === syntheticApi
+      : origin === localApp || (!localOnly && origin === staging)
+    return allowed ? route.continue() : route.abort()
   })
   // This smoke test uses no WebSocket channel. Block sockets as well as HTTP
   // requests so a misconfigured loopback app cannot connect to another project.
   await context.routeWebSocket(/.*/, socket => socket.close())
   const page = await context.newPage()
   page.setDefaultTimeout(12_000)
-  await page.goto(localApp)
-  await page.getByRole('button', { name: 'Staff Portal' }).click()
-  await page.getByLabel('Email', { exact: false }).waitFor()
-  await page.getByLabel('Password', { exact: true }).waitFor()
+  if (portalSynthetic) {
+    stage = 'Synthetic Portal sign-in'
+    await page.goto(portalOrigin + '/#/portal/profile')
+    await page.getByRole('note').filter({ hasText: 'SYNTHETIC LOCAL TEST · NO REAL SMS' }).waitFor()
+    await page.getByRole('button', { name: 'Sign in', exact: true }).first().click()
+    await page.getByLabel('Full name').fill('Synthetic Browser')
+    await page.getByLabel('Phone number').fill('+15550000011')
+    await page.getByRole('button', { name: /Request Verification/ }).click()
+    await page.getByLabel('SMS verification code').fill('000000')
+    const verified = page.waitForResponse(response => response.url() === syntheticApi + '/auth/v1/verify' && response.ok())
+    await Promise.all([verified, page.getByRole('button', { name: /Verify & Continue/ }).click()])
+    await page.getByText('Where are you dining?').waitFor()
+    const saved = page.waitForResponse(response =>
+      response.url() === syntheticApi + '/rest/v1/rpc/customer_portal_save_profile' && response.ok())
+    await Promise.all([saved, page.getByRole('button', { name: /Explore Chennai Rooms/ }).click()])
+    await page.goto(portalOrigin + '/portal/profile')
+    const name = page.getByLabel('Full name')
+    await page.waitForFunction(() => document.querySelector('input[autocomplete="name"]')?.value === 'Synthetic Browser')
+    if (await name.inputValue() !== 'Synthetic Browser') throw new Error('Synthetic profile did not persist')
+    scenarioPassed = true
+  } else {
+    await page.goto(localApp)
+    await page.getByRole('button', { name: 'Staff Portal' }).click()
+    await page.getByLabel('Email', { exact: false }).waitFor()
+    await page.getByLabel('Password', { exact: true }).waitFor()
+  }
 
-  if (preflight) {
+  if (localOnly) {
     scenarioPassed = true
   } else {
     stage = 'Staging Auth fixture creation'
@@ -107,7 +135,7 @@ try {
 }
 
 if (scenarioPassed && cleanupPassed) {
-  process.stdout.write(preflight
+  process.stdout.write(portalSynthetic ? 'Local Portal synthetic browser sign-in and profile persistence passed. No real SMS or hosted requests used.\n' : preflight
     ? 'Local browser preflight passed. No Auth requests or fixtures used.\n'
     : 'Staging browser password sign-in, workspace denial, reload, sign-out and fixture deletion passed.\n')
 } else {

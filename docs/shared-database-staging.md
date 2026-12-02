@@ -294,6 +294,13 @@ operator handling for cases that reach the attention state.
 
 ### Browser Auth smoke test
 
+For the Portal synthetic browser check, start its documented local
+synthetic API on port 4400 and synthetic Vite configuration on port 3001,
+then run `npm run test:hosted-browser -- --portal-synthetic` from ServerAI.
+That mode only permits the two loopback origins and verifies the synthetic
+banner before entering fixture phone details. It exercises local profile
+persistence without hosted requests or real SMS.
+
 For a local browser startup check without credentials, start ServerAI on
 loopback and run `npm run test:hosted-browser -- --preflight`. This mode
 blocks non-loopback requests, opens the sign-in form, and creates no users.

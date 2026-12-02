@@ -29,6 +29,20 @@ test('forecast monitoring distinguishes expected failures without logging unexpe
   assert.equal(await forecastFailureCode(Response.json({ value: 8 })), undefined)
 })
 
+test('covers reporting rejects impossible calendar dates before querying the database', async () => {
+  const api = createForecastApi({
+    clock,
+    readCovers: async () => assert.fail('Unexpected database call'),
+    runModel: async () => assert.fail('Unexpected model call')
+  })
+  const invalid = await api(new Request(
+    'http://localhost/api/daily-covers?restaurantId=' + venue + '&from=2026-09-31',
+    { headers: { Authorization: 'Bearer valid' } }
+  ))
+  assert.equal(invalid.status, 400)
+  assert.deepEqual(await invalid.json(), { code: 'invalid_date_range' })
+})
+
 test('forecast and CSV use the caller token and always recheck tenant access on cache hits', async () => {
   let modelCalls = 0
   const api = createForecastApi({
