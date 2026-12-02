@@ -3,6 +3,7 @@ import { Users, Search, Star, Plus } from 'lucide-react';
 import { Guest } from '../types';
 import { supabase } from '../lib/supabase';
 import ReservationCustomerGroups, { type ReservationCohorts } from './ReservationCustomerGroups';
+import VerifiedGuestVisits from './VerifiedGuestVisits';
 
 interface GuestRelationsScreenProps {
   guests: Guest[];
@@ -331,6 +332,8 @@ export default function GuestRelationsScreen({
                   </div>
                 </div>
 
+                {insightsVenue && import.meta.env.VITE_GUEST_IDENTITY_ENABLED === 'true' &&
+                  <VerifiedGuestVisits key={selectedGuest.id} restaurantId={insightsVenue} guestId={selectedGuest.id} />}
                 <div className="border-t border-[#285044]/30 pt-4">
                   <h5 className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-wider mb-2.5">Preferences & Gastronomy Logs</h5>
                   

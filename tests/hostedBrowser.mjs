@@ -145,6 +145,34 @@ try {
         exported.profile?.id !== savedProfile.id || exported.profile?.phone !== savedProfile.phone ||
         !Array.isArray(exported.reservations) || !Array.isArray(exported.notifications) ||
         JSON.stringify(exported).includes('00000000-0000-0000-0000-000000000012')) throw new Error('Unexpected synthetic account export')
+    stage = 'Synthetic Portal guest identity consent'
+    const consentCode = '00000000-0000-0000-0000-000000000099'
+    let revoked = false
+    let approved = false
+    for (const [rpc, reply] of [
+      ['customer_portal_guest_identity_preview', body => body.p_link === consentCode && !revoked
+        ? { venue: 'Synthetic Consent Venue', visit_date: '2026-10-14', approved } : null],
+      ['customer_portal_approve_guest_identity', () => (approved = true)],
+      ['serverai_end_guest_identity', () => (revoked = true)]
+    ]) {
+      await page.route(syntheticApi + '/rest/v1/rpc/' + rpc, route => route.fulfill({
+        headers: { 'access-control-allow-origin': portalOrigin },
+        json: reply(route.request().postDataJSON())
+      }))
+    }
+    const consentInput = page.getByLabel('Restaurant request code')
+    const reviewRequest = page.getByRole('button', { name: 'Review request' })
+    await consentInput.fill('00000000-0000-0000-0000-000000000098')
+    await reviewRequest.click()
+    await page.getByText('This request is unavailable for your account.').waitFor()
+    await consentInput.fill(consentCode)
+    await reviewRequest.click()
+    await page.getByText('Synthetic Consent Venue · reservation on 2026-10-14').waitFor()
+    await page.getByRole('button', { name: 'Approve visit sharing' }).click()
+    await page.getByText('Venue access approved.', { exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Remove venue access' }).click()
+    await page.getByText('Venue access removed.', { exact: true }).waitFor()
+    if (!approved || !revoked) throw new Error('Consent actions did not complete')
     await page.getByRole('button', { name: 'Sign out', exact: true }).click()
     await page.goto(portalOrigin + '/portal/profile')
     await page.getByRole('button', { name: 'Sign in', exact: true }).first().waitFor()

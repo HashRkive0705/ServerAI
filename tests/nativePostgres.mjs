@@ -520,16 +520,31 @@ try {
   assert.equal((await withActor(21,guestLink(1,'guest-a','cohort-repeat'))).rows[0].link, link)
   assert.equal((await withActor(21,visits)).rows[0].days, null)
   const approveGuest = `SELECT public.customer_portal_approve_guest_identity('${link}')`
+  const previewGuest = `SELECT public.customer_portal_guest_identity_preview('${link}') AS preview`
+  assert.equal((await withActor(164,previewGuest)).rows[0].preview, null)
+  assert.equal((await withActor(21,previewGuest)).rows[0].preview, null)
+  const preview = (await withActor(165,previewGuest)).rows[0].preview
+  assert.deepEqual(Object.keys(preview).sort(), ['approved','expires_at','venue','visit_date'])
+  assert.equal(preview.approved,false)
   await assert.rejects(withActor(21,approveGuest), /Guest link unavailable/)
   await assert.rejects(withActor(164,approveGuest), /Guest link unavailable/)
   await withActor(165,approveGuest)
+  assert.equal((await withActor(165,previewGuest)).rows[0].preview.approved,true)
   assert.equal((await withActor(21,visits)).rows[0].days.length, 2)
   await assert.rejects(withActor(22,visits), /Venue manager required/)
   await assert.rejects(withActor(55,visits), /Venue manager required/)
   await withActor(165,`SELECT public.serverai_end_guest_identity('${link}')`)
+  assert.equal((await withActor(165,previewGuest)).rows[0].preview, null)
   assert.equal((await withActor(21,visits)).rows[0].days, null)
   assert.equal(await scalar(`SELECT ended_by::text FROM haysa_private.guest_identity_links WHERE id='${link}'`), id(165))
   await assert.rejects(withActor(165,approveGuest), /Guest link unavailable/)
+  const expiredLink = (await withActor(21,guestLink(1,'guest-a','cohort-repeat'))).rows[0].link
+  await admin.query("UPDATE haysa_private.guest_identity_links SET proposed_at=now()-interval '25 hours' WHERE id=$1",[expiredLink])
+  const expiredPreview = `SELECT public.customer_portal_guest_identity_preview('${expiredLink}') AS preview`
+  assert.equal((await withActor(165,expiredPreview)).rows[0].preview, null)
+  const replacement = (await withActor(21,guestLink(1,'guest-a','cohort-repeat'))).rows[0].link
+  assert.notEqual(replacement, expiredLink)
+  assert.equal(await scalar(`SELECT ended_by::text FROM haysa_private.guest_identity_links WHERE id='${expiredLink}'`),id(21))
   await admin.query(await read('../supabase/staging/serverai-loyalty-vouchers.sql'))
   await admin.query(`
     UPDATE haysa_private.loyalty_policy SET enabled=true WHERE singleton;

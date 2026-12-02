@@ -61,6 +61,26 @@ data cannot establish the underlying operating cause. The four-week mean
 merits evaluation in separate periods and venues before any promotion.
 The serving policy remains unchanged.
 
+The preceding 28-day window, 2015-09-13 through 2015-10-10, used the same
+protocol and pinned source. Pass `--through 2015-10-10` to reproduce it.
+Each item again has four observations per weekday. Errors are MAE / RMSE.
+
+| Item | Served selection policy | Last week | Four-week weekday mean |
+| --- | ---: | ---: | ---: |
+| Calamari | 1.85 / 2.78 | 2.21 / 3.21 | 1.84 / 2.50 |
+| Fish | 1.95 / 2.51 | 1.86 / 2.45 | 2.04 / 2.50 |
+| Shrimp | 3.18 / 4.57 | 3.00 / 4.50 | 2.71 / 3.92 |
+| Chicken | 8.59 / 10.69 | 8.29 / 10.29 | 8.27 / 10.30 |
+| Koefte | 6.38 / 7.65 | 6.82 / 8.23 | 7.09 / 8.40 |
+| Lamb | 7.06 / 9.23 | 6.86 / 9.13 | 5.51 / 7.54 |
+| Steak | 4.88 / 6.49 | 4.96 / 6.11 | 4.32 / 6.21 |
+
+In this window the four-week mean improved MAE on five of seven items.
+The served policy improved MAE on three. Steak shows why MAE alone is
+insufficient for promotion. Both alternatives lowered MAE but increased
+RMSE against last week. These windows comprise 392 item-day comparisons
+within one site. The dates do not overlap, though training windows do.
+
 ## Staging acceptance
 
 - **SMS.** The browser fixture checks the Supabase verification endpoint's
@@ -93,3 +113,10 @@ The serving policy remains unchanged.
   Before displaying customer-specific metrics, require a verified link,
   venue authorization and a recorded consent, revocation and audit path.
   A directory phone or name match cannot establish ownership.
+  The candidate workflow lets a manager tie a request code to a completed
+  reservation. The authenticated reservation owner can preview the venue
+  and reservation date, approve disclosure of their visit dates there,
+  or revoke it. Both interfaces require `VITE_GUEST_IDENTITY_ENABLED=true`
+  and the reviewed database migration. The local synthetic Portal sets
+  this switch for its browser test. Leave hosted use pending migration
+  rehearsal and an acceptance run.

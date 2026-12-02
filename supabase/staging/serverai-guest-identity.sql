@@ -40,6 +40,11 @@ BEGIN
     SELECT 1 FROM public.guests g WHERE g.id=p_guest AND g.restaurant_id=p_venue
   ) THEN RAISE EXCEPTION 'Guest link unavailable' USING ERRCODE='42501'; END IF;
 
+  UPDATE haysa_private.guest_identity_links
+  SET ended_at=statement_timestamp(),ended_by=auth.uid()
+  WHERE restaurant_id=p_venue AND guest_id=p_guest AND ended_at IS NULL AND approved_at IS NULL
+    AND proposed_at<=statement_timestamp()-interval '24 hours';
+
   INSERT INTO haysa_private.guest_identity_links(restaurant_id,guest_id,customer_id,reservation_id,proposed_by)
     VALUES(p_venue,p_guest,customer,p_reservation,auth.uid())
     ON CONFLICT (restaurant_id,guest_id) WHERE ended_at IS NULL DO NOTHING RETURNING id INTO link;
@@ -53,7 +58,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION public.customer_portal_approve_guest_identity(p_link uuid)
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 BEGIN
   UPDATE haysa_private.guest_identity_links l
   SET approved_at=coalesce(l.approved_at,statement_timestamp())
@@ -63,15 +68,35 @@ BEGIN
       AND r.restaurant_id=l.restaurant_id AND r.customer_id=l.customer_id AND r.status='Completed')
     AND EXISTS (SELECT 1 FROM public.guests g WHERE g.id=l.guest_id AND g.restaurant_id=l.restaurant_id);
   IF NOT FOUND THEN RAISE EXCEPTION 'Guest link unavailable' USING ERRCODE='42501'; END IF;
+  RETURN true;
 END $$;
 
+CREATE FUNCTION public.customer_portal_guest_identity_preview(p_link uuid)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
+  SELECT jsonb_build_object(
+    'venue', venue.name,
+    'visit_date', (booking.starts_at AT TIME ZONE venue.attendance_timezone)::date,
+    'expires_at', link.proposed_at+interval '24 hours',
+    'approved', link.approved_at IS NOT NULL
+  )
+  FROM haysa_private.guest_identity_links link
+  JOIN public.restaurants venue ON venue.id=link.restaurant_id AND venue.status='active'
+  JOIN public.guests guest ON guest.id=link.guest_id AND guest.restaurant_id=link.restaurant_id
+  JOIN public.reservations booking ON booking.id=link.reservation_id
+    AND booking.restaurant_id=link.restaurant_id AND booking.customer_id=link.customer_id
+    AND booking.status='Completed'
+  WHERE link.id=p_link AND link.customer_id=auth.uid() AND link.ended_at IS NULL
+    AND (link.approved_at IS NOT NULL OR link.proposed_at>statement_timestamp()-interval '24 hours');
+$$;
+
 CREATE FUNCTION public.serverai_end_guest_identity(p_link uuid)
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 BEGIN
   UPDATE haysa_private.guest_identity_links l
   SET ended_at=coalesce(l.ended_at,statement_timestamp()), ended_by=coalesce(l.ended_by,auth.uid())
   WHERE l.id=p_link AND (l.customer_id=auth.uid() OR haysa_private.is_manager(l.restaurant_id));
   IF NOT FOUND THEN RAISE EXCEPTION 'Guest link unavailable' USING ERRCODE='42501'; END IF;
+  RETURN true;
 END $$;
 
 CREATE FUNCTION public.serverai_guest_verified_visits(p_venue uuid,p_guest text)
@@ -99,9 +124,11 @@ BEGIN
 END $$;
 
 REVOKE ALL ON FUNCTION public.serverai_propose_guest_identity(uuid,text,text),
+  public.customer_portal_guest_identity_preview(uuid),
   public.customer_portal_approve_guest_identity(uuid),public.serverai_end_guest_identity(uuid),
   public.serverai_guest_verified_visits(uuid,text) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.serverai_propose_guest_identity(uuid,text,text),
+  public.customer_portal_guest_identity_preview(uuid),
   public.customer_portal_approve_guest_identity(uuid),public.serverai_end_guest_identity(uuid),
   public.serverai_guest_verified_visits(uuid,text) TO authenticated;
 COMMIT;

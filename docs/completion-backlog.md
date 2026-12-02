@@ -3,7 +3,7 @@
 ServerAI development branch: codex/haysa-completion. The cloud branch
 dev/haysa-management-persistence and commit 492c42b were absent from the
 fetched ServerAI refs. Customer Portal baseline: codex/portal-stabilization
-at b78086f. Its two SQL candidates match the ServerAI fixture copies and
+at 4ae358b. Its two SQL candidates match the ServerAI fixture copies and
 own the customer RPC and Auth provisioning work. Its 58 checks passed,
 including synthetic HTTP and UI flows. It also contains the recovered
 Random Forest forecasting pipeline under `ml/`.
@@ -26,15 +26,30 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Messaging, loyalty and reviews | Shared | Manager drafts, owner approvals, opt-in unused voucher refunds and venue reconciliation passed hosted SQL acceptance | 54 | Approve live commercial policies, resolve used or expired voucher exceptions, complete browser acceptance, and verify delivery and moderation |
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |
 | Medium | Reporting and machine learning data | Shared | The Portal discloses exactly which session data the JSON download includes. Guest Relations distinguishes directory profiles from verified customer metrics | 46 | Verify hosted exports and reconcile payment-date and consumption reporting |
-| Medium | Forecasting and model serving | Shared | Seven YAZ items benchmarked against the weekly value and four-week weekday mean. No serving model change | 50 | Compare separate windows and authorized venue histories. Configure alerts, drift thresholds and order-level evaluation |
-| Medium | Recommendations, segmentation and anomalies | ServerAI | Guest identity SQL candidate records manager proposal, authenticated customer approval and revocation. Native PostgreSQL verified venue-scoped visit dates | 36 | Rehearse hosted migration, build consent and visit UI, and verify tenant-specific loyalty and payment sources before displaying balances or spend |
+| Medium | Forecasting and model serving | Shared | Seven YAZ items compared across two non-overlapping evaluation windows. No serving model change | 48 | Evaluate authorized venue histories. Configure alerts, drift thresholds and order-level evaluation |
+| Medium | Recommendations, segmentation and anomalies | Shared | Feature-gated manager request and visit view, plus Portal consent preview, approval and revocation. Native PostgreSQL and synthetic browser passed | 34 | Rehearse hosted migration, verify both interfaces with isolated accounts, add consent request discovery, and verify venue-specific loyalty and payment sources before displaying balances or spend |
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **495 hours** across both apps
+Estimated remaining engineering effort is **491 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
+
+The preceding 28-day public YAZ window used the same seven item series,
+model protocol and baselines. Four-week averaging beat the weekly value
+on five items, compared with seven in the later window. The full results
+give dates, counts, MAE and RMSE. Neither window validates HAYSA venues.
+
+The guest identity candidate now provides a customer-only consent
+preview and reissues expired manager proposals with an audit record.
+Managers can create a request and refresh verified visit dates. The
+Portal customer reviews the venue and booking date before approving or
+revoking. The feature is gated in both apps. Native database tests
+verify the authorization and expiry behavior. Synthetic Chromium
+verified the Portal workflow against local mocked RPCs. Hosted staging
+still needs migration rehearsal and approved Auth access. Spending and
+loyalty balances remain pending attributable data.
 
 The [public YAZ benchmark](commercial-validation.md) evaluated all seven
 items over the same 28-day period. The four-week weekday mean beat the

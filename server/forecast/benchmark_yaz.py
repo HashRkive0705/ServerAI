@@ -31,6 +31,7 @@ def main():
     parser.add_argument("targets_csv", type=Path)
     parser.add_argument("--item", choices=(*ITEMS, "all"), default="all")
     parser.add_argument("--days", type=int, default=28)
+    parser.add_argument("--through", type=date.fromisoformat, help="End the holdout on this observed date")
     args = parser.parse_args()
     try:
         dates = verified_rows(args.dates_csv, DATE_HASH)
@@ -38,12 +39,14 @@ def main():
         calendar = [date.fromisoformat(features["date"]) for features in dates]
         if any(current - previous != timedelta(days=1) for previous, current in zip(calendar, calendar[1:])):
             raise ValueError("Expected consecutive daily observations")
+        end = calendar.index(args.through) + 1 if args.through is not None else len(calendar)
         reports = {}
         for item in ITEMS if args.item == "all" else (args.item,):
             values = [int(target[item]) for target in targets]
             if any(value < 0 for value in values):
                 raise ValueError("Expected nonnegative servings")
-            reports[item] = evaluate(list(zip(calendar, values, strict=True)), args.days)
+            rows = list(zip(calendar, values, strict=True))
+            reports[item] = evaluate(rows[:end], args.days)
     except (OSError, ValueError, KeyError) as error:
         parser.exit(2, f"YAZ benchmark could not run: {error}\n")
     report = reports[args.item] if args.item != "all" else {"items": reports}
@@ -55,6 +58,7 @@ def main():
         "target_file_sha256": TARGET_HASH,
         "item": args.item,
         "source_days": len(calendar),
+        "observations_through": calendar[end - 1].isoformat(),
         "scikit_learn_version": sklearn_version,
         "artifact_version": ARTIFACT_VERSION,
         "lag_days": list(LAGS),
