@@ -26,15 +26,32 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Messaging, loyalty and reviews | Portal | Partially synthetic | 66 | Verified delivery, redemption and moderation |
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |
 | Medium | Reporting and machine learning data | ServerAI | Manager-scoped daily reservation covers CSV implemented | 50 | Verify hosted export and reconcile payment-date and consumption reporting |
-| Medium | Forecasting and model serving | Shared | Manager covers forecast retains dated holdout metrics. Ingredient usage now has a manager-only, ledger-backed weekday baseline with rolling evaluation and a missing-evidence state | 62 | Evaluate approved venue histories, add model monitoring, and assess whether order-level demand adds predictive value |
-| Medium | Recommendations, segmentation and anomalies | ServerAI | Planning excludes known expired lots and flags stock expiring before arrival. Supplier terms, dated remaining receipts, safety stock, pack rounding and optional spoilage caps remain in use | 73 | Validate accuracy, model spoilage before arrival, add suppliers, and complete segmentation and anomaly detection |
+| Medium | Forecasting and model serving | Shared | Covers worker verifies the exact input series fingerprint. Manager holdout metrics and ledger-backed weekday ingredient estimates remain available | 61 | Evaluate approved venue histories, add model monitoring, and assess whether order-level demand adds predictive value |
+| Medium | Recommendations, segmentation and anomalies | ServerAI | Planning discloses stock with unknown expiry. Supplier dispatch has a manager-confirmed queue, worker leases, bounded reconciliation and mock acknowledgments | 67 | Integrate an approved supplier adapter and sandbox, validate accuracy, model spoilage, and complete segmentation and anomaly detection |
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **570 hours** across both apps
+Estimated remaining engineering effort is **563 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
+
+Staging migration `haysa_supplier_dispatch` adds one durable, manager-confirmed
+dispatch per purchase. The worker role has no direct table access. Each
+database login must be bound to an approved venue and supplier route.
+After an ambiguous result or lease expiry, the worker looks up the same
+dispatch key before retrying. Acknowledgments, rejections and cases that
+need attention stay separate from receipt and inventory state.
+The [hosted rollback test](../tests/hostedSupplierDispatch.sql) verified
+route scope, tenant denial, fractional quantities, lease fencing and a
+mock acknowledgment. No supplier endpoint was called.
+
+The purchase quote displays the portion of available stock with unknown
+expiry. This includes untracked stock and lots without an expiry date.
+Verified expired lots remain excluded. Reservation forecasting verifies a
+private SHA-256 fingerprint of the exact CSV passed to the model worker
+before it can cache or serve the result. The public forecast response
+keeps the same shape.
 
 Staging migration `haysa_stock_lots` passed disposable PostgreSQL 17 and
 [hosted rollback acceptance](../tests/hostedStockLots.sql). Supplier lot

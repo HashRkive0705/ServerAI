@@ -1,5 +1,6 @@
 """Forecast observed reservation covers from the private server's CSV stream."""
 
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -9,11 +10,15 @@ from forecast import forecast, read_series, train
 
 
 def main():
+    raw = sys.stdin.buffer.read(8193)
+    if len(raw) > 8192:
+        raise ValueError("Forecast input exceeds the configured size limit")
     with TemporaryDirectory() as directory:
         series = Path(directory) / "covers.csv"
-        series.write_text(sys.stdin.read(8192), encoding="utf-8")
+        series.write_bytes(raw)
         bundle = train(read_series(series), "demand", "observed")
     report = forecast(bundle)
+    report["input_sha256"] = hashlib.sha256(raw).hexdigest()
     selected = bundle["metrics"][bundle["selected"]]
     report["mae"] = selected["mae"]
     report["evaluation"] = {

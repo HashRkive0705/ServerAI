@@ -434,6 +434,38 @@ try {
   await withActor(21, spoil)
   await withActor(21, spoil)
   assert.equal(await scalar("SELECT current_stock FROM public.inventory_items WHERE id='planning-item'"), '11')
+  await admin.query(await read('../supabase/staging/serverai-supplier-dispatch.sql'))
+  assert.equal((await plan(21)).unknown_expiry_stock, 6)
+  const outbound = (await withActor(21, `INSERT INTO public.purchase_orders(restaurant_id,inventory_item_id,supplier,quantity,total_price,status,expected_delivery_on)
+    VALUES('${id(1)}','planning-item','Mock supplier',1.005,20,'Placed',(now() AT TIME ZONE 'UTC')::date+1) RETURNING id`)).rows[0].id
+  const queue = `SELECT public.serverai_queue_supplier_dispatch('${id(1)}','${outbound}') AS id`
+  await assert.rejects(withActor(22, queue), /manager membership/)
+  const dispatchId = (await withActor(21,queue)).rows[0].id
+  assert.equal((await withActor(21, queue)).rows[0].id, dispatchId)
+  assert.equal(await scalar("SELECT has_function_privilege('authenticated','haysa_private.claim_supplier_dispatch(uuid,text)','EXECUTE')"),false)
+  await admin.query(`INSERT INTO haysa_private.supplier_worker_routes VALUES ('postgres','${id(1)}','Mock supplier')`)
+  const claim = `SELECT haysa_private.claim_supplier_dispatch('${id(1)}','Mock supplier') AS job`
+  const worker = async sql => {
+    await admin.query('BEGIN; SET LOCAL ROLE haysa_supplier_worker')
+    try { const result = await admin.query(sql); await admin.query('COMMIT'); return result }
+    catch (error) { await admin.query('ROLLBACK'); throw error }
+  }
+  await assert.rejects(worker(`SELECT haysa_private.claim_supplier_dispatch('${id(2)}','Mock supplier')`), /route unavailable/)
+  const firstJob = (await worker(claim)).rows[0].job
+  assert.equal(firstJob.reconcile,false)
+  assert.equal(firstJob.canSend,true)
+  assert.equal(firstJob.purchase.quantity,'1.005')
+  assert.equal((await worker(claim)).rows[0].job,null)
+  await worker(`SELECT haysa_private.finish_supplier_dispatch('${dispatchId}','${firstJob.lease}','uncertain',NULL)`)
+  await admin.query(`UPDATE haysa_private.supplier_dispatch SET next_attempt_at=clock_timestamp() WHERE id='${dispatchId}'`)
+  const retry = (await worker(claim)).rows[0].job
+  assert.equal(retry.reconcile,true)
+  assert.notEqual(retry.lease,firstJob.lease)
+  assert.equal((await worker(`SELECT haysa_private.finish_supplier_dispatch('${dispatchId}','${firstJob.lease}','acknowledged','stale') AS saved`)).rows[0].saved,false)
+  await worker(`SELECT haysa_private.finish_supplier_dispatch('${dispatchId}','${retry.lease}','acknowledged','mock-reference')`)
+  const dispatchStatus = (await withActor(21,`SELECT public.serverai_supplier_dispatch_status('${id(1)}','${outbound}') AS job`)).rows[0].job
+  assert.equal(dispatchStatus.state,'acknowledged')
+  assert.equal(dispatchStatus.reference,'mock-reference')
   await admin.query(`
     UPDATE public.inventory_items SET current_stock=8 WHERE id='planning-item';
     INSERT INTO public.inventory_movements(id,restaurant_id,inventory_item_id,order_id,quantity_change,reason)

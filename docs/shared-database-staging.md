@@ -271,6 +271,27 @@ separate acceptance.
 
 ## HAYSA-Staging integration
 
+### Supplier dispatch
+
+The Inventory screen lets managers queue a confirmed purchase and inspect
+its dispatch status. Queued purchases do not establish supplier receipt or
+delivery. The mock tests make no external calls.
+
+For an approved supplier integration, provision a dedicated staging login
+with membership in `haysa_supplier_worker`. The staging operator binds the
+login, venue and exact supplier name in `haysa_private.supplier_worker_routes`.
+Keep database and supplier credentials in the server-side private store.
+The worker login needs execution rights on the claim and finish functions
+through its role. It has no direct table grants.
+
+Use `server/supplierDispatch.mjs` with a database client and an adapter
+configured in the trusted server process. The adapter must support
+idempotent submission and authoritative lookup by the dispatch UUID.
+An ambiguous or pending response is reconciled before any retry. If a
+provider cannot guarantee these semantics, leave its route disabled.
+The workflow still needs an approved adapter, sandbox agreement, and
+operator handling for cases that reach the attention state.
+
 ### Browser Auth smoke test
 
 Run ServerAI on the loopback address `http://127.0.0.1:4173` with the

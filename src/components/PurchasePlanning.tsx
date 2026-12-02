@@ -21,6 +21,7 @@ type Quote = {
   stock?: number
   expired_stock?: number
   expiring_stock?: number
+  unknown_expiry_stock?: number
   safety_stock?: number
   safety_source?: 'minimum' | 'supplier_terms'
   arrival?: string
@@ -175,6 +176,9 @@ export default function PurchasePlanning({ restaurantId, item, onPurchaseCreated
         <p>Stock after excluding known expired lots {amount(quote.stock)} {item.unit} · Safety stock {amount(quote.safety_stock)} {item.unit}{quote.safety_source === 'minimum' ? ' (recorded minimum)' : ''} · Dated receipts {amount(quote.expected_receipts)} {item.unit}</p>
         {(quote.expired_stock ?? 0) > 0 && <p>Expired stock excluded: {amount(quote.expired_stock)} {item.unit}.</p>}
         {(quote.expiring_stock ?? 0) > 0 && <p className="text-amber-200">{amount(quote.expiring_stock)} {item.unit} expires before arrival. Check whether it can be used before expiry.</p>}
+        {(quote.unknown_expiry_stock ?? 0) > 0 && <p className="text-amber-200">
+          This plan counts {amount(quote.unknown_expiry_stock)} {item.unit} with unknown expiry as available. Verify that stock before relying on the recommendation.
+        </p>}
         <details><summary>Daily forecast and evidence</summary>
           <ul className="mt-1 space-y-1">{quote.daily.map(day => <li key={day.day}>
             {day.day} · {day.sample_count}/8 observed weekdays · Usage {amount(day.projected_usage ?? undefined)} · Expected deliveries {amount(day.expected_receipts)} {item.unit}

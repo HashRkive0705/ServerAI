@@ -13,6 +13,7 @@ import {
 import { InventoryItem, PendingPurchase } from '../types'
 import InventoryReconciliation from './InventoryReconciliation'
 import InventoryLots from './InventoryLots'
+import SupplierDispatch from './SupplierDispatch'
 
 interface InventoryScreenProps {
   inventory: InventoryItem[]
@@ -462,6 +463,7 @@ export default function InventoryScreen({
                     </button>
                   </form>
                 )}
+                {reportRestaurantId && <SupplierDispatch restaurantId={reportRestaurantId} purchaseId={purchase.id} />}
               </li>
             ))}
           </ul>

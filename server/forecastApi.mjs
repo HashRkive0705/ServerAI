@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 const dayLength = 86_400_000
 const timeZone = 'Asia/Kolkata'
 const formatDay = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
@@ -53,14 +55,15 @@ export function createForecastApi({ readCovers, runModel, clock = () => new Date
       if (rows.length !== 84 || rows.some(({ date }, index) => date !== day(index - 84))) {
         return json(422, { code: 'insufficient_history' })
       }
+      const inputHash = createHash('sha256').update(csv).digest('hex')
       const previous = cache.get(tenant)
-      if (previous?.csv === csv) return json(200, previous.forecast)
+      if (previous?.inputHash === inputHash) return json(200, previous.forecast)
       if (training) return json(503, { code: 'model_busy' })
       training = true
       try {
         const forecast = await runModel(csv)
         const evaluation = forecast?.evaluation
-        if (forecast?.date !== today || forecast.trained_through !== through
+        if (forecast?.date !== today || forecast.trained_through !== through || forecast.input_sha256 !== inputHash
           || !nonnegative(forecast.value)
           || !['seasonal_naive', 'random_forest'].includes(forecast.model)
           || !nonnegative(forecast.mae) || evaluation?.days !== 28 || evaluation.from !== day(-28)
@@ -77,7 +80,7 @@ export function createForecastApi({ readCovers, runModel, clock = () => new Date
           }
         }
         cache.delete(tenant)
-        cache.set(tenant, { csv, forecast: report })
+        cache.set(tenant, { inputHash, forecast: report })
         if (cache.size > 32) cache.delete(cache.keys().next().value)
         return json(200, report)
       } catch {

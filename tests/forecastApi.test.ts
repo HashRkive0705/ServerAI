@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { createHash } from 'node:crypto'
 import { createForecastApi } from '../server/forecastApi.mjs'
 
 const venue = '00000000-0000-0000-0000-000000000001'
@@ -13,6 +14,7 @@ const prediction = {
   date: '2026-11-27', trained_through: '2026-11-26', value: 18, model: 'random_forest', mae: 2.25,
   evaluation: { from: '2026-10-30', days: 28, rmse: 2.5, weekly_baseline_mae: 4 }
 }
+const modelResult = (csv: string) => ({ ...prediction, input_sha256: createHash('sha256').update(csv).digest('hex') })
 const request = (path = '/api/forecast', restaurant = venue, jwt = 'valid') => new Request(
   'http://localhost' + path + '?restaurantId=' + restaurant,
   { headers: jwt ? { Authorization: 'Bearer ' + jwt } : undefined }
@@ -31,7 +33,7 @@ test('forecast and CSV use the caller token and always recheck tenant access on 
     runModel: async csv => {
       modelCalls++
       assert.ok(csv.startsWith('date,value\n' + rows[0].date + ',1\n'))
-      return prediction
+      return modelResult(csv)
     }
   })
   assert.equal((await api(request('/api/forecast', venue, ''))).status, 401)
@@ -52,11 +54,11 @@ test('forecast rejects inconsistent holdout evidence before caching the response
   const api = createForecastApi({
     clock,
     readCovers: async () => ({ status: 200, rows }),
-    runModel: async () => {
+    runModel: async csv => {
       calls++
       return calls === 1 ? {
-        ...prediction, evaluation: { ...prediction.evaluation, weekly_baseline_mae: 1 }
-      } : prediction
+        ...modelResult(csv), evaluation: { ...prediction.evaluation, weekly_baseline_mae: 1 }
+      } : modelResult(csv)
     }
   })
   const invalid = await api(request())
@@ -67,15 +69,29 @@ test('forecast rejects inconsistent holdout evidence before caching the response
   assert.equal(calls, 2)
 })
 
+test('model output from a different series cannot enter the venue cache', async () => {
+  let correctSeries = false
+  const api = createForecastApi({
+    clock,
+    readCovers: async () => ({ status: 200, rows }),
+    runModel: async csv => modelResult(correctSeries ? csv : csv.replace(/,84\n$/, ',85\n'))
+  })
+  const mismatch = await api(request())
+  assert.equal(mismatch.status, 503)
+  assert.deepEqual(await mismatch.json(), { code: 'model_unavailable' })
+  correctSeries = true
+  assert.deepEqual(await (await api(request())).json(), prediction)
+})
+
 test('missing dates and failed or stale models produce safe errors', async () => {
   let observed = rows.filter((_, index) => index !== 15)
   let shouldThrow = true
   const api = createForecastApi({
     clock,
     readCovers: async () => ({ status: 200, rows: observed }),
-    runModel: async () => {
+    runModel: async csv => {
       if (shouldThrow) throw new Error('Private worker details')
-      return { ...prediction, date: '2026-11-26' }
+      return { ...modelResult(csv), date: '2026-11-26' }
     }
   })
   const missing = await api(request())
