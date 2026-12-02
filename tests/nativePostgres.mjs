@@ -521,6 +521,10 @@ try {
   assert.equal((await withActor(21,visits)).rows[0].days, null)
   const approveGuest = `SELECT public.customer_portal_approve_guest_identity('${link}')`
   const previewGuest = `SELECT public.customer_portal_guest_identity_preview('${link}') AS preview`
+  const discover = 'SELECT public.customer_portal_guest_identity_requests() AS requests'
+  assert.deepEqual((await withActor(164,discover)).rows[0].requests,[])
+  assert.deepEqual((await withActor(21,discover)).rows[0].requests,[])
+  assert.equal((await withActor(165,discover)).rows[0].requests[0].id,link)
   assert.equal((await withActor(164,previewGuest)).rows[0].preview, null)
   assert.equal((await withActor(21,previewGuest)).rows[0].preview, null)
   const preview = (await withActor(165,previewGuest)).rows[0].preview
@@ -530,11 +534,13 @@ try {
   await assert.rejects(withActor(164,approveGuest), /Guest link unavailable/)
   await withActor(165,approveGuest)
   assert.equal((await withActor(165,previewGuest)).rows[0].preview.approved,true)
+  assert.equal((await withActor(165,discover)).rows[0].requests[0].expires_at,null)
   assert.equal((await withActor(21,visits)).rows[0].days.length, 2)
   await assert.rejects(withActor(22,visits), /Venue manager required/)
   await assert.rejects(withActor(55,visits), /Venue manager required/)
   await withActor(165,`SELECT public.serverai_end_guest_identity('${link}')`)
   assert.equal((await withActor(165,previewGuest)).rows[0].preview, null)
+  assert.deepEqual((await withActor(165,discover)).rows[0].requests,[])
   assert.equal((await withActor(21,visits)).rows[0].days, null)
   assert.equal(await scalar(`SELECT ended_by::text FROM haysa_private.guest_identity_links WHERE id='${link}'`), id(165))
   await assert.rejects(withActor(165,approveGuest), /Guest link unavailable/)
@@ -542,9 +548,51 @@ try {
   await admin.query("UPDATE haysa_private.guest_identity_links SET proposed_at=now()-interval '25 hours' WHERE id=$1",[expiredLink])
   const expiredPreview = `SELECT public.customer_portal_guest_identity_preview('${expiredLink}') AS preview`
   assert.equal((await withActor(165,expiredPreview)).rows[0].preview, null)
+  assert.deepEqual((await withActor(165,discover)).rows[0].requests,[])
   const replacement = (await withActor(21,guestLink(1,'guest-a','cohort-repeat'))).rows[0].link
   assert.notEqual(replacement, expiredLink)
   assert.equal(await scalar(`SELECT ended_by::text FROM haysa_private.guest_identity_links WHERE id='${expiredLink}'`),id(21))
+  await admin.query(await read('../supabase/staging/serverai-sandbox-payment-ledger.sql'))
+  const paymentRole = 'haysa_payment_worker'
+  assert.equal(await scalar("SELECT has_table_privilege('authenticated','haysa_private.sandbox_payment_events','SELECT')"),false)
+  assert.equal(await scalar("SELECT has_table_privilege('haysa_payment_worker','haysa_private.sandbox_payments','UPDATE')"),false)
+  await admin.query(`INSERT INTO haysa_private.sandbox_payments(restaurant_id,business_reference,provider,merchant_id,provider_payment_id,currency,amount)
+    VALUES ('${id(1)}','booking-fixture','mock','merchant-a','payment-one','INR',9500)`)
+  const recordPayment = async (event, hash, state, refund, mode = 'sandbox', merchant = 'merchant-a') => {
+    await admin.query('BEGIN')
+    try {
+      await admin.query('SET LOCAL ROLE ' + paymentRole)
+      const result = (await admin.query(
+        "SELECT haysa_private.record_sandbox_payment_event($1,'mock',$2,'payment-one',$3,$4,'INR',9500,$5,$6) AS state",
+        [mode,merchant,event,hash.repeat(64),state,refund]
+      )).rows[0].state
+      await admin.query('COMMIT')
+      return result
+    } catch (error) {
+      await admin.query('ROLLBACK')
+      throw error
+    }
+  }
+  assert.equal(await recordPayment('pay','a','paid',0),'paid')
+  assert.equal(await recordPayment('refund','b','paid',3000),'partially_refunded')
+  assert.equal(await recordPayment('refund','b','paid',3000),'duplicate')
+  await assert.rejects(recordPayment('refund','c','paid',3000),{code:'23505'})
+  assert.equal(await recordPayment('late','d','pending',0),'stale_evidence')
+  await assert.rejects(recordPayment('wrong','e','paid',0,'live'),{code:'22023'})
+  await assert.rejects(recordPayment('wrong','e','paid',0,'sandbox','merchant-b'),{code:'22023'})
+  assert.equal(await recordPayment('remaining','f','paid',9500),'refunded')
+  assert.equal(await scalar("SELECT state FROM haysa_private.sandbox_payments WHERE provider_payment_id='payment-one'"),'refunded')
+  assert.equal(await scalar('SELECT count(*) FROM haysa_private.sandbox_payment_events'),'4')
+  const concurrentEvent = "SELECT haysa_private.record_sandbox_payment_event('sandbox','mock','merchant-a','payment-one','concurrent',repeat('1',64),'INR',9500,'paid',9500) AS state"
+  await holder.query('BEGIN; SET LOCAL ROLE haysa_payment_worker')
+  await competitor.query('BEGIN; SET LOCAL ROLE haysa_payment_worker')
+  assert.equal((await holder.query(concurrentEvent)).rows[0].state,'refunded')
+  const delivery = competitor.query(concurrentEvent)
+  await waitForCompetitor('transactionid')
+  await holder.query('COMMIT')
+  assert.equal((await delivery).rows[0].state,'duplicate')
+  await competitor.query('COMMIT')
+  assert.equal(await scalar("SELECT count(*) FROM haysa_private.sandbox_payment_events WHERE event_id='concurrent'"),'1')
   await admin.query(await read('../supabase/staging/serverai-loyalty-vouchers.sql'))
   await admin.query(`
     UPDATE haysa_private.loyalty_policy SET enabled=true WHERE singleton;

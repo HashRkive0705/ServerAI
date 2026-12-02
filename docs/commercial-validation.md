@@ -8,6 +8,8 @@
 | [Kaggle Recruit Restaurant Visitor Forecasting](https://www.kaggle.com/competitions/recruit-restaurant-visitor-forecasting/data) | Restaurant visitor counts and dated bookings from Recruit sources. Coverage differs between sources | Candidate for reservation forecasting. Defer use until commercial development rights are explicitly verified under the [competition rules](https://www.kaggle.com/competitions/recruit-restaurant-visitor-forecasting/rules) |
 | [NYC Restaurant Inspection Results](https://catalog.data.gov/dataset/dohmh-new-york-city-restaurant-inspection-results) | Administrative inspection and violation reporting. The catalog documents capture and data-entry caveats | Evaluate only for inspection reporting. It lacks demand, customer and inventory outcomes. Review portal terms before reuse |
 | [Restaurant Sample Database](https://databasesample.com/datasets/restaurant-sample-database) | Generated orders, reservations, payments and customer records, published as CC0 | Candidate for synthetic reporting and segmentation regression. Generated purchase and customer behavior cannot establish operational accuracy |
+| [Anonymous Transactional Dataset v2](https://data.mendeley.com/datasets/kcgf45y24m/2) | Nine months of POS records from multiple Indonesian food outlets. Customer and refund fields were empty | Defer use. The repository lists CC BY 4.0, while the [associated data paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC12907624/) describes data access for non-commercial use. Obtain clarification before commercial benchmarking |
+| [Hierarchical pasta demand data](https://data.mendeley.com/datasets/njdkntcpc9/1) | 118 daily retail product series with promotion indicators | Publisher lists CC BY-NC 3.0. Exclude from commercial benchmarking without separate permission |
 
 Public benchmark results measure transferability only after testing on
 authorized venue histories. Synthetic fixtures measure application behavior.
@@ -80,6 +82,26 @@ The served policy improved MAE on three. Steak shows why MAE alone is
 insufficient for promotion. Both alternatives lowered MAE but increased
 RMSE against last week. These windows comprise 392 item-day comparisons
 within one site. The dates do not overlap, though training windows do.
+
+The third window, 2015-08-16 through 2015-09-12, adds 28 evaluation dates
+per item and four dates per weekday. Pass `--through 2015-09-12` to reproduce
+it. Errors are MAE / RMSE.
+
+| Item | Served selection policy | Last week | Four-week weekday mean |
+| --- | ---: | ---: | ---: |
+| Calamari | 1.41 / 1.70 | 1.93 / 2.33 | 1.50 / 1.86 |
+| Fish | 2.13 / 2.95 | 2.61 / 3.85 | 2.18 / 3.01 |
+| Shrimp | 3.41 / 4.45 | 3.36 / 4.84 | 2.86 / 3.77 |
+| Chicken | 8.28 / 11.56 | 8.21 / 11.10 | 8.70 / 11.04 |
+| Koefte | 9.21 / 11.24 | 8.32 / 10.64 | 8.12 / 9.18 |
+| Lamb | 6.41 / 8.41 | 9.21 / 11.44 | 7.17 / 9.15 |
+| Steak | 4.59 / 6.28 | 5.89 / 7.26 | 4.77 / 6.17 |
+
+Four-week averaging improved MAE for six items. It lost on chicken
+even though it improved RMSE there. On steak the served policy gave
+the lowest MAE while the four-week mean gave the lowest RMSE. Across
+all three windows there are 588 item-day comparisons at one public site.
+The serving policy remains unchanged.
 
 ## Staging acceptance
 

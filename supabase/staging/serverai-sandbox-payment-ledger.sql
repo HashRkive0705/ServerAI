@@ -1,0 +1,98 @@
+BEGIN;
+DO $$
+BEGIN
+  IF current_setting('haysa.environment',true) IS DISTINCT FROM 'isolated-staging'
+    OR current_user <> 'postgres' THEN
+    RAISE EXCEPTION 'Payment ledger requires verified isolated staging';
+  END IF;
+END $$;
+
+CREATE ROLE haysa_payment_worker NOLOGIN;
+GRANT USAGE ON SCHEMA haysa_private TO haysa_payment_worker;
+
+CREATE TABLE haysa_private.sandbox_payments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id),
+  business_reference text NOT NULL CHECK (length(business_reference) BETWEEN 1 AND 160),
+  provider text NOT NULL CHECK (length(provider) BETWEEN 1 AND 64),
+  merchant_id text NOT NULL CHECK (length(merchant_id) BETWEEN 1 AND 160),
+  provider_payment_id text NOT NULL CHECK (length(provider_payment_id) BETWEEN 1 AND 160),
+  currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
+  amount bigint NOT NULL CHECK (amount BETWEEN 1 AND 9007199254740991),
+  refunded_amount bigint NOT NULL DEFAULT 0 CHECK (refunded_amount BETWEEN 0 AND amount),
+  state text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','failed','paid','partially_refunded','refunded')),
+  UNIQUE (provider,merchant_id,provider_payment_id)
+);
+CREATE TABLE haysa_private.sandbox_payment_events (
+  provider text NOT NULL,
+  merchant_id text NOT NULL,
+  event_id text NOT NULL CHECK (length(event_id) BETWEEN 1 AND 160),
+  payment_id uuid NOT NULL REFERENCES haysa_private.sandbox_payments(id),
+  body_sha256 text NOT NULL CHECK (body_sha256 ~ '^[0-9a-f]{64}$'),
+  reported_state text NOT NULL CHECK (reported_state IN ('pending','failed','paid')),
+  reported_refund bigint NOT NULL CHECK (reported_refund>=0),
+  result text NOT NULL CHECK (result IN ('pending','failed','paid','partially_refunded','refunded','stale_evidence')),
+  recorded_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+  PRIMARY KEY (provider,merchant_id,event_id)
+);
+ALTER TABLE haysa_private.sandbox_payments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE haysa_private.sandbox_payment_events ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON haysa_private.sandbox_payments,haysa_private.sandbox_payment_events FROM PUBLIC,anon,authenticated,haysa_payment_worker;
+
+-- Only a trusted backend may submit normalized, signature-verified evidence.
+-- Payment registration is performed separately by a trusted staging operator.
+CREATE FUNCTION haysa_private.record_sandbox_payment_event(
+  p_mode text,p_provider text,p_merchant text,p_provider_payment text,p_event text,
+  p_hash text,p_currency text,p_amount bigint,p_state text,p_refund bigint
+) RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE payment haysa_private.sandbox_payments%ROWTYPE;
+  prior haysa_private.sandbox_payment_events%ROWTYPE;
+  outcome text;
+BEGIN
+  IF p_mode IS DISTINCT FROM 'sandbox' THEN
+    RAISE EXCEPTION 'Sandbox evidence required' USING ERRCODE='22023';
+  END IF;
+  SELECT * INTO payment FROM haysa_private.sandbox_payments
+  WHERE provider=p_provider AND merchant_id=p_merchant AND provider_payment_id=p_provider_payment
+  FOR UPDATE;
+  IF NOT FOUND OR payment.currency IS DISTINCT FROM p_currency OR payment.amount IS DISTINCT FROM p_amount THEN
+    RAISE EXCEPTION 'Payment binding mismatch' USING ERRCODE='22023';
+  END IF;
+  IF p_state IS NULL OR p_state NOT IN ('pending','failed','paid') OR p_refund IS NULL
+      OR p_refund<0 OR p_refund>payment.amount OR (p_state<>'paid' AND p_refund<>0) THEN
+    RAISE EXCEPTION 'Invalid payment evidence' USING ERRCODE='22023';
+  END IF;
+  outcome := CASE
+    WHEN p_refund<payment.refunded_amount
+      OR (payment.state IN ('paid','partially_refunded','refunded') AND p_state<>'paid')
+      OR (payment.state='failed' AND p_state='pending') THEN 'stale_evidence'
+    WHEN p_state<>'paid' THEN p_state
+    WHEN p_refund=payment.amount THEN 'refunded'
+    WHEN p_refund>0 THEN 'partially_refunded'
+    ELSE 'paid' END;
+  INSERT INTO haysa_private.sandbox_payment_events(
+    provider,merchant_id,event_id,payment_id,body_sha256,reported_state,reported_refund,result
+  ) VALUES(p_provider,p_merchant,p_event,payment.id,p_hash,p_state,p_refund,outcome)
+  ON CONFLICT (provider,merchant_id,event_id) DO NOTHING;
+  IF NOT FOUND THEN
+    SELECT * INTO STRICT prior FROM haysa_private.sandbox_payment_events
+      WHERE provider=p_provider AND merchant_id=p_merchant AND event_id=p_event;
+    IF prior.payment_id<>payment.id OR prior.body_sha256 IS DISTINCT FROM p_hash
+      OR prior.reported_state<>p_state OR prior.reported_refund<>p_refund THEN
+      RAISE EXCEPTION 'Conflicting payment event identity' USING ERRCODE='23505';
+    END IF;
+    RETURN 'duplicate';
+  END IF;
+  IF outcome<>'stale_evidence' THEN
+    UPDATE haysa_private.sandbox_payments SET refunded_amount=p_refund,state=outcome WHERE id=payment.id;
+  END IF;
+  RETURN outcome;
+END $$;
+
+REVOKE ALL ON FUNCTION haysa_private.record_sandbox_payment_event(
+  text,text,text,text,text,text,text,bigint,text,bigint
+) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION haysa_private.record_sandbox_payment_event(
+  text,text,text,text,text,text,text,bigint,text,bigint
+) TO haysa_payment_worker;
+COMMIT;

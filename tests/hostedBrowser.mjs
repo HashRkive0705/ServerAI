@@ -150,6 +150,10 @@ try {
     let revoked = false
     let approved = false
     for (const [rpc, reply] of [
+      ['customer_portal_guest_identity_requests', () => revoked ? [] : [{
+        id: consentCode, venue: 'Synthetic Consent Venue', visit_date: '2026-10-14',
+        approved, expires_at: approved ? null : '2026-10-15T00:00:00Z'
+      }]],
       ['customer_portal_guest_identity_preview', body => body.p_link === consentCode && !revoked
         ? { venue: 'Synthetic Consent Venue', visit_date: '2026-10-14', approved } : null],
       ['customer_portal_approve_guest_identity', () => (approved = true)],
@@ -160,18 +164,20 @@ try {
         json: reply(route.request().postDataJSON())
       }))
     }
+    await page.reload()
     const consentInput = page.getByLabel('Restaurant request code')
     const reviewRequest = page.getByRole('button', { name: 'Review request' })
     await consentInput.fill('00000000-0000-0000-0000-000000000098')
     await reviewRequest.click()
     await page.getByText('This request is unavailable for your account.').waitFor()
-    await consentInput.fill(consentCode)
-    await reviewRequest.click()
+    await page.getByRole('button', { name: 'Synthetic Consent Venue — Review sharing request' }).click()
     await page.getByText('Synthetic Consent Venue · reservation on 2026-10-14').waitFor()
+    await page.getByText(/Request expires/).waitFor()
     await page.getByRole('button', { name: 'Approve visit sharing' }).click()
     await page.getByText('Venue access approved.', { exact: true }).waitFor()
     await page.getByRole('button', { name: 'Remove venue access' }).click()
     await page.getByText('Venue access removed.', { exact: true }).waitFor()
+    await page.getByText('No current sharing requests.').waitFor()
     if (!approved || !revoked) throw new Error('Consent actions did not complete')
     await page.getByRole('button', { name: 'Sign out', exact: true }).click()
     await page.goto(portalOrigin + '/portal/profile')

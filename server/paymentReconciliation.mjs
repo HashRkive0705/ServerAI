@@ -18,7 +18,8 @@ export function reconcileSandboxPayment(payment, evidence) {
   }
   if (evidence.status === 'pending' || evidence.status === 'failed') {
     if (refundedAmount !== 0) return 'invalid_refund_state'
-    return payment.status === 'paid' || payment.refundedAmount > 0 ? 'stale_evidence' : evidence.status
+    return payment.status === 'paid' || payment.refundedAmount > 0 ||
+      (payment.status === 'failed' && evidence.status === 'pending') ? 'stale_evidence' : evidence.status
   }
   if (evidence.status !== 'paid') return 'unknown_status'
   if (refundedAmount < payment.refundedAmount) return 'stale_evidence'

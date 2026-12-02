@@ -24,6 +24,8 @@ CREATE UNIQUE INDEX guest_identity_one_guest ON haysa_private.guest_identity_lin
   WHERE ended_at IS NULL;
 CREATE UNIQUE INDEX guest_identity_one_customer ON haysa_private.guest_identity_links(restaurant_id,customer_id)
   WHERE ended_at IS NULL AND approved_at IS NOT NULL;
+CREATE INDEX guest_identity_discovery ON haysa_private.guest_identity_links(customer_id,id)
+  WHERE ended_at IS NULL;
 ALTER TABLE haysa_private.guest_identity_links ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON haysa_private.guest_identity_links FROM PUBLIC,anon,authenticated;
 
@@ -99,6 +101,30 @@ BEGIN
   RETURN true;
 END $$;
 
+CREATE FUNCTION public.customer_portal_guest_identity_requests(p_after uuid DEFAULT NULL)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
+  SELECT coalesce(jsonb_agg(to_jsonb(request) ORDER BY request.id),'[]'::jsonb)
+  FROM (
+    SELECT link.id, venue.name AS venue,
+      (booking.starts_at AT TIME ZONE venue.attendance_timezone)::date AS visit_date,
+      link.approved_at IS NOT NULL AS approved,
+      CASE WHEN link.approved_at IS NULL THEN link.proposed_at+interval '24 hours' END AS expires_at
+    FROM haysa_private.guest_identity_links link
+    JOIN public.restaurants venue ON venue.id=link.restaurant_id
+    JOIN public.guests guest ON guest.id=link.guest_id AND guest.restaurant_id=link.restaurant_id
+    LEFT JOIN public.reservations booking ON booking.id=link.reservation_id
+      AND booking.restaurant_id=link.restaurant_id AND booking.customer_id=link.customer_id
+      AND booking.status='Completed'
+    WHERE link.customer_id=auth.uid() AND link.ended_at IS NULL
+      AND (p_after IS NULL OR link.id>p_after)
+      AND (link.approved_at IS NOT NULL OR (
+        venue.status='active' AND booking.id IS NOT NULL
+        AND link.proposed_at>statement_timestamp()-interval '24 hours'
+      ))
+    ORDER BY link.id LIMIT 25
+  ) request;
+$$;
+
 CREATE FUNCTION public.serverai_guest_verified_visits(p_venue uuid,p_guest text)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
 DECLARE customer uuid; zone text;
@@ -124,10 +150,12 @@ BEGIN
 END $$;
 
 REVOKE ALL ON FUNCTION public.serverai_propose_guest_identity(uuid,text,text),
+  public.customer_portal_guest_identity_requests(uuid),
   public.customer_portal_guest_identity_preview(uuid),
   public.customer_portal_approve_guest_identity(uuid),public.serverai_end_guest_identity(uuid),
   public.serverai_guest_verified_visits(uuid,text) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.serverai_propose_guest_identity(uuid,text,text),
+  public.customer_portal_guest_identity_requests(uuid),
   public.customer_portal_guest_identity_preview(uuid),
   public.customer_portal_approve_guest_identity(uuid),public.serverai_end_guest_identity(uuid),
   public.serverai_guest_verified_visits(uuid,text) TO authenticated;
