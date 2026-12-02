@@ -294,6 +294,11 @@ operator handling for cases that reach the attention state.
 
 ### Browser Auth smoke test
 
+For a local browser startup check without credentials, start ServerAI on
+loopback and run `npm run test:hosted-browser -- --preflight`. This mode
+blocks non-loopback requests, opens the sign-in form, and creates no users.
+It does not cover hosted authentication or cross-app flows.
+
 Run ServerAI on the loopback address `http://127.0.0.1:4173` with the
 staging URL and publishable key in its Vite environment. Use a separate
 terminal for `npm run test:hosted-browser`. Load

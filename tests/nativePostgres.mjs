@@ -551,6 +551,21 @@ try {
   assert.deepEqual((await withActor(21,totals)).rows[0].totals,
     {issued:2,used:1,refunded:1,expiredUnused:0,outstanding:0,grossPoints:70,refundedPoints:20,netPoints:50})
   await assert.rejects(withActor(22,totals),/manager membership/)
+  await admin.query(await read('../supabase/staging/serverai-menu-performance.sql'))
+  await admin.query(`
+    INSERT INTO public.menu_items(id,restaurant_id,name) VALUES ('observed-menu','${id(1)}','Synthetic dish');
+    INSERT INTO public.orders(id,restaurant_id,status,created_at,items) VALUES
+    ('menu-new','${id(1)}','Served',now()-interval '3 days','[{"menuItemId":"observed-menu","quantity":5},{"name":"Legacy item","quantity":1}]'),
+    ('menu-old','${id(1)}','Completed',now()-interval '10 days','[{"menuItemId":"observed-menu","quantity":2}]'),
+    ('menu-cancelled','${id(1)}','Cancelled',now()-interval '3 days','[{"menuItemId":"observed-menu","quantity":100}]');
+  `)
+  const menuSql = `SELECT public.serverai_menu_performance('${id(1)}') AS result`
+  const menuReport = (await withActor(21,menuSql)).rows[0].result
+  assert.deepEqual(menuReport.items,[{menu_id:'observed-menu',name:'Synthetic dish',latest:5,previous:2}])
+  assert.equal(menuReport.excludedLines,1)
+  await assert.rejects(withActor(22,menuSql),/manager membership/)
+  await assert.rejects(withActor(55,menuSql),/manager membership/)
+  await assert.rejects(withActor(11,menuSql),/manager membership/)
   console.log('Native PostgreSQL owner branches, staff lifecycle, and tenant isolation passed')
   console.log('Native PostgreSQL booking, seating, receipts, counts and recipe consumption races passed')
 } finally {

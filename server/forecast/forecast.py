@@ -19,10 +19,14 @@ ARTIFACT_VERSION = 1
 
 def read_series(path):
     with Path(path).open(encoding="utf-8-sig", newline="") as source:
-        reader = csv.DictReader(source)
-        if reader.fieldnames != ["date", "value"]:
-            raise ValueError("Expected exactly the columns date,value")
-        rows = [(date.fromisoformat(row["date"]), float(row["value"])) for row in reader]
+        return parse_series(source)
+
+
+def parse_series(source):
+    reader = csv.DictReader(source)
+    if reader.fieldnames != ["date", "value"]:
+        raise ValueError("Expected exactly the columns date,value")
+    rows = [(date.fromisoformat(row["date"]), float(row["value"])) for row in reader]
     if len(rows) < MIN_DAYS:
         raise ValueError(f"Expected at least {MIN_DAYS} consecutive daily observations")
     for index, (day, value) in enumerate(rows):

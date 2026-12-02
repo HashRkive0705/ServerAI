@@ -7,7 +7,7 @@ CREATE TABLE public.orders(id text PRIMARY KEY, restaurant_id uuid NOT NULL REFE
   status text NOT NULL CHECK (status IN ('Pending','Preparing','Ready','Served','Completed','Cancelled')),
   items jsonb NOT NULL DEFAULT '[]', timeline jsonb NOT NULL DEFAULT '{}',
   total numeric, payment_status text DEFAULT 'Unpaid', payment_method text,
-  table_no text, time text, special_instructions text);
+  table_no text, time text, special_instructions text, created_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE public.waitlist_entries(id text PRIMARY KEY, restaurant_id uuid NOT NULL REFERENCES public.restaurants,
   name text NOT NULL, size integer NOT NULL CHECK (size > 0),
   status text NOT NULL CHECK (status IN ('Waiting','Notified','Seated','Cancelled')));

@@ -2,10 +2,12 @@
 
 import argparse
 from collections import Counter
+import hashlib
+import io
 import json
 from pathlib import Path
 
-from forecast import MIN_DAYS, forecast, metrics, read_series, train
+from forecast import ARTIFACT_VERSION, LAGS, MIN_DAYS, forecast, metrics, parse_series, sklearn_version, train
 
 
 def evaluate(rows, days):
@@ -40,9 +42,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
     parser.add_argument("--days", type=int, default=14)
+    parser.add_argument("--source", choices=["observed", "synthetic"], help="Identify the supplied evaluation series")
     args = parser.parse_args()
     try:
-        report = evaluate(read_series(args.input), args.days)
+        snapshot = args.input.read_bytes()
+        report = evaluate(parse_series(io.StringIO(snapshot.decode("utf-8-sig"), newline="")), args.days)
+        report["reproducibility"] = {
+            "input_sha256": hashlib.sha256(snapshot).hexdigest(),
+            "declared_source": args.source or "unspecified",
+            "scikit_learn_version": sklearn_version,
+            "artifact_version": ARTIFACT_VERSION,
+            "lag_days": list(LAGS),
+        }
     except (OSError, ValueError) as error:
         parser.exit(2, f"Backtest could not run: {error}\n")
     print(json.dumps(report, indent=2, allow_nan=False))

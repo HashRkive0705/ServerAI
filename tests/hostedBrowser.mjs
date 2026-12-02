@@ -6,16 +6,17 @@ const localApp = process.env.HAYSA_BROWSER_URL ?? 'http://127.0.0.1:4173'
 const publishableKey = process.env.HAYSA_STAGING_PUBLISHABLE_KEY
 const adminKey = process.env.HAYSA_STAGING_AUTH_ADMIN_KEY
 const debug = Object.keys(process.env).some(name => /^(DEBUG|PWDEBUG|DEBUG_FILE|NODE_DEBUG)$/i.test(name) && process.env[name])
+const preflight = process.argv[2] === '--preflight'
 
-if (!/^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/.test(localApp) ||
-    !publishableKey?.startsWith('sb_publishable_') || !adminKey?.startsWith('sb_secret_') || debug) {
+if (!/^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/.test(localApp) || debug ||
+    (!preflight && (!publishableKey?.startsWith('sb_publishable_') || !adminKey?.startsWith('sb_secret_')))) {
   process.stderr.write('Browser acceptance needs a loopback app, staging keys from a private store, and disabled debug logging. No fixtures created.\n')
   process.exit(2)
 }
 
 const options = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
-const admin = createClient(staging, adminKey, options)
-const publicAuth = createClient(staging, publishableKey, options)
+const admin = preflight ? null : createClient(staging, adminKey, options)
+const publicAuth = preflight ? null : createClient(staging, publishableKey, options)
 const runId = randomUUID()
 const email = `haysa-browser-${runId}@example.invalid`
 const password = randomBytes(32).toString('hex') + 'A!7'
@@ -37,7 +38,7 @@ try {
   const context = await browser.newContext({ serviceWorkers: 'block' })
   await context.route('**/*', route => {
     const origin = new URL(route.request().url()).origin
-    return origin === localApp || origin === staging ? route.continue() : route.abort()
+    return origin === localApp || (!preflight && origin === staging) ? route.continue() : route.abort()
   })
   // This smoke test uses no WebSocket channel. Block sockets as well as HTTP
   // requests so a misconfigured loopback app cannot connect to another project.
@@ -46,33 +47,39 @@ try {
   page.setDefaultTimeout(12_000)
   await page.goto(localApp)
   await page.getByRole('button', { name: 'Staff Portal' }).click()
+  await page.getByLabel('Email', { exact: false }).waitFor()
+  await page.getByLabel('Password', { exact: true }).waitFor()
 
-  stage = 'Staging Auth fixture creation'
-  provisionAttempted = true
-  const { data, error } = await admin.auth.admin.createUser({
-    email, password, email_confirm: true, app_metadata: { haysa_browser_run: runId }
-  })
-  if (error || data.user?.email !== email) throw new Error('Fixture creation failed')
-  fixtureId = data.user.id
+  if (preflight) {
+    scenarioPassed = true
+  } else {
+    stage = 'Staging Auth fixture creation'
+    provisionAttempted = true
+    const { data, error } = await admin.auth.admin.createUser({
+      email, password, email_confirm: true, app_metadata: { haysa_browser_run: runId }
+    })
+    if (error || data.user?.email !== email) throw new Error('Fixture creation failed')
+    fixtureId = data.user.id
 
-  stage = 'Temporary browser sign-in'
-  await page.getByLabel('Email', { exact: false }).fill(email)
-  await page.getByLabel('Password', { exact: true }).fill(password)
-  const signedIn = page.waitForResponse(response => {
-    const url = new URL(response.url())
-    return url.origin === staging && url.pathname === '/auth/v1/token'
-      && url.searchParams.get('grant_type') === 'password' && response.ok()
-  })
-  await Promise.all([signedIn, page.locator('button[type="submit"]').click()])
+    stage = 'Temporary browser sign-in'
+    await page.getByLabel('Email', { exact: false }).fill(email)
+    await page.getByLabel('Password', { exact: true }).fill(password)
+    const signedIn = page.waitForResponse(response => {
+      const url = new URL(response.url())
+      return url.origin === staging && url.pathname === '/auth/v1/token'
+        && url.searchParams.get('grant_type') === 'password' && response.ok()
+    })
+    await Promise.all([signedIn, page.locator('button[type="submit"]').click()])
 
-  stage = 'Workspace denial and reload'
-  const denied = page.getByRole('heading', { name: 'Restaurant access unavailable' })
-  await denied.waitFor()
-  await page.reload()
-  await denied.waitFor()
-  await page.getByRole('button', { name: 'Sign out' }).click()
-  await page.getByRole('button', { name: 'Staff Portal' }).waitFor()
-  scenarioPassed = true
+    stage = 'Workspace denial and reload'
+    const denied = page.getByRole('heading', { name: 'Restaurant access unavailable' })
+    await denied.waitFor()
+    await page.reload()
+    await denied.waitFor()
+    await page.getByRole('button', { name: 'Sign out' }).click()
+    await page.getByRole('button', { name: 'Staff Portal' }).waitFor()
+    scenarioPassed = true
+  }
 } catch {
   process.stderr.write(`${stage} failed for staging browser run ${runId}.\n`)
 } finally {
@@ -100,7 +107,9 @@ try {
 }
 
 if (scenarioPassed && cleanupPassed) {
-  process.stdout.write('Staging browser password sign-in, workspace denial, reload, sign-out and fixture deletion passed.\n')
+  process.stdout.write(preflight
+    ? 'Local browser preflight passed. No Auth requests or fixtures used.\n'
+    : 'Staging browser password sign-in, workspace denial, reload, sign-out and fixture deletion passed.\n')
 } else {
   process.exitCode = 1
 }
