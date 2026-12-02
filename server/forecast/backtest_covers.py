@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+from statistics import mean
 
 from forecast import ARTIFACT_VERSION, LAGS, MIN_DAYS, forecast, metrics, parse_series, sklearn_version, train
 
@@ -26,6 +27,12 @@ def evaluate(rows, days):
 
     served = metrics(observed, predictions)
     baseline = metrics(observed, seasonal)
+    errors = [predicted - actual for predicted, actual in zip(predictions, observed, strict=True)]
+    baseline_errors = [predicted - actual for predicted, actual in zip(seasonal, observed, strict=True)]
+    comparisons = Counter(
+        "better" if abs(error) < abs(reference) else "worse" if abs(error) > abs(reference) else "tied"
+        for error, reference in zip(errors, baseline_errors, strict=True)
+    )
     return {
         "evaluation_start": rows[-days][0].isoformat(),
         "evaluation_end": rows[-1][0].isoformat(),
@@ -35,6 +42,8 @@ def evaluate(rows, days):
         "served": served,
         "seasonal_naive": baseline,
         "mae_change_vs_seasonal": served["mae"] - baseline["mae"],
+        "paired_days": {key: comparisons[key] for key in ("better", "tied", "worse")},
+        "mean_signed_error": {"served": mean(errors), "seasonal_naive": mean(baseline_errors)},
     }
 
 

@@ -30,6 +30,7 @@ export default function VenueInsights({ restaurantId, onOpenInventory }: { resta
   const [covers, setCovers] = useState<CoverCheck | null>(null)
   const [coversFailed, setCoversFailed] = useState(false)
   const [inboxRevision, setInboxRevision] = useState(0)
+  const [investigationRevision, setInvestigationRevision] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
     void supabase.rpc('serverai_venue_insights', { p_restaurant: restaurantId })
@@ -70,8 +71,10 @@ export default function VenueInsights({ restaurantId, onOpenInventory }: { resta
       </p>}
     </div>
     <CoverInvestigations restaurantId={restaurantId} inboxRevision={inboxRevision}
+      onInvestigationChanged={() => setInvestigationRevision(value => value + 1)}
       anomalyDay={covers?.status === 'above' || covers?.status === 'below' ? covers.date : undefined} />
-    <AnomalyInbox restaurantId={restaurantId} onInvestigationOpened={() => setInboxRevision(value => value + 1)} />
+    <AnomalyInbox restaurantId={restaurantId} investigationRevision={investigationRevision}
+      onInvestigationOpened={() => setInboxRevision(value => value + 1)} />
     {data && <>
       <div>
         <h4 className="font-medium">Reservation customer groups</h4>

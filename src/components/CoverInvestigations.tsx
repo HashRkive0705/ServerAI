@@ -9,10 +9,11 @@ type Investigation = {
   resolution: string | null
 }
 
-export default function CoverInvestigations({ restaurantId, anomalyDay, inboxRevision }: {
+export default function CoverInvestigations({ restaurantId, anomalyDay, inboxRevision, onInvestigationChanged }: {
   restaurantId: string
   anomalyDay?: string
   inboxRevision: number
+  onInvestigationChanged: () => void
 }) {
   const [rows, setRows] = useState<Investigation[] | null>(null)
   const [selected, setSelected] = useState('')
@@ -41,6 +42,7 @@ export default function CoverInvestigations({ restaurantId, anomalyDay, inboxRev
       setSelected('')
       setNote('')
       setRevision(value => value + 1)
+      onInvestigationChanged()
     } catch {
       setMessage('Could not confirm the change. Refresh to check the latest investigation state.')
     } finally { setBusy(false) }

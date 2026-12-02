@@ -638,6 +638,23 @@ try {
   await withActor(21,markRead)
   assert.equal((await withActor(21,inbox)).rows[0].inbox[0].state,'read')
   assert.equal((await withActor(56,inbox)).rows[0].inbox[0].state,'unread')
+  await admin.query(await read('../supabase/staging/serverai-anomaly-inbox-context.sql'))
+  assert.equal((await withActor(21,inbox)).rows[0].inbox[0].investigation_state,'resolved')
+  const historicalDay = await scalar(`SELECT ('${coverCheck.date}'::date-1)::text`)
+  await admin.query(`INSERT INTO haysa_private.anomaly_monitor_runs(restaurant_id,target_day,state)
+    VALUES('${id(1)}','${historicalDay}','complete');
+    INSERT INTO haysa_private.manager_anomaly_notifications(restaurant_id,target_day,evidence)
+    SELECT restaurant_id,'${historicalDay}',jsonb_set(evidence,'{date}',to_jsonb('${historicalDay}'::text))
+    FROM haysa_private.manager_anomaly_notifications WHERE restaurant_id='${id(1)}' AND target_day='${coverCheck.date}';`)
+  const historicalAlert = async () => (await withActor(21,inbox)).rows[0].inbox.find(row => row.target_day===historicalDay)
+  assert.equal((await historicalAlert()).investigation_state,'not_opened')
+  const historicalReview = (await withActor(21,`SELECT public.serverai_open_cover_investigation('${id(1)}','${historicalDay}') AS id`)).rows[0].id
+  assert.equal((await historicalAlert()).investigation_state,'open')
+  await withActor(21,`SELECT public.serverai_resolve_cover_investigation('${id(1)}','${historicalReview}','Private review note')`)
+  const closedAlert = await historicalAlert()
+  assert.equal(closedAlert.investigation_state,'resolved')
+  assert.equal(JSON.stringify(closedAlert).includes('Private review note'),false)
+  await assert.rejects(withActor(22,inbox),/manager membership/)
   console.log('Native PostgreSQL owner branches, staff lifecycle, and tenant isolation passed')
   console.log('Native PostgreSQL booking, seating, receipts, counts and recipe consumption races passed')
 } finally {

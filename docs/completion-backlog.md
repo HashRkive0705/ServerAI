@@ -15,7 +15,7 @@ Random Forest forecasting pipeline under `ml/`.
 | Critical | Signup, role and tenant security | Shared | Hosted SQL verified the projected kitchen feed, restricted writes, foreign-venue denial and immediate suspension. Legacy manual stock receipt now requires management | 4 | Complete endpoint review and hosted browser role matrix |
 | Critical | Shared grants and RLS | Shared | Catalog acceptance includes private anomaly monitor and inbox tables. Worker routes and manager inbox access are separately scoped | 9 | Complete the remaining resource audit and verify role changes with real browser Auth |
 | Critical | Type checks, dependencies and CI | Both apps | ServerAI clean install and both GitHub Actions jobs passed on 83c9bed. Portal 2316661 passed a clean install, source scan, 57 tests, type checking, build and dependency audit | 8 | Maintain CI evidence on both development branches |
-| High | POS and KDS persistence | Shared | Portal browser runner now checks invalid synthetic code rejection and recovery | 5 | Run hosted Auth with approved credentials and add venue fixtures for cross-app booking, POS reload and cross-terminal updates |
+| High | POS and KDS persistence | Shared | Portal browser runner checks synthetic sign-in recovery, account export and sign-out | 4 | Run hosted Auth with approved credentials and add venue fixtures for cross-app booking, POS reload and cross-terminal updates |
 | Critical | Reservations, seating and waitlist | Shared | Hosted booking and waitlist contention, staff completion, customer notifications and review passed | 11 | Complete browser acceptance |
 | Critical | OTP and hosted Realtime | Shared | Hosted reservation inserts reached the owning manager and stayed hidden from the other tenant; staging Phone Auth is disabled | 37 | Configure staging Phone Auth and SMS test delivery, then exercise OTP, reconnect and other scoped events |
 | High | Menu and stock | ServerAI | Tagged receipts, lot balances, expiry, spoilage and lot history are implemented. Hosted recipe use and reversal follow the tracked lots | 5 | Verify browser flow and cross-terminal updates, reconcile opening stock, and add audited lot assignment for legacy stock |
@@ -26,15 +26,29 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Messaging, loyalty and reviews | Shared | Manager drafts, owner approvals, opt-in unused voucher refunds and venue reconciliation passed hosted SQL acceptance | 54 | Approve live commercial policies, resolve used or expired voucher exceptions, complete browser acceptance, and verify delivery and moderation |
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |
 | Medium | Reporting and machine learning data | ServerAI | Covers endpoint rejects impossible dates before the database request and validates dates returned by the backend | 49 | Verify hosted export and reconcile payment-date and consumption reporting |
-| Medium | Forecasting and model serving | Shared | Offline validation reports input fingerprint, declared source, runtime version and lag configuration | 59 | Evaluate approved venue histories, configure alerts and drift thresholds, and assess order-level demand |
-| Medium | Recommendations, segmentation and anomalies | ServerAI | Bounded anomaly worker, retry ledger and in-app manager inbox implemented. Stored alerts can open investigations | 45 | Provision approved worker routes, validate thresholds on approved histories, extend margin reporting and connect approved supplier adapters |
+| Medium | Forecasting and model serving | Shared | Offline validation reports input provenance, paired daily comparisons against the weekly baseline and signed forecast error | 58 | Evaluate approved venue histories, configure alerts and drift thresholds, and assess order-level demand |
+| Medium | Recommendations, segmentation and anomalies | ServerAI | The manager inbox shows investigation state and evidence-linked review prompts for higher and lower covers | 42 | Provision approved worker routes, validate thresholds on approved histories, extend margin reporting and connect approved supplier adapters |
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **520 hours** across both apps
+Estimated remaining engineering effort is **515 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
+
+Staging migration `haysa_anomaly_inbox_context` projects investigation status
+into the manager inbox. Native PostgreSQL 17 and the
+[hosted rollback test](../tests/hostedAnomalyInboxContext.sql) verified
+status transitions, independent read state, omission of private resolution
+notes and tenant isolation. Manager review prompts explain which source
+records to check before changing operations. ServerAI lint, 65 tests and
+the configured build passed. A synthetic rolling-origin backtest verified
+paired comparisons and signed forecast error. Real-world thresholds and
+forecast accuracy still require authorized venue history.
+
+Local Chromium verified the Portal account export against the signed-in
+customer profile and checked access after signing out. Hosted browser Auth
+and Phone OTP still require approved staging Auth Admin and SMS setup.
 
 `haysa_anomaly_monitoring` records one processing run and at most one
 in-app alert per venue and business date. Managers have independent read

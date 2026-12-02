@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { createClient } from '@supabase/supabase-js'
 
 const staging = 'https://cpcvfaunevrsmxsdlfqa.supabase.co'
@@ -71,10 +72,27 @@ try {
     const saved = page.waitForResponse(response =>
       response.url() === syntheticApi + '/rest/v1/rpc/customer_portal_save_profile' && response.ok())
     await Promise.all([saved, page.getByRole('button', { name: /Explore Chennai Rooms/ }).click()])
+    const profileResponse = page.waitForResponse(response =>
+      response.url() === syntheticApi + '/rest/v1/rpc/customer_portal_profile' && response.ok())
     await page.goto(portalOrigin + '/portal/profile')
+    const savedProfile = await (await profileResponse).json()
     const name = page.getByLabel('Full name')
     await page.waitForFunction(() => document.querySelector('input[autocomplete="name"]')?.value === 'Synthetic Browser')
     if (await name.inputValue() !== 'Synthetic Browser') throw new Error('Synthetic profile did not persist')
+    stage = 'Synthetic Portal account export'
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Download my account data' }).click()
+    ])
+    const exportPath = await download.path()
+    if (!exportPath || download.suggestedFilename() !== 'haysa-account-data.json') {
+      throw new Error('Synthetic account export was unavailable')
+    }
+    const exported = JSON.parse(await readFile(exportPath, 'utf8'))
+    if (typeof savedProfile?.id !== 'string' || exported.profile?.name !== 'Synthetic Browser' ||
+        exported.profile?.id !== savedProfile.id || exported.profile?.phone !== savedProfile.phone ||
+        !Array.isArray(exported.reservations) || !Array.isArray(exported.notifications) ||
+        JSON.stringify(exported).includes('00000000-0000-0000-0000-000000000012')) throw new Error('Unexpected synthetic account export')
     await page.getByRole('button', { name: 'Sign out', exact: true }).click()
     await page.goto(portalOrigin + '/portal/profile')
     await page.getByRole('button', { name: 'Sign in', exact: true }).first().waitFor()
@@ -144,7 +162,7 @@ try {
 }
 
 if (scenarioPassed && cleanupPassed) {
-  process.stdout.write(portalSynthetic ? 'Local Portal synthetic sign-in, profile persistence and post-sign-out denial passed. No real SMS or hosted requests used.\n' : preflight
+  process.stdout.write(portalSynthetic ? 'Local Portal synthetic sign-in, profile persistence, account export and post-sign-out denial passed. No real SMS or hosted requests used.\n' : preflight
     ? 'Local browser preflight passed. No Auth requests or fixtures used.\n'
     : 'Staging browser password sign-in, workspace denial, reload, sign-out and fixture deletion passed.\n')
 } else {
