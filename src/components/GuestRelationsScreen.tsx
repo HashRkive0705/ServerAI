@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Users, Search, Star, Plus } from 'lucide-react';
 import { Guest } from '../types';
+import { supabase } from '../lib/supabase';
+import ReservationCustomerGroups, { type ReservationCohorts } from './ReservationCustomerGroups';
 
 interface GuestRelationsScreenProps {
   guests: Guest[];
   guestLoad: 'loading' | 'loaded' | 'failed';
+  insightsVenue?: string;
   onAddGuest: (guest: Omit<Guest, 'id'>) => void;
   onUpdateGuestPreferences: (id: string, preferences: string[]) => void;
 }
@@ -12,9 +15,23 @@ interface GuestRelationsScreenProps {
 export default function GuestRelationsScreen({
   guests,
   guestLoad,
+  insightsVenue,
   onAddGuest,
   onUpdateGuestPreferences
 }: GuestRelationsScreenProps) {
+  const [cohorts, setCohorts] = useState<ReservationCohorts | null>(null);
+  const [cohortsFailed, setCohortsFailed] = useState(false);
+  useEffect(() => {
+    if (!insightsVenue) return;
+    const controller = new AbortController();
+    void supabase.rpc('serverai_venue_insights', { p_restaurant: insightsVenue })
+      .abortSignal(controller.signal).then(({ data, error }) => {
+        if (controller.signal.aborted) return;
+        if (error || !data?.segments || typeof data.through !== 'string') setCohortsFailed(true);
+        else setCohorts({ through: data.through, segments: data.segments });
+      }, () => { if (!controller.signal.aborted) setCohortsFailed(true); });
+    return () => controller.abort();
+  }, [insightsVenue]);
   const [searchQuery, setSearchQuery] = useState('');
   const [tierFilter, setTierFilter] = useState<'All' | 'VIP' | 'Platinum' | 'Gold' | 'Regular'>('All');
   const [selectedGuest, setSelectedGuest] = useState<Guest | null>(null);
@@ -112,6 +129,11 @@ export default function GuestRelationsScreen({
       {guestLoad === 'loaded' && <p className="text-sm text-gray-300">{guests.length} guest profiles loaded for this venue.</p>}
       {guestLoad === 'loading' && <p role="status" className="text-sm text-gray-300">Loading guest profiles…</p>}
       {guestLoad === 'failed' && <p role="alert" className="text-sm text-gray-300">Could not load the guest directory.</p>}
+      {insightsVenue && <section className="rounded-xl border border-[#285044] bg-[#123127] p-5">
+        {cohorts ? <ReservationCustomerGroups {...cohorts} />
+          : cohortsFailed ? <p role="alert">Could not load reservation customer groups.</p>
+            : <p role="status">Loading reservation customer groups…</p>}
+      </section>}
       {/* Add Guest Profile Form Modal */}
       {isFormOpen && (
         <div className="fixed inset-0 bg-[#061A16]/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
@@ -240,16 +262,13 @@ export default function GuestRelationsScreen({
                   <tr className="border-b border-[#285044]/40 bg-[#1B4035]/30 font-mono text-[10px] font-bold text-gray-400 uppercase">
                     <th className="p-4 pl-6">Guest Profile</th>
                     <th className="p-4">Tier Status</th>
-                    <th className="p-4 text-center">Visits</th>
-                    <th className="p-4 text-right">Avg Ticket</th>
-                    <th className="p-4 text-center">Last Visit</th>
                     <th className="p-4 pr-6 text-right">Details</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#285044]/30 text-xs text-gray-300 font-sans">
                   {filteredGuests.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="p-8 text-center text-gray-500">
+                      <td colSpan={3} className="p-8 text-center text-gray-500">
                         No customer matches found in the active directory.
                       </td>
                     </tr>
@@ -265,9 +284,6 @@ export default function GuestRelationsScreen({
                             {gst.tier.toUpperCase()}
                           </span>
                         </td>
-                        <td className="p-4 text-center font-mono font-bold text-white">{gst.visits}</td>
-                        <td className="p-4 text-right font-mono text-white">₹{gst.avgSpend.toLocaleString()}</td>
-                        <td className="p-4 text-center text-gray-400 font-medium">{gst.lastVisit || '—'}</td>
                         <td className="p-4 pr-6 text-right">
                           <button
                             onClick={() => setSelectedGuest(gst)}
@@ -285,7 +301,7 @@ export default function GuestRelationsScreen({
           </div>
 
           <div className="p-4.5 border-t border-[#285044]/40 text-[10px] font-mono text-gray-500 uppercase">
-            * Loyalty indexes synchronize daily with POS settlements.
+            Staff assign directory tiers. Verified visit history, spending and Portal loyalty balances require an authenticated customer link.
           </div>
         </div>
 
@@ -310,16 +326,8 @@ export default function GuestRelationsScreen({
                     <strong className="text-white font-medium">{selectedGuest.phone}</strong>
                   </div>
                   <div className="flex justify-between">
-                    <span>Loyalty Number:</span>
+                    <span>Directory ID:</span>
                     <strong className="text-white font-medium">{selectedGuest.id}</strong>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Visits Index:</span>
-                    <strong className="text-white font-medium">{selectedGuest.visits}</strong>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Est Total Spend:</span>
-                    <strong className="text-[#E6B94F] font-bold">₹{(selectedGuest.visits * selectedGuest.avgSpend).toLocaleString()}</strong>
                   </div>
                 </div>
 

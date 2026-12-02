@@ -106,6 +106,22 @@ test('model output from a different series cannot enter the venue cache', async 
   assert.deepEqual(await (await api(request())).json(), prediction)
 })
 
+test('forecast rejects inconsistent error metrics and a mislabeled weekly baseline', async () => {
+  for (const output of [
+    { ...prediction, evaluation: { ...prediction.evaluation, rmse: 1 } },
+    { ...prediction, model: 'seasonal_naive' }
+  ]) {
+    const api = createForecastApi({
+      clock,
+      readCovers: async () => ({ status: 200, rows }),
+      runModel: async csv => ({ ...modelResult(csv), ...output })
+    })
+    const result = await api(request())
+    assert.equal(result.status, 503)
+    assert.equal(await forecastFailureCode(result), 'model_unavailable')
+  }
+})
+
 test('missing dates and failed or stale models produce safe errors', async () => {
   let observed = rows.filter((_, index) => index !== 15)
   let shouldThrow = true

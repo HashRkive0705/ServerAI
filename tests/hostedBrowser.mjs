@@ -82,6 +82,7 @@ try {
     const retry = page.getByRole('button', { name: 'Retry', exact: true })
     await retry.waitFor()
     const exportButton = page.getByRole('button', { name: 'Download my account data' })
+    await page.getByText('The JSON download includes your profile, bookings and notifications loaded in this session.').waitFor()
     if (!await exportButton.isDisabled()) throw new Error('Incomplete Portal account data could be exported')
     const [profileResponse] = await Promise.all([
       page.waitForResponse(response => response.url() === profileEndpoint && response.ok()),

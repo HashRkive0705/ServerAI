@@ -1994,6 +1994,7 @@ useEffect(() => {
             'guests' && (
             <GuestRelationsScreen
               guestLoad={guestLoad}
+              insightsVenue={manageAttendance ? restaurantId ?? undefined : undefined}
               guests={
                 guests
               }

@@ -90,7 +90,9 @@ export function createForecastApi({ readCovers, runModel, clock = () => new Date
           || !['seasonal_naive', 'random_forest'].includes(forecast.model)
           || !nonnegative(forecast.mae) || evaluation?.days !== 28 || evaluation.from !== day(-28)
           || !nonnegative(evaluation.rmse) || !nonnegative(evaluation.weekly_baseline_mae)
-          || evaluation.weekly_baseline_mae < forecast.mae) {
+          || evaluation.rmse < forecast.mae
+          || evaluation.weekly_baseline_mae < forecast.mae
+          || (forecast.model === 'seasonal_naive' && evaluation.weekly_baseline_mae !== forecast.mae)) {
           return json(503, { code: 'model_unavailable' })
         }
         const report = {
