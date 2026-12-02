@@ -3,7 +3,7 @@
 ServerAI development branch: codex/haysa-completion. The cloud branch
 dev/haysa-management-persistence and commit 492c42b were absent from the
 fetched ServerAI refs. Customer Portal baseline: codex/portal-stabilization
-at 2316661. Its two SQL candidates match the ServerAI fixture copies and
+at 98bf113. Its two SQL candidates match the ServerAI fixture copies and
 own the customer RPC and Auth provisioning work. Its 57 checks passed,
 including synthetic HTTP and UI flows. It also contains the recovered
 Random Forest forecasting pipeline under `ml/`.
@@ -23,18 +23,34 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Staff lifecycle and payroll | ServerAI | Owners and managers can configure the attendance time zone, export historical date ranges and close overnight shifts against their start date | 34 | Browser validation, legacy staff transition, concurrent shift starts, reporting corrections and approved payroll rules |
 | Medium | Procurement and recipe consumption | ServerAI | Hosted recipe deduction, shortfall protection, retries, reversal, tenant isolation, reconciliation and CSV passed. Synthetic fixtures removed | 0 | Preserve staged evidence and reconcile legacy orders under the venue stock work |
 | Medium | Payments and refunds | Shared | External dependency | 30 | Provider sandbox, business rules and reconciled ledger |
-| Medium | Messaging, loyalty and reviews | Portal | Partially synthetic | 66 | Verified delivery, redemption and moderation |
+| Medium | Messaging, loyalty and reviews | Portal | Removed unreachable simulated redemption actions. Existing loyalty history remains server-backed | 65 | Verified delivery, real redemption and moderation |
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |
 | Medium | Reporting and machine learning data | ServerAI | Manager-scoped daily reservation covers CSV implemented | 50 | Verify hosted export and reconcile payment-date and consumption reporting |
-| Medium | Forecasting and model serving | Shared | Covers worker verifies the exact input series fingerprint. Manager holdout metrics and ledger-backed weekday ingredient estimates remain available | 61 | Evaluate approved venue histories, add model monitoring, and assess whether order-level demand adds predictive value |
-| Medium | Recommendations, segmentation and anomalies | ServerAI | Planning discloses stock with unknown expiry. Supplier dispatch has a manager-confirmed queue, worker leases, bounded reconciliation and mock acknowledgments | 67 | Integrate an approved supplier adapter and sandbox, validate accuracy, model spoilage, and complete segmentation and anomaly detection |
+| Medium | Forecasting and model serving | Shared | Forecast request logs distinguish insufficient evidence, worker contention and model failures. Input fingerprint and holdout metrics remain available | 60 | Evaluate approved venue histories, configure alerts and drift thresholds, and assess order-level demand |
+| Medium | Recommendations, segmentation and anomalies | ServerAI | Managers see privacy-thresholded reservation cohorts and audited physical count discrepancies. Supplier and expiry planning remain available | 64 | Add menu intelligence, validate recommendations, and implement further anomaly checks and approved supplier adapters |
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **563 hours** across both apps
+Estimated remaining engineering effort is **558 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
+
+Staging migration `haysa_venue_insights` adds manager-only aggregate
+reservation cohorts and physical count discrepancies. Cohorts use the
+last 90 complete venue dates, completed reservations and existing Auth
+identity links. Cohorts smaller than five are withheld. No customer IDs,
+names or phone numbers are returned. It does not cover walk-ins, spend
+tiers or customer lifetime value. Discrepancies are audited differences
+recorded at a physical count, with no inferred cause. Hosted synthetic
+checks verified cohort suppression, exact variance, and tenant denial.
+All fixtures rolled back.
+
+Forecast logs now include an allowlisted failure category. Upstream
+payloads are excluded. Portal `98bf113` removed unused simulated redemption
+and voucher actions and passed 57 local checks. Live redemption and hosted
+browser scenarios remain open. The runner still lacks the approved
+staging Auth Admin credential and Phone OTP requires approved SMS.
 
 Staging migration `haysa_supplier_dispatch` adds one durable, manager-confirmed
 dispatch per purchase. The worker role has no direct table access. Each

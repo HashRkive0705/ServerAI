@@ -10,6 +10,20 @@ const json = (status, value) => Response.json(value, {
   status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
 })
 
+const observableFailures = new Set(['access_denied', 'sign_in_required', 'invalid_restaurant',
+  'invalid_date_range', 'covers_unavailable', 'insufficient_history', 'model_busy', 'model_unavailable',
+  'method_not_allowed'])
+
+export async function forecastFailureCode(result) {
+  if (result.ok) return undefined
+  try {
+    const { code } = await result.clone().json()
+    return observableFailures.has(code) ? code : 'unknown_error'
+  } catch {
+    return 'unknown_error'
+  }
+}
+
 export function createForecastApi({ readCovers, runModel, clock = () => new Date() }) {
   const cache = new Map()
   let training = false

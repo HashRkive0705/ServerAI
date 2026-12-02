@@ -2,6 +2,7 @@ import { BrainCircuit, PackageOpen } from 'lucide-react'
 import type { InventoryItem, Reservation } from '../types'
 import CoversForecast from './CoversForecast'
 import IngredientDemand from './IngredientDemand'
+import VenueInsights from './VenueInsights'
 
 export default function IntelligenceScreen({ inventory, reservations, forecastRestaurantId, onOpenInventory, onPurchaseCreated }: {
   inventory: InventoryItem[]
@@ -45,6 +46,7 @@ export default function IntelligenceScreen({ inventory, reservations, forecastRe
       </div>
       {forecastRestaurantId && <CoversForecast key={forecastRestaurantId} restaurantId={forecastRestaurantId} />}
       {forecastRestaurantId && <IngredientDemand key={`ingredient-${forecastRestaurantId}`} restaurantId={forecastRestaurantId} inventory={inventory} onPurchaseCreated={onPurchaseCreated} />}
+      {forecastRestaurantId && <VenueInsights key={`insights-${forecastRestaurantId}`} restaurantId={forecastRestaurantId} onOpenInventory={onOpenInventory} />}
     </section>
   )
 }

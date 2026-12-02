@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createHash } from 'node:crypto'
-import { createForecastApi } from '../server/forecastApi.mjs'
+import { createForecastApi, forecastFailureCode } from '../server/forecastApi.mjs'
 
 const venue = '00000000-0000-0000-0000-000000000001'
 const foreign = '00000000-0000-0000-0000-000000000002'
@@ -19,6 +19,15 @@ const request = (path = '/api/forecast', restaurant = venue, jwt = 'valid') => n
   'http://localhost' + path + '?restaurantId=' + restaurant,
   { headers: jwt ? { Authorization: 'Bearer ' + jwt } : undefined }
 )
+
+test('forecast monitoring distinguishes expected failures without logging unexpected payloads', async () => {
+  const response = Response.json({ code: 'insufficient_history', internal: 'private' }, { status: 422 })
+  assert.equal(await forecastFailureCode(response), 'insufficient_history')
+  assert.equal((await response.json()).internal, 'private')
+  assert.equal(await forecastFailureCode(Response.json({ code: 'private upstream error' }, { status: 502 })), 'unknown_error')
+  assert.equal(await forecastFailureCode(new Response('private upstream error', { status: 502 })), 'unknown_error')
+  assert.equal(await forecastFailureCode(Response.json({ value: 8 })), undefined)
+})
 
 test('forecast and CSV use the caller token and always recheck tenant access on cache hits', async () => {
   let modelCalls = 0

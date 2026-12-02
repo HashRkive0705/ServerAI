@@ -489,6 +489,25 @@ try {
     VALUES('${id(1)}','planning-item',-10,'Order recipe consumption'); COMMIT;`), /Unexpired stock/)
   await admin.query('ROLLBACK')
   assert.equal(await scalar("SELECT current_stock FROM public.inventory_items WHERE id='planning-item'"), '11')
+  await admin.query(await read('../supabase/staging/serverai-venue-insights.sql'))
+  await admin.query(`
+    INSERT INTO auth.users(id,email) SELECT ('00000000-0000-0000-0000-'||lpad(n::text,12,'0'))::uuid,
+      'cohort-'||n||'@example.invalid' FROM generate_series(160,165) n;
+    INSERT INTO public.reservations(id,restaurant_id,customer_id,guest_name,party_size,status,starts_at)
+      SELECT 'cohort-'||n,'${id(1)}',('00000000-0000-0000-0000-'||lpad(n::text,12,'0'))::uuid,
+        'Synthetic',2,'Completed',now()-interval '3 days' FROM generate_series(160,165) n;
+    INSERT INTO public.reservations(id,restaurant_id,customer_id,guest_name,party_size,status,starts_at)
+      VALUES('cohort-repeat','${id(1)}','${id(165)}','Synthetic',2,'Completed',now()-interval '5 days');
+  `)
+  await withActor(21,`SELECT public.serverai_reconcile_stock('${id(1)}','planning-item',11,10,'Synthetic count','${id(168)}')`)
+  const insight = `SELECT public.serverai_venue_insights('${id(1)}') AS result`
+  const venueReport = (await withActor(21,insight)).rows[0].result
+  assert.deepEqual(venueReport.segments,{recent_single:5,recent_repeat:null,inactive_30_days:null})
+  assert.ok(venueReport.discrepancies.some(row => row.id===id(168) && row.difference===-1))
+  assert.equal(JSON.stringify(venueReport).includes(id(165)),false)
+  await assert.rejects(withActor(22,insight),/manager membership/)
+  await assert.rejects(withActor(55,insight),/manager membership/)
+  await assert.rejects(withActor(11,insight),/manager membership/)
   console.log('Native PostgreSQL owner branches, staff lifecycle, and tenant isolation passed')
   console.log('Native PostgreSQL booking, seating, receipts, counts and recipe consumption races passed')
 } finally {
