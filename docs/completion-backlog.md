@@ -36,11 +36,16 @@ and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
 
-CI investigation verified both workflow files still match push and
-pull-request events, both workflows are active, and GitHub lists no run
-for ServerAI `9d7e790` or Portal `81a554b`. The missing run cause is
-unconfirmed. Local checks and later commit results are independent of
-those two missing run records.
+Both development workflows are active and match push and pull-request
+events. GitHub's workflow-run list returned an empty result for the
+exact SHAs, but the commit check-suite and check-run endpoints verified
+that all jobs passed on
+[ServerAI 9d7e790](https://github.com/HashRkive0705/ServerAI/actions/runs/46923835531)
+and [Portal 81a554b](https://github.com/HashRkive0705/customer-portal-/actions/runs/46923765727).
+The same verification found passing jobs on
+[ServerAI b61b994](https://github.com/HashRkive0705/ServerAI/actions/runs/46925757510)
+and [Portal dbdcc89](https://github.com/HashRkive0705/customer-portal-/actions/runs/46925719077).
+Use commit check suites as the fallback when the run listing is empty.
 
 The local sandbox payment handler caps request bytes, routes only to an
 explicitly configured adapter, and preserves signature-verified raw body
