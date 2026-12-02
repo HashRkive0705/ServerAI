@@ -1,12 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 
+type SharingRequest = { request_id: string; status: 'pending' | 'approved' | 'expired'; expires_at: string | null }
+
 export default function VerifiedGuestVisits({ restaurantId, guestId }: { restaurantId: string; guestId: string }) {
   const [dates, setDates] = useState<string[] | null | undefined>(undefined)
   const [loadFailed, setLoadFailed] = useState(false)
   const [revision, setRevision] = useState(0)
   const [reservationId, setReservationId] = useState('')
-  const [requestCode, setRequestCode] = useState('')
+  const [sharing, setSharing] = useState<SharingRequest | null>(null)
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState('')
 
@@ -17,6 +19,7 @@ export default function VerifiedGuestVisits({ restaurantId, guestId }: { restaur
       controller?.abort()
       clearTimeout(recheck)
       setDates(undefined)
+      setSharing(null)
       setLoadFailed(false)
     }
     function verifyAccess() {
@@ -24,16 +27,25 @@ export default function VerifiedGuestVisits({ restaurantId, guestId }: { restaur
       if (document.visibilityState !== 'visible' || !document.hasFocus()) return
       const request = new AbortController()
       controller = request
-      void supabase.rpc('serverai_guest_verified_visits', { p_venue: restaurantId, p_guest: guestId })
-        .abortSignal(request.signal).then(({ data, error }) => {
+      const scope = { p_venue: restaurantId, p_guest: guestId }
+      void (async () => {
+        const { data: status, error } = await supabase.rpc('serverai_guest_sharing_status', scope).abortSignal(request.signal)
+        if (request.signal.aborted) return
+        if (error || (status !== null && (typeof status.request_id !== 'string' ||
+          !['pending', 'approved', 'expired'].includes(status.status)))) throw new Error('Invalid sharing status')
+        if (status?.status !== 'approved') {
+          setSharing(status)
+          setDates(null)
+        } else {
+          const { data, error: visitError } = await supabase.rpc('serverai_guest_verified_visits', scope).abortSignal(request.signal)
           if (request.signal.aborted) return
-          if (error || (data !== null && (!Array.isArray(data) ||
-            data.some(date => typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date))))) setLoadFailed(true)
-          else {
-            setDates(data)
-            if (Array.isArray(data)) recheck = setTimeout(verifyAccess, 30_000)
-          }
-        }, () => { if (!request.signal.aborted) setLoadFailed(true) })
+          if (visitError || (data !== null && (!Array.isArray(data) ||
+            data.some(date => typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date))))) throw new Error('Invalid visit history')
+          setDates(data)
+          setSharing(data === null ? null : status)
+        }
+        if (status && status.status !== 'expired') recheck = setTimeout(verifyAccess, 30_000)
+      })().catch(() => { if (!request.signal.aborted) setLoadFailed(true) })
     }
     verifyAccess()
     document.addEventListener('visibilitychange', verifyAccess)
@@ -52,14 +64,13 @@ export default function VerifiedGuestVisits({ restaurantId, guestId }: { restaur
     event.preventDefault()
     if (pending || !reservationId.trim()) return
     setPending(true)
-    setRequestCode('')
     setMessage('')
     try {
       const { data, error } = await supabase.rpc('serverai_propose_guest_identity', {
         p_venue: restaurantId, p_guest: guestId, p_reservation: reservationId.trim()
       })
       if (error || typeof data !== 'string') throw new Error('Request was not confirmed')
-      setRequestCode(data)
+      setRevision(value => value + 1)
     } catch {
       setMessage('Could not create the request. Check the reservation reference and your venue access.')
     } finally {
@@ -68,15 +79,16 @@ export default function VerifiedGuestVisits({ restaurantId, guestId }: { restaur
   }
 
   async function withdraw() {
-    if (pending || !requestCode) return
+    if (pending || !sharing || sharing.status === 'expired') return
     setPending(true)
     setMessage('')
     try {
-      const { data, error } = await supabase.rpc('serverai_end_guest_identity', { p_link: requestCode })
+      const { data, error } = await supabase.rpc('serverai_end_guest_identity', { p_link: sharing.request_id })
       if (error || data !== true) throw new Error('Withdrawal was not confirmed')
-      setRequestCode('')
+      setDates(undefined)
+      setSharing(null)
       setRevision(value => value + 1)
-      setMessage('Sharing request withdrawn.')
+      setMessage(sharing.status === 'approved' ? 'Visit access revoked.' : 'Sharing request withdrawn.')
     } catch {
       setMessage('Could not withdraw the request. Check your venue access and try again.')
     } finally {
@@ -96,17 +108,21 @@ export default function VerifiedGuestVisits({ restaurantId, guestId }: { restaur
         : dates === null ? <p>Customer approval is required to see reservation dates.</p>
           : dates.length === 0 ? <p>No completed reservation dates were found at this venue.</p>
             : <ul className="list-disc pl-4" aria-label="Up to 20 completed reservation dates">{dates.map(date => <li key={date}>{date}</li>)}</ul>}
-    {dates === null && <form onSubmit={propose} className="space-y-2">
+    {sharing?.status === 'expired' && <p>The previous request expired. You can create a new request.</p>}
+    {dates === null && (!sharing || sharing.status === 'expired') && <form onSubmit={propose} className="space-y-2">
       <label className="block">Completed reservation reference
         <input className="mt-1 block w-full rounded border border-[#285044] bg-[#101B17] p-2"
-          value={reservationId} onChange={event => { setReservationId(event.target.value); setRequestCode('') }}
+          value={reservationId} onChange={event => setReservationId(event.target.value)}
           disabled={pending} maxLength={160} required />
       </label>
       <button type="submit" disabled={pending} className="text-[#E6B94F]">Create consent request</button>
     </form>}
-    {requestCode && <p role="status" className="break-all">Give this request code to the customer to review in their Portal profile. {requestCode}</p>}
-    {requestCode && <button type="button" disabled={pending} className="text-[#E6B94F]" onClick={() => void withdraw()}>
-      End sharing request
+    {sharing?.status === 'pending' && <p role="status" className="break-all">
+      The customer can review this request in their Portal profile. Request code {sharing.request_id}.
+      {sharing.expires_at && <> Expires {new Date(sharing.expires_at).toLocaleString()}.</>}
+    </p>}
+    {sharing && sharing.status !== 'expired' && <button type="button" disabled={pending} className="text-[#E6B94F]" onClick={() => void withdraw()}>
+      {sharing.status === 'approved' ? 'Revoke visit access' : 'Withdraw sharing request'}
     </button>}
     {message && <p role="status">{message}</p>}
   </section>

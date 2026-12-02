@@ -149,10 +149,11 @@ try {
     let consentCode = '00000000-0000-0000-0000-000000000099'
     let revoked = false
     let approved = false
+    let expiresAt = new Date(Date.now() + 60_000).toISOString()
     for (const [rpc, reply] of [
       ['customer_portal_guest_identity_requests', () => revoked ? [] : [{
         id: consentCode, venue: 'Synthetic Consent Venue', visit_date: '2026-10-14',
-        approved, expires_at: approved ? null : '2026-10-15T00:00:00Z'
+        approved, expires_at: approved ? null : expiresAt
       }]],
       ['customer_portal_guest_identity_preview', body => body.p_link === consentCode && !revoked
         ? { venue: 'Synthetic Consent Venue', visit_date: '2026-10-14', approved } : null],
@@ -199,6 +200,15 @@ try {
     await page.getByText('Sharing request declined.').waitFor()
     await page.getByText('No current sharing requests.').waitFor()
     if (approved || !revoked) throw new Error('Pending sharing request was not declined')
+    consentCode = '00000000-0000-0000-0000-000000000096'
+    expiresAt = new Date(Date.now() - 60_000).toISOString()
+    revoked = false
+    await page.getByRole('button', { name: 'Refresh sharing requests' }).click()
+    await page.getByRole('button', { name: 'Synthetic Consent Venue — Review sharing request' }).click()
+    await page.getByText('This sharing request has expired.').waitFor()
+    if (await page.getByRole('button', { name: 'Approve visit sharing' }).count() !== 0) {
+      throw new Error('Expired sharing review still offered approval')
+    }
     await page.getByRole('button', { name: 'Sign out', exact: true }).click()
     await page.goto(portalOrigin + '/portal/profile')
     await page.getByRole('button', { name: 'Sign in', exact: true }).first().waitFor()

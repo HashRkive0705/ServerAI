@@ -512,6 +512,7 @@ try {
   await assert.rejects(withActor(55,insight),/manager membership/)
   await assert.rejects(withActor(11,insight),/manager membership/)
   await admin.query(await read('../supabase/staging/serverai-guest-identity.sql'))
+  await admin.query(await read('../supabase/staging/serverai-guest-sharing-status.sql'))
   const guestLink = (venue, guest, reservation) =>
     `SELECT public.serverai_propose_guest_identity('${id(venue)}','${guest}','${reservation}') AS link`
   const visits = `SELECT public.serverai_guest_verified_visits('${id(1)}','guest-a') AS days`
@@ -520,6 +521,13 @@ try {
   await assert.rejects(withActor(22,guestLink(1,'guest-a','cohort-repeat')), /Venue manager required/)
   await assert.rejects(withActor(21,guestLink(1,'guest-b','cohort-repeat')), /Guest link unavailable/)
   const link = (await withActor(21,guestLink(1,'guest-a','cohort-repeat'))).rows[0].link
+  const sharingStatus = `SELECT public.serverai_guest_sharing_status('${id(1)}','guest-a') AS sharing`
+  const pendingSharing = (await withActor(21,sharingStatus)).rows[0].sharing
+  assert.deepEqual(Object.keys(pendingSharing).sort(),['expires_at','request_id','status'])
+  assert.equal(pendingSharing.request_id,link)
+  assert.equal(pendingSharing.status,'pending')
+  await assert.rejects(withActor(22,sharingStatus), /Venue manager required/)
+  await assert.rejects(withActor(165,sharingStatus), /Venue manager required/)
   assert.equal((await withActor(21,guestLink(1,'guest-a','cohort-repeat'))).rows[0].link, link)
   assert.equal((await withActor(21,visits)).rows[0].days, null)
   const approveGuest = `SELECT public.customer_portal_approve_guest_identity('${link}')`
@@ -536,12 +544,14 @@ try {
   await assert.rejects(withActor(21,approveGuest), /Guest link unavailable/)
   await assert.rejects(withActor(164,approveGuest), /Guest link unavailable/)
   await withActor(165,approveGuest)
+  assert.equal((await withActor(21,sharingStatus)).rows[0].sharing.status,'approved')
   assert.equal((await withActor(165,previewGuest)).rows[0].preview.approved,true)
   assert.equal((await withActor(165,discover)).rows[0].requests[0].expires_at,null)
   assert.equal((await withActor(21,visits)).rows[0].days.length, 2)
   await assert.rejects(withActor(22,visits), /Venue manager required/)
   await assert.rejects(withActor(55,visits), /Venue manager required/)
   await withActor(165,`SELECT public.serverai_end_guest_identity('${link}')`)
+  assert.equal((await withActor(21,sharingStatus)).rows[0].sharing,null)
   assert.equal((await withActor(165,previewGuest)).rows[0].preview, null)
   assert.deepEqual((await withActor(165,discover)).rows[0].requests,[])
   assert.equal((await withActor(21,visits)).rows[0].days, null)
@@ -550,6 +560,7 @@ try {
   const expiredLink = (await withActor(21,guestLink(1,'guest-a','cohort-repeat'))).rows[0].link
   await admin.query("UPDATE haysa_private.guest_identity_links SET proposed_at=now()-interval '25 hours' WHERE id=$1",[expiredLink])
   const expiredPreview = `SELECT public.customer_portal_guest_identity_preview('${expiredLink}') AS preview`
+  assert.equal((await withActor(21,sharingStatus)).rows[0].sharing.status,'expired')
   assert.equal((await withActor(165,expiredPreview)).rows[0].preview, null)
   assert.deepEqual((await withActor(165,discover)).rows[0].requests,[])
   const replacement = (await withActor(21,guestLink(1,'guest-a','cohort-repeat'))).rows[0].link
@@ -656,6 +667,19 @@ try {
     await holder.query('RESET ROLE')
   }
   assert.equal(await scalar("SELECT count(*) FROM haysa_private.sandbox_payment_events WHERE event_id='signed'"),'1')
+  await admin.query(`INSERT INTO haysa_private.sandbox_payments(restaurant_id,business_reference,provider,merchant_id,provider_payment_id,currency,amount,state)
+    VALUES ('${id(2)}','foreign-fixture','mock','merchant-b','payment-foreign','INR',17500,'paid'),
+      ('${id(1)}','usd-fixture','mock','merchant-a','payment-usd','USD',2000,'paid'),
+      ('${id(1)}','pending-fixture','mock','merchant-a','payment-pending','INR',3000,'pending')`)
+  const sandboxTotals = `SELECT public.serverai_sandbox_payment_totals('${id(1)}','INR') AS totals`
+  assert.deepEqual((await withActor(21,sandboxTotals)).rows[0].totals,{
+    currency:'INR',captured_count:2,pending_count:1,failed_count:0,
+    captured_minor:'19000',refunded_minor:'9500',net_captured_minor:'9500'
+  })
+  await assert.rejects(admin.query("UPDATE haysa_private.sandbox_payments SET refunded_amount=1 WHERE provider_payment_id='payment-pending'"),
+    { code:'23514' })
+  await assert.rejects(withActor(22,sandboxTotals), /Venue manager required/)
+  await assert.rejects(withActor(55,sandboxTotals), /Venue manager required/)
   await admin.query(await read('../supabase/staging/serverai-loyalty-vouchers.sql'))
   await admin.query(`
     UPDATE haysa_private.loyalty_policy SET enabled=true WHERE singleton;

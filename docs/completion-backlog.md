@@ -3,7 +3,7 @@
 ServerAI development branch: codex/haysa-completion. The cloud branch
 dev/haysa-management-persistence and commit 492c42b were absent from the
 fetched ServerAI refs. Customer Portal baseline: codex/portal-stabilization
-at e48d96b. Its two SQL candidates match the ServerAI fixture copies and
+at d11cb34. Its two SQL candidates match the ServerAI fixture copies and
 own the customer RPC and Auth provisioning work. Its 58 checks passed,
 including synthetic HTTP and UI flows. It also contains the recovered
 Random Forest forecasting pipeline under `ml/`.
@@ -22,19 +22,41 @@ Random Forest forecasting pipeline under `ml/`.
 | Critical | Cross-app acceptance, release and pilot | Shared | Synthetic mobile Portal profile recovery and sign-out passed. Hosted Auth requests have bounded deadlines and reject redirects | 87 | Two tenants, two customers, monitoring, rollback, privacy and pilot checks |
 | Medium | Staff lifecycle and payroll | ServerAI | Owners and managers can configure the attendance time zone, export historical date ranges and close overnight shifts against their start date | 34 | Browser validation, legacy staff transition, concurrent shift starts, reporting corrections and approved payroll rules |
 | Medium | Procurement and recipe consumption | ServerAI | Hosted recipe deduction, shortfall protection, retries, reversal, tenant isolation, reconciliation and CSV passed. Synthetic fixtures removed | 0 | Preserve staged evidence and reconcile legacy orders under the venue stock work |
-| Medium | Payments and refunds | Shared | Native PostgreSQL verified exact receipt lookup after a simulated connection failure, without another ledger write | 20 | Approved provider adapter and sandbox credentials, trusted payment registration, recovery queue and refund rules |
+| Medium | Payments and refunds | Shared | Candidate sandbox ledger has manager-only venue and currency totals, exact minor-unit arithmetic and refund state constraints | 19 | Approved provider adapter and sandbox credentials, trusted payment registration, recovery queue and refund rules |
 | Medium | Messaging, loyalty and reviews | Shared | Manager drafts, owner approvals, opt-in unused voucher refunds and venue reconciliation passed hosted SQL acceptance | 54 | Approve live commercial policies, resolve used or expired voucher exceptions, complete browser acceptance, and verify delivery and moderation |
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |
 | Medium | Reporting and machine learning data | Shared | The Portal discloses exactly which session data the JSON download includes. Guest Relations distinguishes directory profiles from verified customer metrics | 46 | Verify hosted exports and reconcile payment-date and consumption reporting |
 | Medium | Forecasting and model serving | Shared | Seven YAZ items compared across three non-overlapping evaluation windows. Serving policy unchanged | 47 | Evaluate authorized venue histories. Configure alerts, drift thresholds and order-level evaluation |
-| Medium | Recommendations, segmentation and anomalies | Shared | Customers can decline a pending request and managers can withdraw a request when its code is available. Native PostgreSQL verified audited actors and foreign-venue denial | 28 | Verify both interfaces with isolated hosted accounts. Add manager discovery of previously created requests. Approve disclosure scope and verify venue-specific loyalty and payment sources before displaying balances or spend |
+| Medium | Recommendations, segmentation and anomalies | Shared | Manager request rediscovery and the Portal expiry guard are implemented. Native PostgreSQL verified ownership, expiry and foreign-venue denial | 26 | Install the reviewed manager status migration after staging access is restored. Verify both interfaces with isolated hosted accounts. Approve disclosure scope and verify venue-specific loyalty and payment sources before displaying balances or spend |
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **475 hours** across both apps
+Estimated remaining engineering effort is **472 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
+
+The manager sharing status candidate returns the current request code,
+state and expiry for a guest at the manager's venue. Reopening the guest
+profile recovers pending and approved actions. The manager view fetches
+visit dates only when status is approved. PostgreSQL verified pending,
+approved, expired and revoked results, with no customer identity returned
+and foreign managers and customers denied. The Portal drops an open
+unapproved review at its server-reported deadline.
+Synthetic Chromium verified an expired review no longer offers approval.
+
+Sandbox payment totals scope collected, refunded and net minor units by
+venue and currency. Pending and failed payments are counted separately.
+Native PostgreSQL verified tenant and currency separation and consistent
+refund states. This is sandbox reporting, not a settlement report. Both
+SQL changes are candidates and were not applied to hosted staging.
+
+The saved TLS login confirmed staging `cpcvfaunevrsmxsdlfqa`. The
+staging connector returned `OAuth token refresh failed: Failed to parse
+server response`. The saved login is intentionally restricted and was
+used only for its supported identity check. Hosted mutation and Auth
+fixture acceptance remain pending an authorized staging operator path.
+The public YAZ results and deployed forecast policy are unchanged.
 
 Continued from ServerAI `a236958` and Portal `dbdcc89`, whose four
 Actions jobs were verified through commit check suites. This checkpoint

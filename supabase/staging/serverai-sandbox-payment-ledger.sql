@@ -21,8 +21,12 @@ CREATE TABLE haysa_private.sandbox_payments (
   amount bigint NOT NULL CHECK (amount BETWEEN 1 AND 9007199254740991),
   refunded_amount bigint NOT NULL DEFAULT 0 CHECK (refunded_amount BETWEEN 0 AND amount),
   state text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','failed','paid','partially_refunded','refunded')),
+  CHECK ((state IN ('pending','failed','paid') AND refunded_amount=0)
+    OR (state='partially_refunded' AND refunded_amount>0 AND refunded_amount<amount)
+    OR (state='refunded' AND refunded_amount=amount)),
   UNIQUE (provider,merchant_id,provider_payment_id)
 );
+CREATE INDEX sandbox_payments_venue_currency ON haysa_private.sandbox_payments(restaurant_id,currency);
 CREATE TABLE haysa_private.sandbox_payment_events (
   provider text NOT NULL,
   merchant_id text NOT NULL,
@@ -112,4 +116,30 @@ REVOKE ALL ON FUNCTION haysa_private.sandbox_payment_event_receipt(text,text,tex
   FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION haysa_private.sandbox_payment_event_receipt(text,text,text,text,text)
   TO haysa_payment_worker;
+
+CREATE FUNCTION public.serverai_sandbox_payment_totals(p_venue uuid,p_currency text)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+  IF NOT haysa_private.is_manager(p_venue) THEN
+    RAISE EXCEPTION 'Venue manager required' USING ERRCODE='42501';
+  END IF;
+  IF p_currency IS NULL OR p_currency !~ '^[A-Z]{3}$' THEN
+    RAISE EXCEPTION 'Currency required' USING ERRCODE='22023';
+  END IF;
+  RETURN (
+    SELECT jsonb_build_object(
+      'currency', p_currency,
+      'captured_count', count(*) FILTER (WHERE state IN ('paid','partially_refunded','refunded')),
+      'pending_count', count(*) FILTER (WHERE state='pending'),
+      'failed_count', count(*) FILTER (WHERE state='failed'),
+      'captured_minor', coalesce(sum(amount) FILTER (WHERE state IN ('paid','partially_refunded','refunded')),0)::text,
+      'refunded_minor', coalesce(sum(refunded_amount),0)::text,
+      'net_captured_minor', coalesce(sum(amount-refunded_amount) FILTER (WHERE state IN ('paid','partially_refunded','refunded')),0)::text
+    )
+    FROM haysa_private.sandbox_payments
+    WHERE restaurant_id=p_venue AND currency=p_currency
+  );
+END $$;
+REVOKE ALL ON FUNCTION public.serverai_sandbox_payment_totals(uuid,text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.serverai_sandbox_payment_totals(uuid,text) TO authenticated;
 COMMIT;
