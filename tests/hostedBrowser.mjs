@@ -19,7 +19,16 @@ if (!/^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/.test(localApp) || debug ||
   process.exit(2)
 }
 
-const options = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
+const options = {
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  global: {
+    fetch(input, init = {}) {
+      const deadline = AbortSignal.timeout(10_000)
+      const signal = init.signal ? AbortSignal.any([init.signal, deadline]) : deadline
+      return fetch(input, { ...init, signal, redirect: 'error' })
+    }
+  }
+}
 const admin = localOnly ? null : createClient(staging, adminKey, options)
 const publicAuth = localOnly ? null : createClient(staging, publishableKey, options)
 const runId = randomUUID()
@@ -81,17 +90,20 @@ try {
       response.url() === syntheticApi + '/rest/v1/rpc/customer_portal_save_profile' && response.ok())
     await Promise.all([saved, page.getByRole('button', { name: /Explore Chennai Rooms/ }).click()])
     stage = 'Synthetic Portal profile recovery'
+    await page.setViewportSize({ width: 390, height: 844 })
     const profileEndpoint = syntheticApi + '/rest/v1/rpc/customer_portal_profile'
-    await page.route(profileEndpoint, route => route.fulfill({
+    const profileOutage = route => route.fulfill({
       status: 503, headers: { 'access-control-allow-origin': portalOrigin },
       json: { message: 'Synthetic profile outage' }
-    }), { times: 1 })
+    })
+    await page.route(profileEndpoint, profileOutage)
     await page.goto(portalOrigin + '/portal/profile')
     const retry = page.getByRole('button', { name: 'Retry', exact: true })
     await retry.waitFor()
     const exportButton = page.getByRole('button', { name: 'Download my account data' })
     await page.getByText('The JSON download includes your profile, bookings and notifications loaded in this session.').waitFor()
     if (!await exportButton.isDisabled()) throw new Error('Incomplete Portal account data could be exported')
+    await page.unroute(profileEndpoint, profileOutage)
     const [profileResponse] = await Promise.all([
       page.waitForResponse(response => response.url() === profileEndpoint && response.ok()),
       retry.click()
@@ -137,6 +149,7 @@ try {
     await page.goto(portalOrigin + '/portal/profile')
     await page.getByRole('button', { name: 'Sign in', exact: true }).first().waitFor()
     if (await page.getByLabel('Full name').count() !== 0) throw new Error('Private profile remained after sign-out')
+    if (await exportButton.count() !== 0) throw new Error('Private account export remained after sign-out')
     scenarioPassed = true
   } else {
     await page.goto(localApp)

@@ -29,24 +29,24 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dates_csv", type=Path)
     parser.add_argument("targets_csv", type=Path)
-    parser.add_argument("--item", choices=ITEMS, required=True)
+    parser.add_argument("--item", choices=(*ITEMS, "all"), default="all")
     parser.add_argument("--days", type=int, default=28)
     args = parser.parse_args()
     try:
         dates = verified_rows(args.dates_csv, DATE_HASH)
         targets = verified_rows(args.targets_csv, TARGET_HASH)
-        rows = [
-            (date.fromisoformat(features["date"]), int(target[args.item]))
-            for features, target in zip(dates, targets, strict=True)
-        ]
-        if any(value < 0 for _, value in rows) or any(
-            current - previous != timedelta(days=1)
-            for (previous, _), (current, _) in zip(rows, rows[1:])
-        ):
-            raise ValueError("Expected consecutive daily observations with nonnegative servings")
-        report = evaluate(rows, args.days)
+        calendar = [date.fromisoformat(features["date"]) for features in dates]
+        if any(current - previous != timedelta(days=1) for previous, current in zip(calendar, calendar[1:])):
+            raise ValueError("Expected consecutive daily observations")
+        reports = {}
+        for item in ITEMS if args.item == "all" else (args.item,):
+            values = [int(target[item]) for target in targets]
+            if any(value < 0 for value in values):
+                raise ValueError("Expected nonnegative servings")
+            reports[item] = evaluate(list(zip(calendar, values, strict=True)), args.days)
     except (OSError, ValueError, KeyError) as error:
         parser.exit(2, f"YAZ benchmark could not run: {error}\n")
+    report = reports[args.item] if args.item != "all" else {"items": reports}
     report["reproducibility"] = {
         "source": "public_restaurant_benchmark",
         "source_doi": "10.17632/xv5kp6mxv7.1",
@@ -54,7 +54,7 @@ def main():
         "date_file_sha256": DATE_HASH,
         "target_file_sha256": TARGET_HASH,
         "item": args.item,
-        "source_days": len(rows),
+        "source_days": len(calendar),
         "scikit_learn_version": sklearn_version,
         "artifact_version": ARTIFACT_VERSION,
         "lag_days": list(LAGS),

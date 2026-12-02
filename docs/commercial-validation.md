@@ -28,17 +28,38 @@ dates with the corresponding item servings. It discards precomputed
 features and weather, preserves observed zeros, and rejects date gaps.
 
 ```powershell
-python server/forecast/benchmark_yaz.py <date-csv-path> <target-csv-path> --item steak --days 28
+python server/forecast/benchmark_yaz.py <date-csv-path> <target-csv-path> --item all --days 28
 ```
 
 Each evaluation date uses only the prior 84 observed days. The model
 selection holdout is inside that history. Compare the served policy with
 last week's value at each evaluation date and inspect MAE, RMSE, bias, and
-weekday sample counts. On 2015-10-11 through 2015-11-07, the steak policy
-recorded MAE 10.08 and RMSE 13.15 servings. The weekly baseline recorded
-MAE 9.89 and RMSE 12.88 servings. This single venue and item give no basis
-for changing HAYSA production model thresholds or estimating reservation
-cover accuracy.
+weekday sample counts. The four-week comparison forecasts the mean of
+the previous four matching weekdays and uses only observations available
+at the forecast origin.
+
+All seven items used the same 28 evaluation days from 2015-10-11 through
+2015-11-07, with four observations per weekday per item. Errors are in
+servings and each cell gives MAE / RMSE.
+
+| Item | Served selection policy | Last week | Four-week weekday mean |
+| --- | ---: | ---: | ---: |
+| Calamari | 1.42 / 1.70 | 2.29 / 2.79 | 1.57 / 1.91 |
+| Fish | 2.03 / 2.44 | 2.07 / 2.58 | 1.88 / 2.12 |
+| Shrimp | 3.32 / 4.22 | 4.61 / 5.53 | 3.58 / 4.47 |
+| Chicken | 11.61 / 14.90 | 11.07 / 13.64 | 9.54 / 12.27 |
+| Koefte | 10.34 / 13.48 | 10.96 / 13.97 | 8.49 / 11.14 |
+| Lamb | 10.76 / 14.18 | 12.46 / 14.67 | 10.16 / 13.79 |
+| Steak | 10.08 / 13.15 | 9.89 / 12.88 | 9.78 / 12.10 |
+
+The steak policy selected the forest on 20 days. On those same days the
+forest's MAE was 8.66 versus 8.40 for last week. The other eight used the
+baseline. Saturday contributed the largest adverse weekday difference
+(25.06 vs 18.75 MAE across four Saturdays), partially offset by better
+Wednesday performance. This identifies where the forecast missed. The
+data cannot establish the underlying operating cause. The four-week mean
+merits evaluation in separate periods and venues before any promotion.
+The serving policy remains unchanged.
 
 ## Staging acceptance
 

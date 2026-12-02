@@ -19,22 +19,43 @@ Random Forest forecasting pipeline under `ml/`.
 | Critical | Reservations, seating and waitlist | Shared | Hosted booking and waitlist contention, staff completion, customer notifications and review passed | 11 | Complete browser acceptance |
 | Critical | OTP and hosted Realtime | Shared | Portal explains verification throttling and synthetic Chromium verified recovery. Staging Phone Auth is disabled | 36 | Configure approved staging Phone Auth and provider, then exercise OTP, reconnect and other scoped events |
 | High | Menu and stock | ServerAI | Tagged receipts, lot balances, expiry, spoilage and lot history are implemented. Hosted recipe use and reversal follow the tracked lots | 5 | Verify browser flow and cross-terminal updates, reconcile opening stock, and add audited lot assignment for legacy stock |
-| Critical | Cross-app acceptance, release and pilot | Shared | Open | 88 | Two tenants, two customers, monitoring, rollback, privacy and pilot checks |
+| Critical | Cross-app acceptance, release and pilot | Shared | Synthetic mobile Portal profile recovery and sign-out passed. Hosted Auth requests have bounded deadlines and reject redirects | 87 | Two tenants, two customers, monitoring, rollback, privacy and pilot checks |
 | Medium | Staff lifecycle and payroll | ServerAI | Owners and managers can configure the attendance time zone, export historical date ranges and close overnight shifts against their start date | 34 | Browser validation, legacy staff transition, concurrent shift starts, reporting corrections and approved payroll rules |
 | Medium | Procurement and recipe consumption | ServerAI | Hosted recipe deduction, shortfall protection, retries, reversal, tenant isolation, reconciliation and CSV passed. Synthetic fixtures removed | 0 | Preserve staged evidence and reconcile legacy orders under the venue stock work |
-| Medium | Payments and refunds | Shared | External dependency | 30 | Provider sandbox, business rules and reconciled ledger |
+| Medium | Payments and refunds | Shared | Mock sandbox reconciliation checks merchant, payment, currency and amount, and rejects regressive refund evidence | 29 | Approved provider, verified webhook adapter, transactional event ledger, sandbox credentials and refund rules |
 | Medium | Messaging, loyalty and reviews | Shared | Manager drafts, owner approvals, opt-in unused voucher refunds and venue reconciliation passed hosted SQL acceptance | 54 | Approve live commercial policies, resolve used or expired voucher exceptions, complete browser acceptance, and verify delivery and moderation |
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |
 | Medium | Reporting and machine learning data | Shared | The Portal discloses exactly which session data the JSON download includes. Guest Relations distinguishes directory profiles from verified customer metrics | 46 | Verify hosted exports and reconcile payment-date and consumption reporting |
-| Medium | Forecasting and model serving | Shared | Pinned public YAZ item-demand backtest verified against a weekly baseline with chronological retraining | 53 | Evaluate the remaining item series and approved venue histories. Configure alerts, drift thresholds and order-level evaluation |
-| Medium | Recommendations, segmentation and anomalies | ServerAI | Guest Relations shows manager-only reservation cohorts and management recommendations from the verified venue report | 38 | Add an audited directory-to-customer identity link before displaying individual visits, spend or Portal loyalty. Validate thresholds on approved histories and provision approved worker routes |
+| Medium | Forecasting and model serving | Shared | Seven YAZ items benchmarked against the weekly value and four-week weekday mean. No serving model change | 50 | Compare separate windows and authorized venue histories. Configure alerts, drift thresholds and order-level evaluation |
+| Medium | Recommendations, segmentation and anomalies | ServerAI | Guest identity SQL candidate records manager proposal, authenticated customer approval and revocation. Native PostgreSQL verified venue-scoped visit dates | 36 | Rehearse hosted migration, build consent and visit UI, and verify tenant-specific loyalty and payment sources before displaying balances or spend |
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **502 hours** across both apps
+Estimated remaining engineering effort is **495 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
+
+The [public YAZ benchmark](commercial-validation.md) evaluated all seven
+items over the same 28-day period. The four-week weekday mean beat the
+weekly value on all seven MAEs, while the served selection policy did so
+on five. The published report identifies the steak error by weekday and
+selected model. No model was promoted on one public holdout.
+
+The candidate guest identity migration binds a venue directory record
+to the Auth owner of a completed reservation only after that owner
+approves. Proposal, approval and revocation are recorded. Native
+PostgreSQL 17 verified pending and revoked links reveal no visit dates,
+foreign managers and staff are denied, and another customer cannot
+approve. The candidate has not been applied to hosted staging. Loyalty
+and spend remain unavailable in this implementation.
+
+Mock payment tests exercised sandbox binding, duplicate cumulative
+refund evidence, amount mismatches and late evidence. The comparison
+module has no route or provider connection. Synthetic Chromium passed
+mobile profile recovery and post-sign-out denial. Hosted Auth Admin,
+approved staging SMS, payment sandbox credentials, refund rules and
+authorized venue histories remain dependencies.
 
 The [commercial validation notes](commercial-validation.md) record dataset
 licensing and suitability, reproducible public benchmark results, and the

@@ -16,7 +16,7 @@ def evaluate(rows, days):
     if not 1 <= days <= 90 or len(rows) < MIN_DAYS + days:
         raise ValueError(f"Choose 1 to 90 evaluation days with {MIN_DAYS} prior days")
 
-    observed, predictions, seasonal = [], [], []
+    observed, predictions, seasonal, weekday_average, selected_models = [], [], [], [], []
     selections = Counter()
     for target in range(len(rows) - days, len(rows)):
         history = rows[target - MIN_DAYS:target]
@@ -24,12 +24,22 @@ def evaluate(rows, days):
         observed.append(rows[target][1])
         predictions.append(report["value"])
         seasonal.append(history[-7][1])
+        weekday_average.append(mean(history[-lag][1] for lag in (7, 14, 21, 28)))
+        selected_models.append(report["model"])
         selections[report["model"]] += 1
 
     served = metrics(observed, predictions)
     baseline = metrics(observed, seasonal)
     errors = [predicted - actual for predicted, actual in zip(predictions, observed, strict=True)]
     baseline_errors = [predicted - actual for predicted, actual in zip(seasonal, observed, strict=True)]
+    by_selection = {}
+    for model, count in selections.items():
+        selected_days = [index for index, selection in enumerate(selected_models) if selection == model]
+        by_selection[model] = {
+            "days": count,
+            "served_mae": mean(abs(errors[index]) for index in selected_days),
+            "seasonal_naive_mae": mean(abs(baseline_errors[index]) for index in selected_days),
+        }
     comparisons = Counter(
         "better" if abs(error) < abs(reference) else "worse" if abs(error) > abs(reference) else "tied"
         for error, reference in zip(errors, baseline_errors, strict=True)
@@ -53,6 +63,8 @@ def evaluate(rows, days):
         "selections": dict(selections),
         "served": served,
         "seasonal_naive": baseline,
+        "four_weekday_average": metrics(observed, weekday_average),
+        "by_selection": by_selection,
         "mae_change_vs_seasonal": served["mae"] - baseline["mae"],
         "paired_days": {key: comparisons[key] for key in ("better", "tied", "worse")},
         "mean_signed_error": {"served": mean(errors), "seasonal_naive": mean(baseline_errors)},

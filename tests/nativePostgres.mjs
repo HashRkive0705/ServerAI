@@ -508,6 +508,28 @@ try {
   await assert.rejects(withActor(22,insight),/manager membership/)
   await assert.rejects(withActor(55,insight),/manager membership/)
   await assert.rejects(withActor(11,insight),/manager membership/)
+  await admin.query(await read('../supabase/staging/serverai-guest-identity.sql'))
+  const guestLink = (venue, guest, reservation) =>
+    `SELECT public.serverai_propose_guest_identity('${id(venue)}','${guest}','${reservation}') AS link`
+  const visits = `SELECT public.serverai_guest_verified_visits('${id(1)}','guest-a') AS days`
+  assert.equal(await scalar("SELECT has_function_privilege('anon','public.customer_portal_approve_guest_identity(uuid)','EXECUTE')"), false)
+  assert.equal(await scalar("SELECT has_table_privilege('authenticated','haysa_private.guest_identity_links','SELECT')"), false)
+  await assert.rejects(withActor(22,guestLink(1,'guest-a','cohort-repeat')), /Venue manager required/)
+  await assert.rejects(withActor(21,guestLink(1,'guest-b','cohort-repeat')), /Guest link unavailable/)
+  const link = (await withActor(21,guestLink(1,'guest-a','cohort-repeat'))).rows[0].link
+  assert.equal((await withActor(21,guestLink(1,'guest-a','cohort-repeat'))).rows[0].link, link)
+  assert.equal((await withActor(21,visits)).rows[0].days, null)
+  const approveGuest = `SELECT public.customer_portal_approve_guest_identity('${link}')`
+  await assert.rejects(withActor(21,approveGuest), /Guest link unavailable/)
+  await assert.rejects(withActor(164,approveGuest), /Guest link unavailable/)
+  await withActor(165,approveGuest)
+  assert.equal((await withActor(21,visits)).rows[0].days.length, 2)
+  await assert.rejects(withActor(22,visits), /Venue manager required/)
+  await assert.rejects(withActor(55,visits), /Venue manager required/)
+  await withActor(165,`SELECT public.serverai_end_guest_identity('${link}')`)
+  assert.equal((await withActor(21,visits)).rows[0].days, null)
+  assert.equal(await scalar(`SELECT ended_by::text FROM haysa_private.guest_identity_links WHERE id='${link}'`), id(165))
+  await assert.rejects(withActor(165,approveGuest), /Guest link unavailable/)
   await admin.query(await read('../supabase/staging/serverai-loyalty-vouchers.sql'))
   await admin.query(`
     UPDATE haysa_private.loyalty_policy SET enabled=true WHERE singleton;
