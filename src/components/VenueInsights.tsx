@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import CoverInvestigations from './CoverInvestigations'
 import AnomalyInbox from './AnomalyInbox'
+import { customerGroupReview, stockCountReview } from '../lib/venueRecommendations'
 
 const cohorts = [
   ['recent_single', 'One recorded visit, active in the last 30 days'],
@@ -80,19 +81,29 @@ export default function VenueInsights({ restaurantId, onOpenInventory }: { resta
         <h4 className="font-medium">Reservation customer groups</h4>
         <p className="mt-1 text-sm text-gray-300">Identified customers with completed reservations in the 90 days through {data.through}. Multiple bookings on the same venue-local date count as one visit day. Groups with fewer than five customers are withheld.</p>
         <dl className="mt-2 divide-y divide-[#285044] text-sm">
-          {cohorts.map(([key, label]) => <div key={key} className="flex justify-between gap-3 py-2">
-            <dt>{label}</dt><dd>{data.segments[key] ?? 'Withheld'}</dd>
-          </div>)}
+          {cohorts.map(([key, label]) => {
+            const count = data.segments[key]
+            const review = customerGroupReview(key, count)
+            return <div key={key} className="py-2">
+              <div className="flex justify-between gap-3"><dt>{label}</dt><dd>{count ?? 'Withheld'}</dd></div>
+              {review && <dd className="mt-1 text-gray-300">{review}</dd>}
+            </div>
+          })}
         </dl>
+        <p className="mt-2 text-sm text-gray-300">These counts cover identified reservation customers. Walk-ins and customers with no completed reservation may be missing. Withheld groups cannot support a recommendation.</p>
       </div>
       <div>
         <h4 className="font-medium">Physical count discrepancies</h4>
         <p className="mt-1 text-sm text-gray-300">Up to 20 recent counts that differed from the ledger in the past 30 days.</p>
         {data.discrepancies.length ? <>
-          <ul className="mt-2 divide-y divide-[#285044] text-sm">{data.discrepancies.map(row => <li key={row.id} className="py-2">
-            {row.name} · counted {row.counted_stock} {row.unit} · ledger {row.previous_stock} {row.unit}
-            {' '}· {row.difference > 0 ? '+' : ''}{row.difference} {row.unit} · {new Date(row.counted_at).toLocaleString()}
-          </li>)}</ul>
+          <ul className="mt-2 divide-y divide-[#285044] text-sm">{data.discrepancies.map(row => {
+            const review = stockCountReview(row)
+            return <li key={row.id} className="py-2">
+              {row.name} · counted {row.counted_stock} {row.unit} · ledger {row.previous_stock} {row.unit}
+              {' '}· {row.difference > 0 ? '+' : ''}{row.difference} {row.unit} · {new Date(row.counted_at).toLocaleString()}
+              {review && <p className="mt-1 text-gray-300">{review}</p>}
+            </li>
+          })}</ul>
           <button type="button" className="mt-2 text-sm text-[#E6B94F]" onClick={onOpenInventory}>Review stock ledger</button>
         </> : <p className="mt-2 text-sm">No discrepancies were recorded in this period.</p>}
       </div>

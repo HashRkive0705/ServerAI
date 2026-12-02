@@ -5,6 +5,7 @@ from collections import Counter
 import hashlib
 import io
 import json
+import calendar
 from pathlib import Path
 from statistics import mean
 
@@ -33,6 +34,17 @@ def evaluate(rows, days):
         "better" if abs(error) < abs(reference) else "worse" if abs(error) > abs(reference) else "tied"
         for error, reference in zip(errors, baseline_errors, strict=True)
     )
+    by_weekday = []
+    weekdays = [day.weekday() for day, _ in rows[-days:]]
+    for weekday, label in enumerate(calendar.day_name):
+        indices = [index for index, value in enumerate(weekdays) if value == weekday]
+        by_weekday.append({
+            "weekday": weekday + 1,
+            "label": label,
+            "days": len(indices),
+            "served_mae": mean(abs(errors[index]) for index in indices) if indices else None,
+            "seasonal_naive_mae": mean(abs(baseline_errors[index]) for index in indices) if indices else None,
+        })
     return {
         "evaluation_start": rows[-days][0].isoformat(),
         "evaluation_end": rows[-1][0].isoformat(),
@@ -44,6 +56,7 @@ def evaluate(rows, days):
         "mae_change_vs_seasonal": served["mae"] - baseline["mae"],
         "paired_days": {key: comparisons[key] for key in ("better", "tied", "worse")},
         "mean_signed_error": {"served": mean(errors), "seasonal_naive": mean(baseline_errors)},
+        "by_weekday": by_weekday,
     }
 
 

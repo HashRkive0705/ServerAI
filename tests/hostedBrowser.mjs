@@ -72,17 +72,29 @@ try {
     const saved = page.waitForResponse(response =>
       response.url() === syntheticApi + '/rest/v1/rpc/customer_portal_save_profile' && response.ok())
     await Promise.all([saved, page.getByRole('button', { name: /Explore Chennai Rooms/ }).click()])
-    const profileResponse = page.waitForResponse(response =>
-      response.url() === syntheticApi + '/rest/v1/rpc/customer_portal_profile' && response.ok())
+    stage = 'Synthetic Portal profile recovery'
+    const profileEndpoint = syntheticApi + '/rest/v1/rpc/customer_portal_profile'
+    await page.route(profileEndpoint, route => route.fulfill({
+      status: 503, headers: { 'access-control-allow-origin': portalOrigin },
+      json: { message: 'Synthetic profile outage' }
+    }), { times: 1 })
     await page.goto(portalOrigin + '/portal/profile')
-    const savedProfile = await (await profileResponse).json()
+    const retry = page.getByRole('button', { name: 'Retry', exact: true })
+    await retry.waitFor()
+    const exportButton = page.getByRole('button', { name: 'Download my account data' })
+    if (!await exportButton.isDisabled()) throw new Error('Incomplete Portal account data could be exported')
+    const [profileResponse] = await Promise.all([
+      page.waitForResponse(response => response.url() === profileEndpoint && response.ok()),
+      retry.click()
+    ])
+    const savedProfile = await profileResponse.json()
     const name = page.getByLabel('Full name')
     await page.waitForFunction(() => document.querySelector('input[autocomplete="name"]')?.value === 'Synthetic Browser')
     if (await name.inputValue() !== 'Synthetic Browser') throw new Error('Synthetic profile did not persist')
     stage = 'Synthetic Portal account export'
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      page.getByRole('button', { name: 'Download my account data' }).click()
+      exportButton.click()
     ])
     const exportPath = await download.path()
     if (!exportPath || download.suggestedFilename() !== 'haysa-account-data.json') {

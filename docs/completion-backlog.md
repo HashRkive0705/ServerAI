@@ -3,7 +3,7 @@
 ServerAI development branch: codex/haysa-completion. The cloud branch
 dev/haysa-management-persistence and commit 492c42b were absent from the
 fetched ServerAI refs. Customer Portal baseline: codex/portal-stabilization
-at 2a30cce. Its two SQL candidates match the ServerAI fixture copies and
+at 835ab85. Its two SQL candidates match the ServerAI fixture copies and
 own the customer RPC and Auth provisioning work. Its 58 checks passed,
 including synthetic HTTP and UI flows. It also contains the recovered
 Random Forest forecasting pipeline under `ml/`.
@@ -25,16 +25,32 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Payments and refunds | Shared | External dependency | 30 | Provider sandbox, business rules and reconciled ledger |
 | Medium | Messaging, loyalty and reviews | Shared | Manager drafts, owner approvals, opt-in unused voucher refunds and venue reconciliation passed hosted SQL acceptance | 54 | Approve live commercial policies, resolve used or expired voucher exceptions, complete browser acceptance, and verify delivery and moderation |
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |
-| Medium | Reporting and machine learning data | ServerAI | Covers endpoint rejects impossible dates before the database request and validates dates returned by the backend | 49 | Verify hosted export and reconcile payment-date and consumption reporting |
-| Medium | Forecasting and model serving | Shared | Offline validation reports input provenance, paired daily comparisons against the weekly baseline and signed forecast error | 58 | Evaluate approved venue histories, configure alerts and drift thresholds, and assess order-level demand |
-| Medium | Recommendations, segmentation and anomalies | ServerAI | The manager inbox shows investigation state and evidence-linked review prompts for higher and lower covers | 42 | Provision approved worker routes, validate thresholds on approved histories, extend margin reporting and connect approved supplier adapters |
+| Medium | Reporting and machine learning data | Shared | Portal guards its account export against failed or incomplete profile, bookings and notification loads. ServerAI checks date inputs and database results | 48 | Verify hosted exports and reconcile payment-date and consumption reporting |
+| Medium | Forecasting and model serving | Shared | Offline validation reports paired daily comparisons, signed forecast error and weekday error with per-group sample counts | 57 | Evaluate approved venue histories, configure alerts and drift thresholds, and assess order-level demand |
+| Medium | Recommendations, segmentation and anomalies | ServerAI | Managers see evidence-linked review prompts for cover anomalies, reportable customer groups and physical stock discrepancies | 40 | Provision approved worker routes, validate thresholds on approved histories, extend margin reporting and connect approved supplier adapters |
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **515 hours** across both apps
+Estimated remaining engineering effort is **511 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
+
+Venue insights now suggest checks against first-visit feedback, repeat
+booking availability and changes in service. Groups below the reporting
+threshold remain withheld, and the dashboard explains that reservation
+history may omit walk-ins. Stock review depends on a recorded variance
+and asks managers to recount before changing purchasing quantities.
+The offline rolling-origin backtest reports error and sample counts by
+weekday, with empty groups reported without an error estimate. A synthetic
+series verified weekday assignment and baseline errors.
+
+The cross-app browser runner injected a profile load failure into the
+synthetic Portal. Chromium verified that incomplete data could not be
+downloaded and that retry restored the customer-owned export. Local
+validation passed 67 ServerAI tests and 58 Portal tests, type checks and
+both builds. This checkpoint has no database changes. Hosted browser
+Auth, Phone OTP and real-world model validation remain pending.
 
 Staging migration `haysa_anomaly_inbox_context` projects investigation status
 into the manager inbox. Native PostgreSQL 17 and the
