@@ -180,6 +180,12 @@ try {
       throw new Error('Consent refresh retained a stale review')
     }
     await page.getByRole('button', { name: 'Synthetic Consent Venue — Access approved' }).click()
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await page.getByRole('button', { name: 'Synthetic Consent Venue — Access approved' }).waitFor()
+    if (await page.getByRole('button', { name: 'Remove venue access' }).count() !== 0) {
+      throw new Error('Returning to the Portal restored a stale consent review')
+    }
+    await page.getByRole('button', { name: 'Synthetic Consent Venue — Access approved' }).click()
     await page.getByRole('button', { name: 'Remove venue access' }).click()
     await page.getByText('Venue access removed.', { exact: true }).waitFor()
     await page.getByText('No current sharing requests.').waitFor()

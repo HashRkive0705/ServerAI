@@ -3,7 +3,7 @@
 ServerAI development branch: codex/haysa-completion. The cloud branch
 dev/haysa-management-persistence and commit 492c42b were absent from the
 fetched ServerAI refs. Customer Portal baseline: codex/portal-stabilization
-at 81a554b. Its two SQL candidates match the ServerAI fixture copies and
+at dbdcc89. Its two SQL candidates match the ServerAI fixture copies and
 own the customer RPC and Auth provisioning work. Its 58 checks passed,
 including synthetic HTTP and UI flows. It also contains the recovered
 Random Forest forecasting pipeline under `ml/`.
@@ -22,19 +22,38 @@ Random Forest forecasting pipeline under `ml/`.
 | Critical | Cross-app acceptance, release and pilot | Shared | Synthetic mobile Portal profile recovery and sign-out passed. Hosted Auth requests have bounded deadlines and reject redirects | 87 | Two tenants, two customers, monitoring, rollback, privacy and pilot checks |
 | Medium | Staff lifecycle and payroll | ServerAI | Owners and managers can configure the attendance time zone, export historical date ranges and close overnight shifts against their start date | 34 | Browser validation, legacy staff transition, concurrent shift starts, reporting corrections and approved payroll rules |
 | Medium | Procurement and recipe consumption | ServerAI | Hosted recipe deduction, shortfall protection, retries, reversal, tenant isolation, reconciliation and CSV passed. Synthetic fixtures removed | 0 | Preserve staged evidence and reconcile legacy orders under the venue stock work |
-| Medium | Payments and refunds | Shared | Signed local mock delivery passes through the sandbox adapter to the private native PostgreSQL ledger. Retry identity and durable acknowledgment verified | 23 | Approved provider adapter, webhook routing, trusted payment registration, sandbox credentials, recovery queue and refund rules |
+| Medium | Payments and refunds | Shared | Local sandbox routing verifies exact request bytes and recovers from a lost acknowledgment using the durable event identity | 21 | Approved provider adapter and sandbox credentials, trusted payment registration, recovery queue and refund rules |
 | Medium | Messaging, loyalty and reviews | Shared | Manager drafts, owner approvals, opt-in unused voucher refunds and venue reconciliation passed hosted SQL acceptance | 54 | Approve live commercial policies, resolve used or expired voucher exceptions, complete browser acceptance, and verify delivery and moderation |
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |
 | Medium | Reporting and machine learning data | Shared | The Portal discloses exactly which session data the JSON download includes. Guest Relations distinguishes directory profiles from verified customer metrics | 46 | Verify hosted exports and reconcile payment-date and consumption reporting |
 | Medium | Forecasting and model serving | Shared | Seven YAZ items compared across three non-overlapping evaluation windows. Serving policy unchanged | 47 | Evaluate authorized venue histories. Configure alerts, drift thresholds and order-level evaluation |
-| Medium | Recommendations, segmentation and anomalies | Shared | Consent migration installed on verified staging. Owner discovery, private visits and revocation passed post-install SQL acceptance | 30 | Verify both interfaces with isolated hosted accounts. Approve disclosure scope and verify venue-specific loyalty and payment sources before displaying balances or spend |
+| Medium | Recommendations, segmentation and anomalies | Shared | Manager visit dates clear when hidden and are checked again on return. Portal reloads consent requests on focus | 29 | Verify both interfaces with isolated hosted accounts. Approve disclosure scope and verify venue-specific loyalty and payment sources before displaying balances or spend |
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **480 hours** across both apps
+Estimated remaining engineering effort is **477 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
+
+CI investigation verified both workflow files still match push and
+pull-request events, both workflows are active, and GitHub lists no run
+for ServerAI `9d7e790` or Portal `81a554b`. The missing run cause is
+unconfirmed. Local checks and later commit results are independent of
+those two missing run records.
+
+The local sandbox payment handler caps request bytes, routes only to an
+explicitly configured adapter, and preserves signature-verified raw body
+identity. PostgreSQL acceptance simulated a lost acknowledgment after the
+ledger committed. Re-delivery returned a duplicate acknowledgment and
+kept one event. The handler is not mounted on a public server.
+
+When the manager tab is hidden or loses focus, verified dates are
+cleared. The manager view checks consent on return and every 30 seconds
+while displaying dates. The Portal also refreshes discovery on focus to
+avoid presenting an old consent review. Hosted browser testing still
+requires approved isolated Auth accounts. Existing public YAZ results
+and the deployed forecasting policy are unchanged.
 
 Migration `haysa_guest_identity_consent` was installed on
 `cpcvfaunevrsmxsdlfqa` after checking the project, catalog prerequisites and

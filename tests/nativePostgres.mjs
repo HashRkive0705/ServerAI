@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { Client } from 'pg'
 import { createHmac, randomBytes } from 'node:crypto'
 import { createMockPaymentAdapter } from '../server/mockPaymentWebhook.mjs'
-import { createSandboxPaymentIngestion } from '../server/sandboxPaymentIngestion.mjs'
+import { createSandboxPaymentRouter } from '../server/sandboxPaymentRouter.mjs'
 
 const port = Number(process.env.HAYSA_NATIVE_PG_PORT ?? '55432')
 assert.ok(Number.isInteger(port) && port > 0 && port <= 65535, 'Invalid local PostgreSQL port')
@@ -601,18 +601,37 @@ try {
   const secret = randomBytes(32)
   const timestamp = '1780000000'
   const adapter = createMockPaymentAdapter({ merchantId: 'merchant-a', secret, clock: () => Number(timestamp) * 1000 })
-  const ingest = createSandboxPaymentIngestion({ adapter, query: holder.query.bind(holder) })
+  let loseAcknowledgment = true
+  const routePayment = createSandboxPaymentRouter({
+    routes: [{ route:'merchant-a', adapter }],
+    query: async (sql, params) => {
+      const result = await holder.query(sql, params)
+      if (loseAcknowledgment) {
+        loseAcknowledgment = false
+        throw Object.assign(new Error('Synthetic lost response after commit'), { code:'08006' })
+      }
+      return result
+    }
+  })
   const body = Buffer.from(JSON.stringify({
     mode:'sandbox', provider:'mock', merchantId:'merchant-a', providerPaymentId:'payment-signed',
     eventId:'signed', currency:'INR', amount:9500, status:'paid', refundedAmount:0
   }))
   const signature = createHmac('sha256',secret).update(timestamp+'.').update(body).digest('hex')
+  const deliveryRequest = (proof, route = 'merchant-a', payload = body) => new Request(
+    'http://localhost/sandbox/payments/webhooks/' + route,
+    { method:'POST', body:payload, headers:{ 'content-type':'application/json',
+      'x-mock-payment-timestamp':timestamp, 'x-mock-payment-signature':proof } }
+  )
   await holder.query('SET ROLE haysa_payment_worker')
   try {
-    assert.deepEqual(await ingest({ body, timestamp, signature:'0'.repeat(64) }),
-      { acknowledged:false, reason:'unverified_delivery' })
-    assert.deepEqual(await ingest({ body, timestamp, signature }),{ acknowledged:true, outcome:'paid' })
-    assert.deepEqual(await ingest({ body, timestamp, signature }),{ acknowledged:true, outcome:'duplicate' })
+    assert.equal((await routePayment(deliveryRequest(signature, 'foreign'))).status,404)
+    assert.equal((await routePayment(deliveryRequest(signature, 'merchant-a', Buffer.alloc(16_385)))).status,413)
+    assert.equal((await routePayment(deliveryRequest('0'.repeat(64)))).status,401)
+    assert.equal((await routePayment(deliveryRequest(signature))).status,503)
+    const recovered = await routePayment(deliveryRequest(signature))
+    assert.equal(recovered.status,200)
+    assert.deepEqual(await recovered.json(),{ code:'duplicate' })
   } finally {
     await holder.query('RESET ROLE')
   }

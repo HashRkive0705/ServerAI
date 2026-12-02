@@ -11,15 +11,41 @@ export default function VerifiedGuestVisits({ restaurantId, guestId }: { restaur
   const [message, setMessage] = useState('')
 
   useEffect(() => {
-    const controller = new AbortController()
-    void supabase.rpc('serverai_guest_verified_visits', { p_venue: restaurantId, p_guest: guestId })
-      .abortSignal(controller.signal).then(({ data, error }) => {
-        if (controller.signal.aborted) return
-        if (error || (data !== null && (!Array.isArray(data) ||
-          data.some(date => typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date))))) setLoadFailed(true)
-        else setDates(data)
-      }, () => { if (!controller.signal.aborted) setLoadFailed(true) })
-    return () => controller.abort()
+    let controller: AbortController | undefined
+    let recheck: ReturnType<typeof setTimeout> | undefined
+    function conceal() {
+      controller?.abort()
+      clearTimeout(recheck)
+      setDates(undefined)
+      setLoadFailed(false)
+    }
+    function verifyAccess() {
+      conceal()
+      if (document.visibilityState !== 'visible' || !document.hasFocus()) return
+      const request = new AbortController()
+      controller = request
+      void supabase.rpc('serverai_guest_verified_visits', { p_venue: restaurantId, p_guest: guestId })
+        .abortSignal(request.signal).then(({ data, error }) => {
+          if (request.signal.aborted) return
+          if (error || (data !== null && (!Array.isArray(data) ||
+            data.some(date => typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date))))) setLoadFailed(true)
+          else {
+            setDates(data)
+            if (Array.isArray(data)) recheck = setTimeout(verifyAccess, 30_000)
+          }
+        }, () => { if (!request.signal.aborted) setLoadFailed(true) })
+    }
+    verifyAccess()
+    document.addEventListener('visibilitychange', verifyAccess)
+    window.addEventListener('focus', verifyAccess)
+    window.addEventListener('blur', conceal)
+    return () => {
+      controller?.abort()
+      clearTimeout(recheck)
+      document.removeEventListener('visibilitychange', verifyAccess)
+      window.removeEventListener('focus', verifyAccess)
+      window.removeEventListener('blur', conceal)
+    }
   }, [restaurantId, guestId, revision])
 
   async function propose(event: FormEvent) {
