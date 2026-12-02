@@ -111,7 +111,9 @@ test('missing dates and failed or stale models produce safe errors', async () =>
   let shouldThrow = true
   const api = createForecastApi({
     clock,
-    readCovers: async () => ({ status: 200, rows: observed }),
+    readCovers: async ({ tenant }) => tenant === venue
+      ? { status: 200, rows: observed }
+      : { status: 403 },
     runModel: async csv => {
       if (shouldThrow) throw new Error('Private worker details')
       return { ...modelResult(csv), date: '2026-11-26' }
@@ -119,7 +121,13 @@ test('missing dates and failed or stale models produce safe errors', async () =>
   })
   const missing = await api(request())
   assert.equal(missing.status, 422)
-  assert.deepEqual(await missing.json(), { code: 'insufficient_history' })
+  assert.deepEqual(await missing.json(), {
+    code: 'insufficient_history',
+    history: { from: rows[0].date, through: rows.at(-1)!.date, recorded_days: 83, required_days: 84 }
+  })
+  const denied = await api(request('/api/forecast', foreign))
+  assert.equal(denied.status, 403)
+  assert.deepEqual(await denied.json(), { code: 'access_denied' })
   observed = rows
   const failed = await api(request())
   assert.equal(failed.status, 503)

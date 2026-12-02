@@ -91,6 +91,25 @@ try {
     const name = page.getByLabel('Full name')
     await page.waitForFunction(() => document.querySelector('input[autocomplete="name"]')?.value === 'Synthetic Browser')
     if (await name.inputValue() !== 'Synthetic Browser') throw new Error('Synthetic profile did not persist')
+    for (const [rpc, section] of [
+      ['customer_portal_reservations', 'bookings'],
+      ['customer_portal_notifications', 'notifications']
+    ]) {
+      stage = `Synthetic Portal ${section} recovery`
+      const endpoint = syntheticApi + '/rest/v1/rpc/' + rpc
+      await page.route(endpoint, route => route.fulfill({
+        status: 503, headers: { 'access-control-allow-origin': portalOrigin },
+        json: { message: 'Synthetic account data outage' }
+      }), { times: 1 })
+      await page.reload()
+      await page.getByText(`Could not load the following for your download: ${section}.`, { exact: false }).waitFor()
+      if (!await exportButton.isDisabled()) throw new Error('Incomplete Portal account data could be exported')
+      await Promise.all([
+        page.waitForResponse(response => response.url() === endpoint && response.ok()),
+        retry.click()
+      ])
+      await page.locator('button:enabled').and(exportButton).waitFor()
+    }
     stage = 'Synthetic Portal account export'
     const [download] = await Promise.all([
       page.waitForEvent('download'),

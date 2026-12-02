@@ -107,6 +107,7 @@ function RestaurantWorkspace() {
 
   const [guests, setGuests] =
     useState<Guest[]>([])
+  const [guestLoad, setGuestLoad] = useState<'loading' | 'loaded' | 'failed'>('loading')
 
   const [staff, setStaff] =
   useState<Staff[]>([])
@@ -548,6 +549,7 @@ useEffect(() => {
           'Failed to load guests:',
           error
         )
+        setGuestLoad('failed')
         return
       }
 
@@ -576,6 +578,7 @@ useEffect(() => {
         }))
 
       setGuests(loadedGuests)
+      setGuestLoad('loaded')
     }
 
     loadGuests()
@@ -1990,6 +1993,7 @@ useEffect(() => {
           {activeTab ===
             'guests' && (
             <GuestRelationsScreen
+              guestLoad={guestLoad}
               guests={
                 guests
               }

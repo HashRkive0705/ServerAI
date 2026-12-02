@@ -3,7 +3,7 @@
 ServerAI development branch: codex/haysa-completion. The cloud branch
 dev/haysa-management-persistence and commit 492c42b were absent from the
 fetched ServerAI refs. Customer Portal baseline: codex/portal-stabilization
-at 835ab85. Its two SQL candidates match the ServerAI fixture copies and
+at a089721. Its two SQL candidates match the ServerAI fixture copies and
 own the customer RPC and Auth provisioning work. Its 58 checks passed,
 including synthetic HTTP and UI flows. It also contains the recovered
 Random Forest forecasting pipeline under `ml/`.
@@ -25,16 +25,33 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Payments and refunds | Shared | External dependency | 30 | Provider sandbox, business rules and reconciled ledger |
 | Medium | Messaging, loyalty and reviews | Shared | Manager drafts, owner approvals, opt-in unused voucher refunds and venue reconciliation passed hosted SQL acceptance | 54 | Approve live commercial policies, resolve used or expired voucher exceptions, complete browser acceptance, and verify delivery and moderation |
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |
-| Medium | Reporting and machine learning data | Shared | Portal guards its account export against failed or incomplete profile, bookings and notification loads. ServerAI checks date inputs and database results | 48 | Verify hosted exports and reconcile payment-date and consumption reporting |
-| Medium | Forecasting and model serving | Shared | Offline validation reports paired daily comparisons, signed forecast error and weekday error with per-group sample counts | 57 | Evaluate approved venue histories, configure alerts and drift thresholds, and assess order-level demand |
-| Medium | Recommendations, segmentation and anomalies | ServerAI | Managers see evidence-linked review prompts for cover anomalies, reportable customer groups and physical stock discrepancies | 40 | Provision approved worker routes, validate thresholds on approved histories, extend margin reporting and connect approved supplier adapters |
+| Medium | Reporting and machine learning data | Shared | Portal names the failed account export sections. ServerAI Guest Relations reports loaded venue profiles and displays loading and error states | 47 | Verify hosted exports and reconcile payment-date and consumption reporting |
+| Medium | Forecasting and model serving | Shared | Authorized managers see recorded-day coverage when the covers model cannot run. Offline validation reports paired, signed and weekday errors | 56 | Evaluate approved venue histories, configure alerts and drift thresholds, and assess order-level demand |
+| Medium | Recommendations, segmentation and anomalies | ServerAI | Venue insights give evidence-linked review prompts. Guest Relations no longer displays invented KPIs or personalized advice | 39 | Provision approved worker routes, validate thresholds on approved histories, extend margin reporting and connect approved supplier adapters |
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **511 hours** across both apps
+Estimated remaining engineering effort is **508 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
+
+The forecast endpoint reports the count of validated recorded days after
+venue authorization. The API regression confirms foreign venues receive no
+coverage details. The dashboard explains missing-data ambiguity and asks
+managers to compare the estimate with today's bookings before changing prep
+or staffing. Guest Relations replaces hard-coded retention, signup, spend
+and personalized advice with the loaded directory count. New profiles
+start without recorded visits or spending.
+
+Local Chromium verified that isolated booking and notification outages
+are identified on the Portal and prevent downloading until retry succeeds.
+Local validation passed 67 ServerAI tests and 58 Portal tests, type checks
+and both builds. The TLS-protected PostgreSQL connection verified staging
+project `cpcvfaunevrsmxsdlfqa` in a rolled-back transaction. No migrations
+were required. Hosted browser Auth and Phone OTP still need approved
+staging credentials. Real-world forecast accuracy and anomaly thresholds
+require authorized history, and live integrations require provider approval.
 
 Venue insights now suggest checks against first-visit feedback, repeat
 booking availability and changes in service. Groups below the reporting

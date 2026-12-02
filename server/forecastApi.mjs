@@ -71,8 +71,11 @@ export function createForecastApi({ readCovers, runModel, clock = () => new Date
         }
       })
       // Reservation records alone cannot distinguish a closed day from missing capture.
-      if (rows.length !== 84 || rows.some(({ date }, index) => date !== day(index - 84))) {
-        return json(422, { code: 'insufficient_history' })
+      if (rows.length !== 84) {
+        return json(422, {
+          code: 'insufficient_history',
+          history: { from, through: end, recorded_days: rows.length, required_days: 84 }
+        })
       }
       const inputHash = createHash('sha256').update(csv).digest('hex')
       const previous = cache.get(tenant)

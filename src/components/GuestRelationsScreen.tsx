@@ -1,15 +1,17 @@
 import React, { useState } from 'react';
-import { Users, Search, Star, MessageSquare, Plus, Mail, Phone, CalendarDays, ThumbsUp } from 'lucide-react';
+import { Users, Search, Star, Plus } from 'lucide-react';
 import { Guest } from '../types';
 
 interface GuestRelationsScreenProps {
   guests: Guest[];
+  guestLoad: 'loading' | 'loaded' | 'failed';
   onAddGuest: (guest: Omit<Guest, 'id'>) => void;
   onUpdateGuestPreferences: (id: string, preferences: string[]) => void;
 }
 
 export default function GuestRelationsScreen({
   guests,
+  guestLoad,
   onAddGuest,
   onUpdateGuestPreferences
 }: GuestRelationsScreenProps) {
@@ -66,11 +68,11 @@ export default function GuestRelationsScreen({
       name,
       phone,
       email,
-      visits: 1,
-      avgSpend: 1500,
+      visits: 0,
+      avgSpend: 0,
       tier,
       preferences: [],
-      lastVisit: 'Today'
+      lastVisit: ''
     });
     setName('');
     setPhone('');
@@ -94,7 +96,7 @@ export default function GuestRelationsScreen({
             Guest Relations & Loyalty
           </h2>
           <p className="text-sm text-gray-400 mt-1">
-            Build lasting diner relationships through micro-tracked dining analytics and VIP profile indexing.
+            Manage the venue guest directory and recorded preferences.
           </p>
         </div>
 
@@ -107,54 +109,9 @@ export default function GuestRelationsScreen({
         </button>
       </div>
 
-      {/* KPI Cards row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        <div className="bg-[#123127]/90 border border-[#285044]/80 p-5 rounded-xl">
-          <span className="text-[10px] font-mono text-gray-500 uppercase block tracking-wider">Total guests directory</span>
-          <h3 className="text-2xl font-sans font-bold text-white mt-2">4,282</h3>
-          <span className="text-[10px] font-mono text-emerald-400 mt-1 uppercase tracking-tight block">
-            +1.4% Monthly growth
-          </span>
-        </div>
-
-        <div className="bg-[#123127]/90 border border-[#285044]/80 p-5 rounded-xl">
-          <span className="text-[10px] font-mono text-gray-500 uppercase block tracking-wider">Retention Rate</span>
-          <h3 className="text-2xl font-sans font-bold text-white mt-2">78.2%</h3>
-          <span className="text-[10px] font-mono text-emerald-400 mt-1 uppercase tracking-tight block">
-            +1.1% over last Qtr
-          </span>
-        </div>
-
-        <div className="bg-[#123127]/90 border border-[#285044]/80 p-5 rounded-xl">
-          <span className="text-[10px] font-mono text-gray-500 uppercase block tracking-wider">New Sign-Ups (MTD)</span>
-          <h3 className="text-2xl font-sans font-bold text-white mt-2">184</h3>
-          <span className="text-[10px] font-mono text-emerald-400 mt-1 uppercase tracking-tight block">
-            Acquisition targets met
-          </span>
-        </div>
-
-        <div className="bg-[#123127]/90 border border-[#285044]/80 p-5 rounded-xl">
-          <span className="text-[10px] font-mono text-gray-500 uppercase block tracking-wider">Avg Spend per visit</span>
-          <h3 className="text-2xl font-sans font-bold text-white mt-2">₹3,450</h3>
-          <span className="text-[10px] font-mono text-emerald-400 mt-1 uppercase tracking-tight block">
-            +8.2% basket upgrade
-          </span>
-        </div>
-      </div>
-
-      {/* AI Hospitality Insights Card */}
-      <div className="p-4 bg-[#1C160F] border border-[#3E2F1F] rounded-xl flex gap-3.5 items-start">
-        <span className="p-1.5 bg-[#E6B94F]/10 border border-[#E6B94F]/20 text-[#E6B94F] rounded-lg">
-          <Star size={16} />
-        </span>
-        <div>
-          <h4 className="text-xs font-mono font-bold text-[#E6B94F] uppercase tracking-wider">AI Hospitality Advisory</h4>
-          <p className="text-xs text-gray-300 leading-relaxed mt-1">
-            "Aarav Sharma and David Chen are highly correlated to prefer gourmet pairings. Recommend deploying a complimentary <strong className="text-white font-medium">Mango Lassi</strong> to Aarav upon table assignment to increase fine-dining satisfaction score."
-          </p>
-        </div>
-      </div>
-
+      {guestLoad === 'loaded' && <p className="text-sm text-gray-300">{guests.length} guest profiles loaded for this venue.</p>}
+      {guestLoad === 'loading' && <p role="status" className="text-sm text-gray-300">Loading guest profiles…</p>}
+      {guestLoad === 'failed' && <p role="alert" className="text-sm text-gray-300">Could not load the guest directory.</p>}
       {/* Add Guest Profile Form Modal */}
       {isFormOpen && (
         <div className="fixed inset-0 bg-[#061A16]/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
@@ -310,7 +267,7 @@ export default function GuestRelationsScreen({
                         </td>
                         <td className="p-4 text-center font-mono font-bold text-white">{gst.visits}</td>
                         <td className="p-4 text-right font-mono text-white">₹{gst.avgSpend.toLocaleString()}</td>
-                        <td className="p-4 text-center text-gray-400 font-medium">{gst.lastVisit}</td>
+                        <td className="p-4 text-center text-gray-400 font-medium">{gst.lastVisit || '—'}</td>
                         <td className="p-4 pr-6 text-right">
                           <button
                             onClick={() => setSelectedGuest(gst)}

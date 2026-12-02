@@ -31,9 +31,15 @@ export default function CoversForecast({ restaurantId }: { restaurantId: string 
         signal: AbortSignal.timeout(22000)
       })
       if (!response.ok) {
-        setMessage(response.status === 422
-          ? 'A forecast requires 84 consecutive days of recorded completed reservation covers.'
-          : response.status === 403 ? 'Restaurant manager access is required.' : 'Unable to load reservation covers. Try again.')
+        if (!exportCsv && response.status === 422) {
+          const { history } = await response.json()
+          const count = history?.recorded_days
+          const coverage = Number.isSafeInteger(count) && count >= 0 && count < 84
+            ? `Found ${count} of 84 required days in the current window. ` : ''
+          setMessage(coverage + 'Review completed reservations and closure dates in the covers CSV. The model cannot distinguish missing records from days with no covers.')
+        } else {
+          setMessage(response.status === 403 ? 'Restaurant manager access is required.' : 'Unable to load reservation covers. Try again.')
+        }
         return
       }
       if (exportCsv) {
@@ -68,6 +74,7 @@ export default function CoversForecast({ restaurantId }: { restaurantId: string 
             <div><dt className="inline font-medium">Average absolute error</dt> <dd className="inline">{forecast.mae.toFixed(1)} covers</dd></div>
             <div><dt className="inline font-medium">Weekly baseline error</dt> <dd className="inline">{forecast.evaluation.weekly_baseline_mae.toFixed(1)} covers</dd></div>
           </dl>
+          <p className="mt-2 text-xs text-gray-300">The error shown describes past forecast performance. Compare today’s bookings and service changes before adjusting staffing or prep.</p>
         </div>
       )}
       {message && <p role="status" className="mt-2 text-xs text-gray-400">{message}</p>}
