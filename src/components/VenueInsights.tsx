@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import CoverInvestigations from './CoverInvestigations'
 
 const cohorts = [
   ['recent_single', 'One recorded visit, active in the last 30 days'],
@@ -66,10 +67,11 @@ export default function VenueInsights({ restaurantId, onOpenInventory }: { resta
         Recorded covers were {covers.status} the usual range. Review booking completion and service changes for that day.
       </p>}
     </div>
+    <CoverInvestigations restaurantId={restaurantId} anomalyDay={covers?.status === 'above' || covers?.status === 'below' ? covers.date : undefined} />
     {data && <>
       <div>
         <h4 className="font-medium">Reservation customer groups</h4>
-        <p className="mt-1 text-sm text-gray-300">Identified customers with completed reservations in the 90 days through {data.through}. Groups with fewer than five customers are withheld.</p>
+        <p className="mt-1 text-sm text-gray-300">Identified customers with completed reservations in the 90 days through {data.through}. Multiple bookings on the same venue-local date count as one visit day. Groups with fewer than five customers are withheld.</p>
         <dl className="mt-2 divide-y divide-[#285044] text-sm">
           {cohorts.map(([key, label]) => <div key={key} className="flex justify-between gap-3 py-2">
             <dt>{label}</dt><dd>{data.segments[key] ?? 'Withheld'}</dd>

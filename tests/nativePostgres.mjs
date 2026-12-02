@@ -584,6 +584,26 @@ try {
     ['above',30,10,5,8])
   await assert.rejects(withActor(11,anomalySql),/manager membership/)
   await assert.rejects(withActor(22,anomalySql),/manager membership/)
+  await admin.query(await read('../supabase/staging/serverai-anomaly-investigations.sql'))
+  await admin.query(`INSERT INTO public.reservations(id,restaurant_id,customer_id,guest_name,party_size,status,starts_at)
+    SELECT 'same-day-cohort',restaurant_id,customer_id,guest_name,party_size,status,starts_at
+    FROM public.reservations WHERE id='cohort-160'`)
+  assert.equal((await withActor(21,insight)).rows[0].result.segments.recent_single,5)
+  const openReview = `SELECT public.serverai_open_cover_investigation('${id(1)}','${coverCheck.date}') AS id`
+  await assert.rejects(withActor(22,openReview),/manager membership/)
+  await assert.rejects(withActor(21,`SELECT public.serverai_open_cover_investigation('${id(1)}','2000-01-01')`),/Current anomaly evidence/)
+  const reviewId = (await withActor(21,openReview)).rows[0].id
+  assert.equal((await withActor(21,openReview)).rows[0].id,reviewId)
+  const resolveReview = note => `SELECT public.serverai_resolve_cover_investigation('${id(1)}','${reviewId}','${note}') AS result`
+  await assert.rejects(withActor(55,resolveReview('Synthetic note')),/manager membership/)
+  await assert.rejects(withActor(21,resolveReview('   ')),/resolution note/)
+  assert.equal((await withActor(21,resolveReview('Synthetic note'))).rows[0].result,'resolved')
+  assert.equal((await withActor(21,resolveReview('Synthetic note'))).rows[0].result,'resolved')
+  await assert.rejects(withActor(21,resolveReview('Overwrite')),/already resolved/)
+  const reviews = (await withActor(21,`SELECT public.serverai_cover_investigations('${id(1)}') AS result`)).rows[0].result
+  assert.equal(reviews.length,1)
+  assert.deepEqual(reviews[0].evidence,coverCheck)
+  assert.equal(reviews[0].resolution,'Synthetic note')
   console.log('Native PostgreSQL owner branches, staff lifecycle, and tenant isolation passed')
   console.log('Native PostgreSQL booking, seating, receipts, counts and recipe consumption races passed')
 } finally {

@@ -15,7 +15,7 @@ Random Forest forecasting pipeline under `ml/`.
 | Critical | Signup, role and tenant security | Shared | Hosted SQL verified the projected kitchen feed, restricted writes, foreign-venue denial and immediate suspension. Legacy manual stock receipt now requires management | 4 | Complete endpoint review and hosted browser role matrix |
 | Critical | Shared grants and RLS | Shared | Catalog acceptance covers private loyalty and supplier relations. Hosted SQL denied cross-customer and foreign venue access | 10 | Complete the remaining resource audit and verify role changes with real browser Auth |
 | Critical | Type checks, dependencies and CI | Both apps | ServerAI clean install and both GitHub Actions jobs passed on 83c9bed. Portal 2316661 passed a clean install, source scan, 57 tests, type checking, build and dependency audit | 8 | Maintain CI evidence on both development branches |
-| High | POS and KDS persistence | Shared | Browser runner exercised local Portal synthetic phone sign-in and profile persistence. Hosted SQL replay still covers POS retry and kitchen status | 7 | Run hosted Auth with approved credentials and add venue fixtures for cross-app booking, POS reload and cross-terminal updates |
+| High | POS and KDS persistence | Shared | Local Portal browser runner checks synthetic sign-in, profile persistence and post-sign-out profile denial. Hosted SQL replay still covers POS retry and kitchen status | 6 | Run hosted Auth with approved credentials and add venue fixtures for cross-app booking, POS reload and cross-terminal updates |
 | Critical | Reservations, seating and waitlist | Shared | Hosted booking and waitlist contention, staff completion, customer notifications and review passed | 11 | Complete browser acceptance |
 | Critical | OTP and hosted Realtime | Shared | Hosted reservation inserts reached the owning manager and stayed hidden from the other tenant; staging Phone Auth is disabled | 37 | Configure staging Phone Auth and SMS test delivery, then exercise OTP, reconnect and other scoped events |
 | High | Menu and stock | ServerAI | Tagged receipts, lot balances, expiry, spoilage and lot history are implemented. Hosted recipe use and reversal follow the tracked lots | 5 | Verify browser flow and cross-terminal updates, reconcile opening stock, and add audited lot assignment for legacy stock |
@@ -27,14 +27,28 @@ Random Forest forecasting pipeline under `ml/`.
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |
 | Medium | Reporting and machine learning data | ServerAI | Covers endpoint rejects impossible dates before the database request and validates dates returned by the backend | 49 | Verify hosted export and reconcile payment-date and consumption reporting |
 | Medium | Forecasting and model serving | Shared | Offline validation reports input fingerprint, declared source, runtime version and lag configuration | 59 | Evaluate approved venue histories, configure alerts and drift thresholds, and assess order-level demand |
-| Medium | Recommendations, segmentation and anomalies | ServerAI | Manager-only covers anomaly check and evidence-gated menu review suggestions implemented alongside existing cohorts and stock discrepancies | 55 | Validate thresholds on approved histories, extend segmentation and margin reporting, and connect approved supplier adapters |
+| Medium | Recommendations, segmentation and anomalies | ServerAI | Managers can preserve and resolve covers investigations. Customer cohorts count distinct completed visit dates | 51 | Validate thresholds on approved histories, add alert scheduling, extend margin reporting and connect approved supplier adapters |
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **533 hours** across both apps
+Estimated remaining engineering effort is **528 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
+
+The staging investigation workflow preserves the current covers evidence
+on a manager-opened record and records the actor and resolution. An open
+retry returns the original record. A resolved record cannot be overwritten.
+The [hosted rollback check](../tests/hostedCoverInvestigations.sql) verified
+retries, tenant isolation, preserved evidence and distinct visit-day
+cohorts. The expanded catalog audit found no covered privilege issues.
+No hosted fixtures persisted.
+
+The real local Portal browser confirmed the private profile was
+unavailable after synthetic sign-out. Hosted browser Auth requires an
+approved staging credential. Anomaly thresholds remain unvalidated on
+actual venue history, and the investigation workflow has no scheduled
+alerting.
 
 The covers anomaly check uses the daily reservation covers date boundary
 and compares the latest complete day with eight recorded prior matching

@@ -70,6 +70,10 @@ try {
     const name = page.getByLabel('Full name')
     await page.waitForFunction(() => document.querySelector('input[autocomplete="name"]')?.value === 'Synthetic Browser')
     if (await name.inputValue() !== 'Synthetic Browser') throw new Error('Synthetic profile did not persist')
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+    await page.goto(portalOrigin + '/portal/profile')
+    await page.getByRole('button', { name: 'Sign in', exact: true }).first().waitFor()
+    if (await page.getByLabel('Full name').count() !== 0) throw new Error('Private profile remained after sign-out')
     scenarioPassed = true
   } else {
     await page.goto(localApp)
@@ -135,7 +139,7 @@ try {
 }
 
 if (scenarioPassed && cleanupPassed) {
-  process.stdout.write(portalSynthetic ? 'Local Portal synthetic browser sign-in and profile persistence passed. No real SMS or hosted requests used.\n' : preflight
+  process.stdout.write(portalSynthetic ? 'Local Portal synthetic sign-in, profile persistence and post-sign-out denial passed. No real SMS or hosted requests used.\n' : preflight
     ? 'Local browser preflight passed. No Auth requests or fixtures used.\n'
     : 'Staging browser password sign-in, workspace denial, reload, sign-out and fixture deletion passed.\n')
 } else {

@@ -11,7 +11,7 @@ WITH protected AS (
       'recipe_ingredients','ai_insights','customer_notifications','customer_reviews',
       'customer_loyalty_ledger'))
     OR (n.nspname='haysa_private' AND c.relname IN ('loyalty_reward_offers','loyalty_vouchers',
-      'loyalty_offer_audit','loyalty_point_reversals','supplier_dispatch','supplier_worker_routes'))
+      'loyalty_offer_audit','loyalty_point_reversals','supplier_dispatch','supplier_worker_routes','cover_investigations'))
   )
 ), browser AS (
   SELECT oid,rolname,rolsuper,rolbypassrls
