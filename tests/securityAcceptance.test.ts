@@ -23,6 +23,13 @@ test('catalog acceptance detects anonymous column grants and inherited administr
       "SELECT has_column_privilege('anon','public.orders','id','SELECT') AS allowed")).rows[0].allowed, true)
     await db.exec('REVOKE SELECT(id) ON public.orders FROM anon')
     assert.deepEqual(await inspect(), [])
+    await db.exec(`CREATE SCHEMA haysa_private;
+      CREATE TABLE haysa_private.loyalty_point_reversals(id text);
+      ALTER TABLE haysa_private.loyalty_point_reversals ENABLE ROW LEVEL SECURITY;
+      GRANT SELECT(id) ON haysa_private.loyalty_point_reversals TO authenticated;`)
+    assert.ok((await inspect()).some(row => row.issue === 'private_browser_privilege'))
+    await db.exec('REVOKE SELECT(id) ON haysa_private.loyalty_point_reversals FROM authenticated')
+    assert.deepEqual(await inspect(), [])
     await db.exec('CREATE ROLE inherited_admin NOLOGIN; GRANT inherited_admin TO authenticated; GRANT TRUNCATE ON public.orders TO inherited_admin')
     assert.ok((await inspect()).some(row => row.issue === 'browser_administration'))
     await db.exec('REVOKE TRUNCATE ON public.orders FROM inherited_admin; ALTER TABLE public.orders DISABLE ROW LEVEL SECURITY')

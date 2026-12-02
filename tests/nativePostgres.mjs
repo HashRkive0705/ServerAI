@@ -531,6 +531,26 @@ try {
   await assert.rejects(withActor(55,honor(1)),/manager membership/)
   assert.equal((await withActor(21,honor(1))).rows[0].state,'used')
   assert.equal((await withActor(21,honor(1))).rows[0].state,'already_used')
+  await admin.query(await read('../supabase/staging/serverai-loyalty-controls.sql'))
+  const draftOffer = (await withActor(21,`SELECT public.serverai_draft_loyalty_offer(
+    '${id(1)}','Refundable synthetic offer',20,now()+interval '1 day',true) AS id`)).rows[0].id
+  const decide = state => `SELECT public.serverai_decide_loyalty_offer('${id(1)}','${draftOffer}','${state}')`
+  const issueDraft = `SELECT public.customer_portal_issue_voucher('${draftOffer}','${id(175)}') AS code`
+  await assert.rejects(withActor(11,issueDraft),/Offer unavailable/)
+  await assert.rejects(withActor(21,decide('approved')),/Venue owner required/)
+  await withActor(56,decide('approved'))
+  const voucher = (await withActor(11,issueDraft)).rows[0].code
+  const refund = `SELECT public.customer_portal_refund_voucher('${voucher}') AS status`
+  await withActor(56,decide('paused'))
+  await assert.rejects(withActor(12,refund),/Voucher unavailable/)
+  await assert.rejects(withActor(11,`SELECT public.customer_portal_refund_voucher('${code}')`),/not eligible/)
+  assert.equal((await withActor(11,refund)).rows[0].status,'refunded')
+  assert.equal((await withActor(11,refund)).rows[0].status,'already_refunded')
+  assert.equal((await withActor(21,`SELECT public.serverai_honor_voucher('${id(1)}','${voucher}') AS status`)).rows[0].status,'refunded')
+  const totals = `SELECT public.serverai_loyalty_reconciliation('${id(1)}')->'summary' AS totals`
+  assert.deepEqual((await withActor(21,totals)).rows[0].totals,
+    {issued:2,used:1,refunded:1,expiredUnused:0,outstanding:0,grossPoints:70,refundedPoints:20,netPoints:50})
+  await assert.rejects(withActor(22,totals),/manager membership/)
   console.log('Native PostgreSQL owner branches, staff lifecycle, and tenant isolation passed')
   console.log('Native PostgreSQL booking, seating, receipts, counts and recipe consumption races passed')
 } finally {

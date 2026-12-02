@@ -4,12 +4,15 @@ WITH protected AS (
   SELECT c.oid,c.relowner,c.relrowsecurity,c.oid::regclass::text AS relation
   FROM pg_catalog.pg_class c
   JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
-  WHERE n.nspname='public' AND c.relkind IN ('r','p')
-    AND c.relname IN ('profiles','customer_profiles','reservations','tables',
+  WHERE c.relkind IN ('r','p') AND (
+    (n.nspname='public' AND c.relname IN ('profiles','customer_profiles','reservations','tables',
       'guests','staff','staff_attendance','waitlist_entries','orders','menu_items',
       'inventory_items','inventory_movements','purchase_orders','recipes',
       'recipe_ingredients','ai_insights','customer_notifications','customer_reviews',
-      'customer_loyalty_ledger')
+      'customer_loyalty_ledger'))
+    OR (n.nspname='haysa_private' AND c.relname IN ('loyalty_reward_offers','loyalty_vouchers',
+      'loyalty_offer_audit','loyalty_point_reversals','supplier_dispatch','supplier_worker_routes'))
+  )
 ), browser AS (
   SELECT oid,rolname,rolsuper,rolbypassrls
   FROM pg_catalog.pg_roles WHERE rolname IN ('anon','authenticated')
@@ -23,6 +26,14 @@ WITH protected AS (
   FROM protected p JOIN browser b ON b.rolname='anon'
   WHERE pg_catalog.has_any_column_privilege(b.oid,p.oid,'SELECT,INSERT,UPDATE,REFERENCES')
      OR pg_catalog.has_table_privilege(b.oid,p.oid,'DELETE,TRUNCATE,TRIGGER')
+  UNION ALL
+  SELECT 'private_browser_privilege',p.relation,
+         'Authenticated role can directly access an RPC-only private relation.'
+  FROM protected p JOIN browser b ON b.rolname='authenticated'
+  WHERE p.relation LIKE 'haysa_private.%' AND (
+    pg_catalog.has_any_column_privilege(b.oid,p.oid,'SELECT,INSERT,UPDATE,REFERENCES')
+    OR pg_catalog.has_table_privilege(b.oid,p.oid,'DELETE,TRUNCATE,TRIGGER')
+  )
   UNION ALL
   SELECT 'browser_administration',p.relation,
          b.rolname || ' has effective owner membership or administrative privileges.'
