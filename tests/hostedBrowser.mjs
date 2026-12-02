@@ -175,6 +175,11 @@ try {
     await page.getByText(/Request expires/).waitFor()
     await page.getByRole('button', { name: 'Approve visit sharing' }).click()
     await page.getByText('Venue access approved.', { exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Refresh sharing requests' }).click()
+    if (await page.getByRole('button', { name: 'Remove venue access' }).count() !== 0) {
+      throw new Error('Consent refresh retained a stale review')
+    }
+    await page.getByRole('button', { name: 'Synthetic Consent Venue — Access approved' }).click()
     await page.getByRole('button', { name: 'Remove venue access' }).click()
     await page.getByText('Venue access removed.', { exact: true }).waitFor()
     await page.getByText('No current sharing requests.').waitFor()

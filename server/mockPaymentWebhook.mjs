@@ -1,5 +1,14 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 
+export function createMockPaymentAdapter({ merchantId, secret, clock = Date.now }) {
+  return {
+    mode: 'sandbox', provider: 'mock', merchantId,
+    verify({ body, timestamp, signature }) {
+      return verifyMockPaymentWebhook({ body, timestamp, signature, secret, now: clock() })
+    }
+  }
+}
+
 // Local mock protocol. A real provider adapter must use its documented
 // signature scheme and supply authenticated evidence to the payment ledger.
 export function verifyMockPaymentWebhook({ body, timestamp, signature, secret, now = Date.now() }) {

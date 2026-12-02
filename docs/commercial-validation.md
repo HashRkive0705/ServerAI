@@ -103,6 +103,22 @@ the lowest MAE while the four-week mean gave the lowest RMSE. Across
 all three windows there are 588 item-day comparisons at one public site.
 The serving policy remains unchanged.
 
+The following compares each method to last week's value on the 21
+item-window pairs. A win requires a strictly lower error. Mean errors
+give each item-window equal weight and retain units of servings. Mean
+window RMSE is the mean of the 21 RMSE values.
+
+| Method | MAE wins by window, earliest first | RMSE wins by window | Mean MAE | Mean window RMSE |
+| --- | --- | --- | ---: | ---: |
+| Last week | Baseline | Baseline | 6.043 | 7.686 |
+| Served selection policy | 4 / 3 / 5 | 5 / 2 / 5 | 5.661 | 7.361 |
+| Four-week weekday mean | 6 / 5 / 7 | 7 / 3 / 7 | 5.336 | 6.826 |
+
+Only calamari beat last week's value on both metrics in all three
+windows under the served policy. The four-week mean did so for calamari,
+shrimp and lamb. The same restaurant supplied every item and window,
+so these comparisons do not establish stability across venues.
+
 ## Staging acceptance
 
 - **SMS.** The browser fixture checks the Supabase verification endpoint's
@@ -140,5 +156,11 @@ The serving policy remains unchanged.
   and reservation date, approve disclosure of their visit dates there,
   or revoke it. Both interfaces require `VITE_GUEST_IDENTITY_ENABLED=true`
   and the reviewed database migration. The local synthetic Portal sets
-  this switch for its browser test. Leave hosted use pending migration
-  rehearsal and an acceptance run.
+  this switch for its browser test. Migration
+  `haysa_guest_identity_consent` is installed and recorded once on
+  `cpcvfaunevrsmxsdlfqa`. Post-install rollback fixtures verified
+  owner discovery, approval, cross-venue denial, revocation and cleanup.
+  Hosted browser enablement remains pending approved Auth fixtures.
+  The existing visit consent covers reservation dates only. Customer
+  spending or loyalty disclosure needs its own approved scope and
+  reliably attributed source records.

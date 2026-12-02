@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { reconcileSandboxPayment } from '../server/paymentReconciliation.mjs'
 import { createHmac, randomBytes } from 'node:crypto'
-import { verifyMockPaymentWebhook } from '../server/mockPaymentWebhook.mjs'
+import { createMockPaymentAdapter, verifyMockPaymentWebhook } from '../server/mockPaymentWebhook.mjs'
+import { createSandboxPaymentIngestion } from '../server/sandboxPaymentIngestion.mjs'
 
 const settled = {
   mode: 'sandbox', provider: 'test-adapter', merchantId: 'merchant-a',
@@ -23,6 +24,33 @@ test('mock webhook verifies exact bytes, freshness and sandbox mode', () => {
   assert.equal(verifyMockPaymentWebhook({ ...packet, secret: randomBytes(32) }), null)
   const live = Buffer.from(JSON.stringify({ ...settled, eventId: 'event-01', mode: 'live' }))
   assert.equal(verifyMockPaymentWebhook({ ...packet, body: live, signature: sign(live) }), null)
+})
+
+test('sandbox adapter verifies before forwarding, preserves retry identity and waits for the ledger', async () => {
+  const secret = randomBytes(32)
+  const timestamp = '1780000000'
+  const adapter = createMockPaymentAdapter({ merchantId: 'merchant-a', secret, clock: () => Number(timestamp) * 1000 })
+  const calls: unknown[][] = []
+  const ingest = createSandboxPaymentIngestion({
+    adapter,
+    query: async (_sql, params: unknown[]) => {
+      calls.push(params)
+      if (calls.length === 1) throw Object.assign(new Error('retry'), { code: '40001' })
+      if (calls.length === 2) return { rows: [{ outcome: 'paid' }] }
+      throw Object.assign(new Error('conflict'), { code: '23505' })
+    }
+  })
+  const packet = (merchantId: string) => {
+    const body = Buffer.from(JSON.stringify({ ...settled, merchantId, provider: 'mock', eventId: 'event-01' }))
+    const signature = createHmac('sha256', secret).update(timestamp + '.').update(body).digest('hex')
+    return { body, timestamp, signature }
+  }
+  assert.deepEqual(await ingest(packet('merchant-b')), { acknowledged: false, reason: 'unverified_delivery' })
+  assert.equal(calls.length, 0)
+  assert.deepEqual(await ingest(packet('merchant-a')), { acknowledged: true, outcome: 'paid' })
+  assert.deepEqual(calls[0], calls[1])
+  assert.deepEqual(calls[0].slice(0, 5), ['sandbox', 'mock', 'merchant-a', 'payment-01', 'event-01'])
+  assert.deepEqual(await ingest(packet('merchant-a')), { acknowledged: false, reason: 'ledger_rejected' })
 })
 
 test('sandbox evidence must match the persisted provider, merchant, currency and amount', () => {

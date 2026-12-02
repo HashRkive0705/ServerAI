@@ -2,6 +2,9 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { Client } from 'pg'
+import { createHmac, randomBytes } from 'node:crypto'
+import { createMockPaymentAdapter } from '../server/mockPaymentWebhook.mjs'
+import { createSandboxPaymentIngestion } from '../server/sandboxPaymentIngestion.mjs'
 
 const port = Number(process.env.HAYSA_NATIVE_PG_PORT ?? '55432')
 assert.ok(Number.isInteger(port) && port > 0 && port <= 65535, 'Invalid local PostgreSQL port')
@@ -593,6 +596,27 @@ try {
   assert.equal((await delivery).rows[0].state,'duplicate')
   await competitor.query('COMMIT')
   assert.equal(await scalar("SELECT count(*) FROM haysa_private.sandbox_payment_events WHERE event_id='concurrent'"),'1')
+  await admin.query(`INSERT INTO haysa_private.sandbox_payments(restaurant_id,business_reference,provider,merchant_id,provider_payment_id,currency,amount)
+    VALUES ('${id(1)}','booking-ingest-fixture','mock','merchant-a','payment-signed','INR',9500)`)
+  const secret = randomBytes(32)
+  const timestamp = '1780000000'
+  const adapter = createMockPaymentAdapter({ merchantId: 'merchant-a', secret, clock: () => Number(timestamp) * 1000 })
+  const ingest = createSandboxPaymentIngestion({ adapter, query: holder.query.bind(holder) })
+  const body = Buffer.from(JSON.stringify({
+    mode:'sandbox', provider:'mock', merchantId:'merchant-a', providerPaymentId:'payment-signed',
+    eventId:'signed', currency:'INR', amount:9500, status:'paid', refundedAmount:0
+  }))
+  const signature = createHmac('sha256',secret).update(timestamp+'.').update(body).digest('hex')
+  await holder.query('SET ROLE haysa_payment_worker')
+  try {
+    assert.deepEqual(await ingest({ body, timestamp, signature:'0'.repeat(64) }),
+      { acknowledged:false, reason:'unverified_delivery' })
+    assert.deepEqual(await ingest({ body, timestamp, signature }),{ acknowledged:true, outcome:'paid' })
+    assert.deepEqual(await ingest({ body, timestamp, signature }),{ acknowledged:true, outcome:'duplicate' })
+  } finally {
+    await holder.query('RESET ROLE')
+  }
+  assert.equal(await scalar("SELECT count(*) FROM haysa_private.sandbox_payment_events WHERE event_id='signed'"),'1')
   await admin.query(await read('../supabase/staging/serverai-loyalty-vouchers.sql'))
   await admin.query(`
     UPDATE haysa_private.loyalty_policy SET enabled=true WHERE singleton;
