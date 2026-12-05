@@ -374,4 +374,37 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.serverai_sandbox_merchant_reconciliation(uuid,text,text,text) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.serverai_sandbox_merchant_reconciliation(uuid,text,text,text) TO authenticated;
+
+CREATE FUNCTION public.serverai_sandbox_recovery_review(p_venue uuid,p_provider text,p_merchant text,p_currency text)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+  IF NOT haysa_private.is_manager(p_venue) THEN
+    RAISE EXCEPTION 'Venue manager required' USING ERRCODE='42501';
+  END IF;
+  IF p_currency IS NULL OR p_currency !~ '^[A-Z]{3}$'
+    OR coalesce(length(p_provider),0) NOT BETWEEN 1 AND 64
+    OR coalesce(length(p_merchant),0) NOT BETWEEN 1 AND 160 THEN
+    RAISE EXCEPTION 'Merchant and currency required' USING ERRCODE='22023';
+  END IF;
+  RETURN (
+    SELECT coalesce(jsonb_agg(to_jsonb(review) ORDER BY review.processed_at DESC,review.delivery_ref),'[]'::jsonb)
+    FROM (
+      SELECT q.event_id AS delivery_ref,q.state,q.attempts,q.last_failure AS failure,q.processed_at,
+        CASE q.last_failure WHEN 'invalid_evidence' THEN 'review_binding'
+          WHEN 'event_conflict' THEN 'review_event_identity'
+          WHEN 'lock_contention' THEN 'review_database_contention'
+          WHEN 'transaction_retry' THEN 'review_database_retries'
+          ELSE 'review_audit' END AS next_action
+      FROM haysa_private.sandbox_payment_recovery q
+      JOIN haysa_private.sandbox_payments p ON p.id=q.payment_id
+      WHERE p.restaurant_id=p_venue AND p.currency=p_currency
+        AND q.provider=p_provider AND q.merchant_id=p_merchant
+        AND p.provider=p_provider AND p.merchant_id=p_merchant
+        AND q.state IN ('rejected','exhausted')
+      ORDER BY q.processed_at DESC,q.event_id LIMIT 50
+    ) review
+  );
+END $$;
+REVOKE ALL ON FUNCTION public.serverai_sandbox_recovery_review(uuid,text,text,text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.serverai_sandbox_recovery_review(uuid,text,text,text) TO authenticated;
 COMMIT;

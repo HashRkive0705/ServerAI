@@ -7,7 +7,7 @@ import hashlib
 import io
 import json
 import calendar
-from math import ceil
+from math import ceil, isfinite
 from pathlib import Path
 from statistics import mean
 
@@ -88,16 +88,37 @@ def main():
     parser.add_argument("input", type=Path)
     parser.add_argument("--days", type=int, default=14)
     parser.add_argument("--through", type=date.fromisoformat, help="End the holdout on this verified observation date")
+    parser.add_argument("--reference-through", type=date.fromisoformat, help="Compare with an earlier disjoint holdout")
+    parser.add_argument("--mae-drift-threshold", type=float, help="Flag an increase in served-model MAE larger than this value")
     parser.add_argument("--source", choices=["observed", "synthetic"], help="Identify the supplied evaluation series")
     args = parser.parse_args()
     try:
         snapshot = args.input.read_bytes()
-        rows = parse_series(io.StringIO(snapshot.decode("utf-8-sig"), newline=""))
+        source_rows = parse_series(io.StringIO(snapshot.decode("utf-8-sig"), newline=""))
+        rows = source_rows
+        if args.mae_drift_threshold is not None and (
+            args.reference_through is None or not isfinite(args.mae_drift_threshold) or args.mae_drift_threshold < 0
+        ):
+            raise ValueError("A nonnegative finite drift threshold requires a reference holdout")
         if args.through is not None:
             rows = [row for row in rows if row[0] <= args.through]
             if not rows or rows[-1][0] != args.through:
                 raise ValueError("Evaluation end date is outside the observed series")
         report = evaluate(rows, args.days)
+        if args.reference_through is not None:
+            reference = [row for row in source_rows if row[0] <= args.reference_through]
+            if not reference or reference[-1][0] != args.reference_through or args.reference_through >= rows[-args.days][0]:
+                raise ValueError("Reference holdout must end on an observed date before the current holdout starts")
+            previous = evaluate(reference, args.days)
+            served_delta = report["served"]["mae"] - previous["served"]["mae"]
+            reference_delta = report["seasonal_naive"]["mae"] - previous["seasonal_naive"]["mae"]
+            report["drift_comparison"] = {
+                "reference": previous,
+                "served_mae_change": served_delta,
+                "seasonal_naive_mae_change": reference_delta,
+                "threshold": args.mae_drift_threshold,
+                "threshold_exceeded": None if args.mae_drift_threshold is None else served_delta > args.mae_drift_threshold,
+            }
         report["reproducibility"] = {
             "input_sha256": hashlib.sha256(snapshot).hexdigest(),
             "declared_source": args.source or "unspecified",

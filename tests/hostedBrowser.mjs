@@ -85,6 +85,7 @@ try {
     await page.getByLabel('SMS verification code').fill('000000')
     const verified = page.waitForResponse(response => response.url() === syntheticApi + '/auth/v1/verify' && response.ok())
     await Promise.all([verified, page.getByRole('button', { name: /Verify & Continue/ }).click()])
+    const ownerAuthorization = 'Bearer ' + (await (await verified).json()).access_token
     await page.getByText('Where are you dining?').waitFor()
     const saved = page.waitForResponse(response =>
       response.url() === syntheticApi + '/rest/v1/rpc/customer_portal_save_profile' && response.ok())
@@ -160,10 +161,14 @@ try {
       ['customer_portal_approve_guest_identity', () => (approved = true)],
       ['serverai_end_guest_identity', () => (revoked = true)]
     ]) {
-      await page.route(syntheticApi + '/rest/v1/rpc/' + rpc, route => route.fulfill({
-        headers: { 'access-control-allow-origin': portalOrigin },
-        json: reply(route.request().postDataJSON())
-      }))
+      await page.route(syntheticApi + '/rest/v1/rpc/' + rpc, route => {
+        const owner = route.request().headers().authorization === ownerAuthorization
+        const headers = { 'access-control-allow-origin': portalOrigin }
+        if (owner) return route.fulfill({ headers, json: reply(route.request().postDataJSON()) })
+        if (rpc === 'customer_portal_guest_identity_requests') return route.fulfill({ headers, json: [] })
+        if (rpc === 'customer_portal_guest_identity_preview') return route.fulfill({ headers, json: null })
+        return route.fulfill({ status: 403, headers, json: { code: '42501' } })
+      })
     }
     await page.reload()
     const consentInput = page.getByLabel('Restaurant request code')
@@ -228,6 +233,31 @@ try {
     await page.getByRole('button', { name: 'Sign in', exact: true }).first().waitFor()
     if (signedOutConsentCalls || await consentInput.count() !== 0) {
       throw new Error('Signed-out reload attempted access to guest consent')
+    }
+    stage = 'Synthetic Portal second account sign-in button'
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await page.getByRole('button', { name: 'Sign in', exact: true }).last().click()
+    stage = 'Synthetic Portal second account form'
+    await page.getByLabel('Full name').fill('Synthetic Second Customer')
+    await page.getByLabel('Phone number').fill('+15550000012')
+    await page.getByRole('button', { name: /Request Verification/ }).click()
+    stage = 'Synthetic Portal second account verification'
+    await page.getByLabel('SMS verification code').fill('000000')
+    await page.getByRole('button', { name: /Verify & Continue/ }).click()
+    await page.getByText('Where are you dining?').waitFor()
+    stage = 'Synthetic Portal second account profile save'
+    const secondSaved = page.waitForResponse(response =>
+      response.url() === syntheticApi + '/rest/v1/rpc/customer_portal_save_profile' && response.ok())
+    await Promise.all([secondSaved, page.getByRole('button', { name: /Explore Chennai Rooms/ }).click()])
+    stage = 'Synthetic Portal second account consent isolation'
+    await page.goto(portalOrigin + '/portal/profile')
+    await page.waitForFunction(() => document.querySelector('input[autocomplete="name"]')?.value === 'Synthetic Second Customer')
+    await page.getByText('No current sharing requests.').waitFor()
+    await consentInput.fill(consentCode)
+    await reviewRequest.click()
+    await page.getByText('This request is unavailable for your account.').waitFor()
+    if (await page.getByText('Synthetic Consent Venue', { exact: false }).count() !== 0) {
+      throw new Error('Previous customer consent appeared after account switching')
     }
     scenarioPassed = true
   } else {

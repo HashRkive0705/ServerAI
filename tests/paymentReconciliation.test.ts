@@ -43,6 +43,30 @@ test('sandbox recovery alerts upsert a stable redacted incident and require sink
   assert.equal(JSON.stringify(received).includes(scope.venueId), false)
 })
 
+test('a mock alert sink does not reopen a cleared incident when an older delivery is replayed', async () => {
+  const scope = { mode: 'sandbox', venueId: '00000000-0000-0000-0000-000000000001',
+    provider: 'mock', merchantId: 'merchant-a', currency: 'INR' }
+  const older = { currency: 'INR', evaluated_at: '2026-12-05T10:00:00Z', rejected_deliveries: 1, exhausted_deliveries: 0 }
+  const newer = { ...older, evaluated_at: '2026-12-05T11:00:00Z', rejected_deliveries: 0 }
+  let next = older
+  const saved = new Map<string, { state: string; observedAt: string }>()
+  const alert = createSandboxRecoveryAlert({
+    scope, query: async () => ({ rows: [{ report: next }] }),
+    upsert: async event => {
+      const previous = saved.get(event.key)
+      if (!previous || event.observedAt > previous.observedAt) saved.set(event.key, event)
+      return true
+    }
+  })
+  await alert()
+  next = newer
+  await alert()
+  next = older
+  assert.deepEqual(await alert(), { state: 'acknowledged' })
+  assert.equal(saved.size, 1)
+  assert.equal([...saved.values()][0].state, 'clear')
+})
+
 test('recovery binds an approved sandbox merchant and rejects unbounded inputs or results', async () => {
   const adapter = { mode: 'sandbox', provider: 'mock', merchantId: 'merchant-a' }
   const query = async (_sql: string, params: unknown[]) => {

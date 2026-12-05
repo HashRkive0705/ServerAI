@@ -19,22 +19,42 @@ Random Forest forecasting pipeline under `ml/`.
 | Critical | Reservations, seating and waitlist | Shared | Hosted booking and waitlist contention, staff completion, customer notifications and review passed | 11 | Complete browser acceptance |
 | Critical | OTP and hosted Realtime | Shared | Portal explains verification throttling and synthetic Chromium verified recovery. Staging Phone Auth is disabled | 36 | Configure approved staging Phone Auth and provider, then exercise OTP, reconnect and other scoped events |
 | High | Menu and stock | ServerAI | Tagged receipts, lot balances, expiry, spoilage and lot history are implemented. Hosted recipe use and reversal follow the tracked lots | 5 | Verify browser flow and cross-terminal updates, reconcile opening stock, and add audited lot assignment for legacy stock |
-| Critical | Cross-app acceptance, release and pilot | Shared | Synthetic mobile Portal profile recovery and sign-out passed. Hosted Auth requests have bounded deadlines and reject redirects | 87 | Two tenants, two customers, monitoring, rollback, privacy and pilot checks |
+| Critical | Cross-app acceptance, release and pilot | Synthetic Chromium switched between two Portal accounts and verified that the second could not discover or preview the first customer's consent | 86 | Hosted two-tenant browser acceptance, monitoring, rollback, privacy and pilot checks |
 | Medium | Staff lifecycle and payroll | ServerAI | Owners and managers can configure the attendance time zone, export historical date ranges and close overnight shifts against their start date | 34 | Browser validation, legacy staff transition, concurrent shift starts, reporting corrections and approved payroll rules |
 | Medium | Procurement and recipe consumption | ServerAI | Hosted recipe deduction, shortfall protection, retries, reversal, tenant isolation, reconciliation and CSV passed. Synthetic fixtures removed | 0 | Preserve staged evidence and reconcile legacy orders under the venue stock work |
-| Medium | Payments and refunds | Shared | Sandbox recovery records private attempt history and bounded failure reasons. The sandbox alert contract uses a fixed merchant scope and a stable redacted incident key | 11 | Approve provider adapter, sandbox credentials, refund and reservation deposit rules. Verify isolated provider recovery, operational ownership, and an approved alert sink |
+| Medium | Payments and refunds | Shared | Manager-only sandbox recovery review shows scoped terminal deliveries and next actions. A mock sink preserves newer incident state on late replay | 10 | Approve provider adapter, sandbox credentials, refund and reservation deposit rules. Verify isolated provider recovery, operational ownership, and an approved alert sink |
 | Medium | Messaging, loyalty and reviews | Shared | Manager drafts, owner approvals, opt-in unused voucher refunds and venue reconciliation passed hosted SQL acceptance | 54 | Approve live commercial policies, resolve used or expired voucher exceptions, complete browser acceptance, and verify delivery and moderation |
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |
 | Medium | Reporting and machine learning data | Shared | The Portal discloses exactly which session data the JSON download includes. Guest Relations distinguishes directory profiles from verified customer metrics | 46 | Verify hosted exports and reconcile payment-date and consumption reporting |
-| Medium | Forecasting and model serving | Shared | Offline covers evaluation reports p90 and maximum absolute error with sample counts at a fixed observed cutoff | 44 | Evaluate authorized venue histories. Configure alerts, drift thresholds and order-level evaluation |
+| Medium | Forecasting and model serving | Shared | Offline covers evaluation compares disjoint holdouts and checks an explicitly supplied MAE threshold | 43 | Evaluate authorized venue histories. Approve alert thresholds and order-level evaluation |
 | Medium | Recommendations, segmentation and anomalies | Shared | Manager request rediscovery and Portal expiry are locally verified. Read-only post-install catalog checks cover consent and sandbox role grants | 24 | Rehearse and install the manager status migration through an approved staging operator. Verify both interfaces with isolated hosted accounts. Approve disclosure scope and verify attributable records before displaying balances or spend |
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **459 hours** across both apps
+Estimated remaining engineering effort is **456 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
+
+The candidate manager recovery review returns up to 50 terminal
+deliveries by authorized venue, merchant, provider and currency. Each
+entry has a bounded next action and the response excludes signed
+payloads, body digests and customer or payment identifiers. Native
+PostgreSQL checks scope and field access. A local mock alert sink
+verified that replaying an older open snapshot does not reopen a newer
+cleared incident. No sink was configured outside the test.
+
+Offline covers evaluation compares served and weekly-baseline MAE
+across disjoint observed windows. It rejects overlap and only flags
+threshold exceedance when a threshold is explicitly supplied.
+Synthetic validation used equal four-day holdouts. The public YAZ
+evidence and serving policy remain unchanged.
+
+Synthetic Chromium signed in a second customer after the first signed
+out in the same browser context. The second profile loads and the first
+account's consent stays unavailable. Consent RPCs were mocked and
+scoped to the fixture's authenticated session. Hosted ownership
+acceptance remains pending approved staging Auth Admin access.
 
 Sandbox recovery records each attempt and adds only a bounded failure
 reason, without storing SQL error text or provider payloads. The merchant

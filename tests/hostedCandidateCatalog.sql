@@ -7,6 +7,7 @@ DECLARE
   totals_rpc regprocedure := to_regprocedure('public.serverai_sandbox_payment_totals(uuid,text)');
   recovery_rpc regprocedure := to_regprocedure('haysa_private.recover_sandbox_payment_events(text,text,integer)');
   reconciliation_rpc regprocedure := to_regprocedure('public.serverai_sandbox_merchant_reconciliation(uuid,text,text,text)');
+  review_rpc regprocedure := to_regprocedure('public.serverai_sandbox_recovery_review(uuid,text,text,text)');
 BEGIN
   IF current_database()<>'postgres' OR NOT EXISTS (
     SELECT FROM haysa_staging_ops.identity WHERE project_ref='cpcvfaunevrsmxsdlfqa'
@@ -15,11 +16,13 @@ BEGIN
       WHERE name IN ('haysa_guest_sharing_status','haysa_sandbox_payment_ledger'))<>2
     OR (SELECT count(DISTINCT name) FROM supabase_migrations.schema_migrations
       WHERE name IN ('haysa_guest_sharing_status','haysa_sandbox_payment_ledger'))<>2
-    OR status_rpc IS NULL OR totals_rpc IS NULL OR recovery_rpc IS NULL OR reconciliation_rpc IS NULL
+    OR status_rpc IS NULL OR totals_rpc IS NULL OR recovery_rpc IS NULL OR reconciliation_rpc IS NULL OR review_rpc IS NULL
   THEN RAISE EXCEPTION 'Expected staging candidates are incomplete'; END IF;
   IF has_function_privilege('anon',status_rpc,'EXECUTE')
     OR has_function_privilege('anon',reconciliation_rpc,'EXECUTE')
     OR NOT has_function_privilege('authenticated',reconciliation_rpc,'EXECUTE')
+    OR has_function_privilege('anon',review_rpc,'EXECUTE')
+    OR NOT has_function_privilege('authenticated',review_rpc,'EXECUTE')
     OR has_function_privilege('anon',totals_rpc,'EXECUTE')
     OR NOT has_function_privilege('authenticated',status_rpc,'EXECUTE')
     OR NOT has_function_privilege('authenticated',totals_rpc,'EXECUTE')

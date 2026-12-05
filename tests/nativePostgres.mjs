@@ -790,6 +790,15 @@ try {
   })
   await assert.rejects(withActor(22,reconcileMerchant), /Venue manager required/)
   await assert.rejects(withActor(11,reconcileMerchant), /Venue manager required/)
+  const reviewRecovery = `SELECT public.serverai_sandbox_recovery_review('${id(1)}','mock','merchant-a','INR') AS report`
+  const terminalDeliveries = (await withActor(21,reviewRecovery)).rows[0].report
+  assert.deepEqual(terminalDeliveries.map(row => [row.delivery_ref,row.next_action]),[
+    ['report-exhausted','review_database_contention'],['report-rejected','review_event_identity']
+  ])
+  assert.deepEqual(Object.keys(terminalDeliveries[0]).sort(),
+    ['attempts','delivery_ref','failure','next_action','processed_at','state'])
+  await assert.rejects(withActor(22,reviewRecovery), /Venue manager required/)
+  await assert.rejects(withActor(55,reviewRecovery), /Venue manager required/)
   await admin.query(`INSERT INTO supabase_migrations.schema_migrations(version,name)
     VALUES ('guest-sharing-fixture','haysa_guest_sharing_status'),('sandbox-ledger-fixture','haysa_sandbox_payment_ledger')`)
   const catalogSql = (await read('./hostedCandidateCatalog.sql'))
