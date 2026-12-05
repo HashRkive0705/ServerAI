@@ -30,7 +30,8 @@ BEGIN
   THEN RAISE EXCEPTION 'Unexpected consent, reporting or recovery RPC grants'; END IF;
   IF EXISTS (
     SELECT FROM pg_class c WHERE c.oid IN ('haysa_private.sandbox_payments'::regclass,
-      'haysa_private.sandbox_payment_events'::regclass,'haysa_private.sandbox_payment_recovery'::regclass)
+      'haysa_private.sandbox_payment_events'::regclass,'haysa_private.sandbox_payment_recovery'::regclass,
+      'haysa_private.sandbox_payment_recovery_attempts'::regclass)
       AND (NOT c.relrowsecurity OR has_table_privilege('anon',c.oid,'SELECT')
         OR has_table_privilege('authenticated',c.oid,'SELECT'))
   ) OR EXISTS (

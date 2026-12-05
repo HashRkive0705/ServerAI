@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 import calendar
+from math import ceil
 from pathlib import Path
 from statistics import mean
 
@@ -33,6 +34,14 @@ def evaluate(rows, days):
     baseline = metrics(observed, seasonal)
     errors = [predicted - actual for predicted, actual in zip(predictions, observed, strict=True)]
     baseline_errors = [predicted - actual for predicted, actual in zip(seasonal, observed, strict=True)]
+    absolute_error_tail = {}
+    for name, signed in (("served", errors), ("seasonal_naive", baseline_errors)):
+        ordered = sorted(abs(error) for error in signed)
+        absolute_error_tail[name] = {
+            "sample_count": len(ordered),
+            "p90": ordered[ceil(0.9 * len(ordered)) - 1],
+            "maximum": ordered[-1],
+        }
     by_selection = {}
     for model, count in selections.items():
         selected_days = [index for index, selection in enumerate(selected_models) if selection == model]
@@ -69,6 +78,7 @@ def evaluate(rows, days):
         "mae_change_vs_seasonal": served["mae"] - baseline["mae"],
         "paired_days": {key: comparisons[key] for key in ("better", "tied", "worse")},
         "mean_signed_error": {"served": mean(errors), "seasonal_naive": mean(baseline_errors)},
+        "absolute_error_tail": absolute_error_tail,
         "by_weekday": by_weekday,
     }
 

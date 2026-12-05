@@ -5,12 +5,43 @@ import { createHmac, randomBytes } from 'node:crypto'
 import { createMockPaymentAdapter, verifyMockPaymentWebhook } from '../server/mockPaymentWebhook.mjs'
 import { createSandboxPaymentIngestion } from '../server/sandboxPaymentIngestion.mjs'
 import { createSandboxPaymentRecovery } from '../server/sandboxPaymentRecovery.mjs'
+import { createSandboxRecoveryAlert } from '../server/sandboxRecoveryAlert.mjs'
 
 const settled = {
   mode: 'sandbox', provider: 'test-adapter', merchantId: 'merchant-a',
   providerPaymentId: 'payment-01', currency: 'INR',
   status: 'paid', amount: 9500, refundedAmount: 0
 }
+
+test('sandbox recovery alerts upsert a stable redacted incident and require sink acknowledgment', async () => {
+  const scope = {
+    mode: 'sandbox', venueId: '00000000-0000-0000-0000-000000000001',
+    provider: 'mock', merchantId: 'merchant-a', currency: 'INR'
+  }
+  const received: unknown[] = []
+  const report = { currency: 'INR', evaluated_at: '2026-12-05T10:00:00Z', rejected_deliveries: 1, exhausted_deliveries: 0 }
+  let next = { ...report, currency: 'USD' }
+  const alert = createSandboxRecoveryAlert({ scope, query: async (_sql: string, params: string[]) => {
+    assert.deepEqual(params, [scope.venueId, scope.provider, scope.merchantId, scope.currency])
+    return { rows: [{ report: next }] }
+  }, upsert: async event => {
+    received.push(event)
+    return received.length <= 2
+  } })
+  assert.deepEqual(await alert(), { state: 'invalid_report' })
+  next = report
+  assert.deepEqual(await alert(), { state: 'acknowledged' })
+  next = { ...report, evaluated_at: '2026-12-05T11:00:00Z', rejected_deliveries: 0 }
+  assert.deepEqual(await alert(), { state: 'acknowledged' })
+  next = report
+  assert.deepEqual(await alert(), { state: 'unavailable' })
+  const [opened, cleared] = received as { key: string; state: string }[]
+  assert.equal(opened.key, cleared.key)
+  assert.equal(opened.state, 'open')
+  assert.equal(cleared.state, 'clear')
+  assert.equal(JSON.stringify(received).includes(scope.merchantId), false)
+  assert.equal(JSON.stringify(received).includes(scope.venueId), false)
+})
 
 test('recovery binds an approved sandbox merchant and rejects unbounded inputs or results', async () => {
   const adapter = { mode: 'sandbox', provider: 'mock', merchantId: 'merchant-a' }

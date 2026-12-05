@@ -188,6 +188,7 @@ CREATE TABLE haysa_private.sandbox_payment_recovery (
   next_attempt_at timestamptz NOT NULL DEFAULT statement_timestamp(),
   attempts int NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 5),
   state text NOT NULL DEFAULT 'queued' CHECK (state IN ('queued','recorded','rejected','exhausted')),
+  last_failure text CHECK (last_failure IN ('invalid_evidence','event_conflict','lock_contention','transaction_retry')),
   processed_at timestamptz,
   PRIMARY KEY (provider,merchant_id,event_id)
 );
@@ -195,6 +196,21 @@ CREATE INDEX sandbox_payment_recovery_due ON haysa_private.sandbox_payment_recov
   WHERE state='queued';
 ALTER TABLE haysa_private.sandbox_payment_recovery ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON haysa_private.sandbox_payment_recovery FROM PUBLIC,anon,authenticated,haysa_payment_worker,haysa_payment_registrar;
+
+CREATE TABLE haysa_private.sandbox_payment_recovery_attempts (
+  provider text NOT NULL,
+  merchant_id text NOT NULL,
+  event_id text NOT NULL,
+  attempt int NOT NULL CHECK (attempt BETWEEN 1 AND 5),
+  state text NOT NULL CHECK (state IN ('queued','recorded','rejected','exhausted')),
+  failure text CHECK (failure IN ('invalid_evidence','event_conflict','lock_contention','transaction_retry')),
+  attempted_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+  PRIMARY KEY (provider,merchant_id,event_id,attempt),
+  FOREIGN KEY (provider,merchant_id,event_id)
+    REFERENCES haysa_private.sandbox_payment_recovery(provider,merchant_id,event_id)
+);
+ALTER TABLE haysa_private.sandbox_payment_recovery_attempts ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON haysa_private.sandbox_payment_recovery_attempts FROM PUBLIC,anon,authenticated,haysa_payment_worker,haysa_payment_registrar;
 
 CREATE FUNCTION haysa_private.enqueue_sandbox_payment_event(
   p_mode text,p_provider text,p_merchant text,p_provider_payment text,p_event text,
@@ -239,7 +255,7 @@ END $$;
 -- calls are installed here. Ledger write and queue entry update are atomic.
 CREATE FUNCTION haysa_private.recover_sandbox_payment_events(p_provider text,p_merchant text,p_limit int)
 RETURNS int LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
-DECLARE delivery record; next_state text; processed int:=0;
+DECLARE delivery record; next_state text; failure_reason text; processed int:=0;
 BEGIN
   IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 20 THEN
     RAISE EXCEPTION 'Recovery limit must be 1 through 20' USING ERRCODE='22023';
@@ -252,21 +268,26 @@ BEGIN
       AND q.state='queued' AND q.next_attempt_at<=statement_timestamp()
     ORDER BY q.next_attempt_at,q.event_id LIMIT p_limit FOR UPDATE OF q SKIP LOCKED
   LOOP
+    failure_reason:=NULL;
     BEGIN
       PERFORM haysa_private.record_sandbox_payment_event('sandbox',delivery.provider,delivery.merchant_id,
         delivery.provider_payment_id,delivery.event_id,delivery.body_sha256,delivery.currency,
         delivery.amount,delivery.reported_state,delivery.reported_refund);
       next_state:='recorded';
     EXCEPTION
-      WHEN invalid_parameter_value OR unique_violation THEN next_state:='rejected';
+      WHEN invalid_parameter_value THEN next_state:='rejected'; failure_reason:='invalid_evidence';
+      WHEN unique_violation THEN next_state:='rejected'; failure_reason:='event_conflict';
       WHEN lock_not_available OR deadlock_detected OR serialization_failure THEN
         next_state:=CASE WHEN delivery.attempts>=4 THEN 'exhausted' ELSE 'queued' END;
+        failure_reason:=CASE WHEN SQLSTATE='55P03' THEN 'lock_contention' ELSE 'transaction_retry' END;
     END;
     UPDATE haysa_private.sandbox_payment_recovery q
-    SET state=next_state, attempts=q.attempts+1,
+    SET state=next_state, attempts=q.attempts+1,last_failure=failure_reason,
       next_attempt_at=statement_timestamp()+make_interval(secs=>30*(1<<q.attempts)),
       processed_at=CASE WHEN next_state<>'queued' THEN statement_timestamp() END
     WHERE q.provider=delivery.provider AND q.merchant_id=delivery.merchant_id AND q.event_id=delivery.event_id;
+    INSERT INTO haysa_private.sandbox_payment_recovery_attempts(provider,merchant_id,event_id,attempt,state,failure)
+    VALUES(delivery.provider,delivery.merchant_id,delivery.event_id,delivery.attempts+1,next_state,failure_reason);
     processed:=processed+1;
   END LOOP;
   RETURN processed;
@@ -332,15 +353,21 @@ BEGIN
         count(*) FILTER (WHERE q.state='queued' AND q.next_attempt_at>statement_timestamp()) AS waiting,
         count(*) FILTER (WHERE q.state='rejected') AS rejected,
         count(*) FILTER (WHERE q.state='exhausted') AS exhausted,
-        min(q.queued_at) FILTER (WHERE q.state='queued') AS oldest_queued_at
+        min(q.queued_at) FILTER (WHERE q.state='queued') AS oldest_queued_at,
+        count(*) FILTER (WHERE q.state IN ('rejected','exhausted') AND q.last_failure='invalid_evidence') AS invalid_evidence,
+        count(*) FILTER (WHERE q.state IN ('rejected','exhausted') AND q.last_failure='event_conflict') AS event_conflict,
+        count(*) FILTER (WHERE q.state IN ('rejected','exhausted') AND q.last_failure='lock_contention') AS lock_contention,
+        count(*) FILTER (WHERE q.state IN ('rejected','exhausted') AND q.last_failure='transaction_retry') AS transaction_retry
       FROM haysa_private.sandbox_payment_recovery q JOIN scoped p ON p.id=q.payment_id
       WHERE q.provider=p_provider AND q.merchant_id=p_merchant
     )
     SELECT jsonb_build_object(
-      'currency',p_currency,'pending_payments',a.pending_payments,
+      'currency',p_currency,'evaluated_at',statement_timestamp(),'pending_payments',a.pending_payments,
       'captured_minor',a.captured::text,'refunded_minor',a.refunded::text,'net_captured_minor',(a.captured-a.refunded)::text,
       'due_deliveries',r.due,'waiting_deliveries',r.waiting,'rejected_deliveries',r.rejected,
       'exhausted_deliveries',r.exhausted,'oldest_queued_at',r.oldest_queued_at,
+      'terminal_failures',jsonb_build_object('invalid_evidence',r.invalid_evidence,'event_conflict',r.event_conflict,
+        'lock_contention',r.lock_contention,'transaction_retry',r.transaction_retry),
       'attention_required',r.rejected+r.exhausted>0
     ) FROM amounts a CROSS JOIN recovery r
   );

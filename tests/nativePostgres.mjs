@@ -740,6 +740,12 @@ try {
     const runRecovery = createSandboxPaymentRecovery({ adapter, query:holder.query.bind(holder) })
     assert.deepEqual(await runRecovery(),{ state:'completed', processed:1 })
     assert.equal(await scalar("SELECT state='recorded' AND attempts=2 FROM haysa_private.sandbox_payment_recovery WHERE event_id='recovery-lock'"),true)
+    assert.deepEqual((await admin.query(`SELECT attempt,state,failure FROM haysa_private.sandbox_payment_recovery_attempts
+      WHERE event_id='recovery-lock' ORDER BY attempt`)).rows,[
+      {attempt:1,state:'queued',failure:'lock_contention'},
+      {attempt:2,state:'recorded',failure:null}
+    ])
+    assert.equal(await scalar("SELECT has_table_privilege('haysa_payment_worker','haysa_private.sandbox_payment_recovery_attempts','UPDATE')"),false)
   } finally {
     await holder.query('RESET ROLE')
   }
@@ -768,13 +774,19 @@ try {
       ('payment-usd','ignore-currency',interval '-1 minute','exhausted'),
       ('payment-foreign','ignore-venue',interval '-1 minute','exhausted')) x(payment,event,delay,state)
     JOIN haysa_private.sandbox_payments p ON p.provider_payment_id=x.payment`)
+  await admin.query(`UPDATE haysa_private.sandbox_payment_recovery
+    SET last_failure=CASE WHEN state='rejected' THEN 'event_conflict' ELSE 'lock_contention' END
+    WHERE event_id IN ('report-rejected','report-exhausted','ignore-venue','ignore-currency')`)
   const reconcileMerchant = `SELECT public.serverai_sandbox_merchant_reconciliation('${id(1)}','mock','merchant-a','INR') AS report`
   const reconciliation = (await withActor(21,reconcileMerchant)).rows[0].report
   assert.ok(reconciliation.oldest_queued_at)
+  assert.ok(Number.isFinite(Date.parse(reconciliation.evaluated_at)))
   delete reconciliation.oldest_queued_at
+  delete reconciliation.evaluated_at
   assert.deepEqual(reconciliation,{
     currency:'INR',pending_payments:1,captured_minor:'19000',refunded_minor:'9500',net_captured_minor:'9500',
-    due_deliveries:1,waiting_deliveries:1,rejected_deliveries:1,exhausted_deliveries:1,attention_required:true
+    due_deliveries:1,waiting_deliveries:1,rejected_deliveries:1,exhausted_deliveries:1,attention_required:true,
+    terminal_failures:{invalid_evidence:0,event_conflict:1,lock_contention:1,transaction_retry:0}
   })
   await assert.rejects(withActor(22,reconcileMerchant), /Venue manager required/)
   await assert.rejects(withActor(11,reconcileMerchant), /Venue manager required/)
