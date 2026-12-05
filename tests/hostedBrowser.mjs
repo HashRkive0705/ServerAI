@@ -218,6 +218,17 @@ try {
         await page.getByText('Synthetic Consent Venue', { exact: false }).count() !== 0) {
       throw new Error('Private consent controls or venue remained after sign-out')
     }
+    let signedOutConsentCalls = 0
+    page.on('request', request => {
+      if (request.url().startsWith(syntheticApi + '/rest/v1/rpc/customer_portal_guest_identity_')) {
+        signedOutConsentCalls++
+      }
+    })
+    await page.reload()
+    await page.getByRole('button', { name: 'Sign in', exact: true }).first().waitFor()
+    if (signedOutConsentCalls || await consentInput.count() !== 0) {
+      throw new Error('Signed-out reload attempted access to guest consent')
+    }
     scenarioPassed = true
   } else {
     await page.goto(localApp)

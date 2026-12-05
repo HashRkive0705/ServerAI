@@ -22,19 +22,35 @@ Random Forest forecasting pipeline under `ml/`.
 | Critical | Cross-app acceptance, release and pilot | Shared | Synthetic mobile Portal profile recovery and sign-out passed. Hosted Auth requests have bounded deadlines and reject redirects | 87 | Two tenants, two customers, monitoring, rollback, privacy and pilot checks |
 | Medium | Staff lifecycle and payroll | ServerAI | Owners and managers can configure the attendance time zone, export historical date ranges and close overnight shifts against their start date | 34 | Browser validation, legacy staff transition, concurrent shift starts, reporting corrections and approved payroll rules |
 | Medium | Procurement and recipe consumption | ServerAI | Hosted recipe deduction, shortfall protection, retries, reversal, tenant isolation, reconciliation and CSV passed. Synthetic fixtures removed | 0 | Preserve staged evidence and reconcile legacy orders under the venue stock work |
-| Medium | Payments and refunds | Shared | Candidate ledger has role-separated sandbox registration and receipt processing, retry-safe binding and venue-scoped totals | 18 | Approve a provider adapter, sandbox credentials and refund rules. Connect trusted reservation or order records and recovery queue |
+| Medium | Payments and refunds | Shared | Sandbox registration binds an eligible order to its persisted INR total. The ledger reports linked-order counts and retains retry-safe event processing | 17 | Approve provider adapter, sandbox credentials, refund and reservation deposit rules. Connect the recovery queue |
 | Medium | Messaging, loyalty and reviews | Shared | Manager drafts, owner approvals, opt-in unused voucher refunds and venue reconciliation passed hosted SQL acceptance | 54 | Approve live commercial policies, resolve used or expired voucher exceptions, complete browser acceptance, and verify delivery and moderation |
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |
 | Medium | Reporting and machine learning data | Shared | The Portal discloses exactly which session data the JSON download includes. Guest Relations distinguishes directory profiles from verified customer metrics | 46 | Verify hosted exports and reconcile payment-date and consumption reporting |
 | Medium | Forecasting and model serving | Shared | Server telemetry distinguishes fresh forecasts from authorized cache hits. Public YAZ results and serving policy are unchanged | 46 | Evaluate authorized venue histories. Configure alerts, drift thresholds and order-level evaluation |
-| Medium | Recommendations, segmentation and anomalies | Shared | Manager request rediscovery and the Portal expiry guard are implemented. Native PostgreSQL verified ownership, expiry and foreign-venue denial | 26 | Install the reviewed manager status migration after staging access is restored. Verify both interfaces with isolated hosted accounts. Approve disclosure scope and verify venue-specific loyalty and payment sources before displaying balances or spend |
+| Medium | Recommendations, segmentation and anomalies | Shared | Manager request rediscovery and Portal expiry are locally verified. The staging operator procedure is documented | 25 | Rehearse and install the manager status migration through an approved staging operator. Verify both interfaces with isolated hosted accounts. Approve disclosure scope and verify attributable records before displaying balances or spend |
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **470 hours** across both apps
+Estimated remaining engineering effort is **468 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
+
+The [staging installation procedure](staging-candidate-installation.md)
+documents operator privileges, project checks, rollback rehearsal,
+recovery and synthetic acceptance. The restricted connection and hosted
+database were not changed.
+
+The sandbox registrar now locks and validates an unpaid same-venue order
+against its exact persisted total in INR minor units. A second provider
+payment ID cannot be registered for the same order. Exact replay returns
+the established binding, including after a refund. Native PostgreSQL
+checks include interrupted registration rollback, cross-venue and amount
+denial, currency mismatch, cancelled orders, receipt recovery and
+duplicate events. Reservation payment registration still needs a trusted
+charge amount and approved deposit rules. No provider was contacted.
+Synthetic Chromium verified that reloading a signed-out Portal profile
+sends no consent RPC requests.
 
 The actual starting heads matched ServerAI `6569b1a` and Portal
 `d11cb34`. The saved TLS connection verified staging

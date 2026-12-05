@@ -16,6 +16,7 @@ CREATE TABLE haysa_private.sandbox_payments (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   restaurant_id uuid NOT NULL REFERENCES public.restaurants(id),
   business_reference text NOT NULL CHECK (length(business_reference) BETWEEN 1 AND 160),
+  order_id text REFERENCES public.orders(id),
   provider text NOT NULL CHECK (length(provider) BETWEEN 1 AND 64),
   merchant_id text NOT NULL CHECK (length(merchant_id) BETWEEN 1 AND 160),
   provider_payment_id text NOT NULL CHECK (length(provider_payment_id) BETWEEN 1 AND 160),
@@ -30,6 +31,8 @@ CREATE TABLE haysa_private.sandbox_payments (
   UNIQUE (provider,merchant_id,provider_payment_id)
 );
 CREATE INDEX sandbox_payments_venue_currency ON haysa_private.sandbox_payments(restaurant_id,currency);
+CREATE UNIQUE INDEX sandbox_payments_one_order ON haysa_private.sandbox_payments(restaurant_id,order_id)
+  WHERE order_id IS NOT NULL;
 CREATE TABLE haysa_private.sandbox_payment_events (
   provider text NOT NULL,
   merchant_id text NOT NULL,
@@ -46,26 +49,40 @@ ALTER TABLE haysa_private.sandbox_payments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE haysa_private.sandbox_payment_events ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON haysa_private.sandbox_payments,haysa_private.sandbox_payment_events FROM PUBLIC,anon,authenticated,haysa_payment_worker;
 
-CREATE FUNCTION haysa_private.register_sandbox_payment(
-  p_mode text,p_venue uuid,p_reference text,p_provider text,p_merchant text,
+CREATE FUNCTION haysa_private.register_sandbox_order_payment(
+  p_mode text,p_venue uuid,p_order text,p_provider text,p_merchant text,
   p_provider_payment text,p_currency text,p_amount bigint
 ) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
-DECLARE payment_id uuid;
+DECLARE payment_id uuid; source_total numeric;
 BEGIN
   IF p_mode IS DISTINCT FROM 'sandbox' OR NOT EXISTS (
     SELECT 1 FROM public.restaurants WHERE id=p_venue AND status='active'
   ) THEN
     RAISE EXCEPTION 'Active sandbox venue required' USING ERRCODE='22023';
   END IF;
+  -- An existing binding survives later order edits, cancellations and refunds.
+  SELECT id INTO payment_id FROM haysa_private.sandbox_payments
+  WHERE provider=p_provider AND merchant_id=p_merchant AND provider_payment_id=p_provider_payment
+    AND restaurant_id=p_venue AND order_id=p_order AND currency=p_currency AND amount=p_amount;
+  IF FOUND THEN RETURN payment_id; END IF;
+
+  SELECT total INTO source_total FROM public.orders
+  WHERE id=p_order AND restaurant_id=p_venue AND status<>'Cancelled'
+    AND payment_status='Unpaid' FOR UPDATE;
+  IF NOT FOUND OR p_currency IS DISTINCT FROM 'INR' OR p_amount IS NULL OR p_amount<1
+    OR p_amount>9007199254740991 OR source_total IS NULL
+    OR source_total*100 IS DISTINCT FROM p_amount::numeric THEN
+    RAISE EXCEPTION 'Order amount or eligibility is unavailable' USING ERRCODE='22023';
+  END IF;
   INSERT INTO haysa_private.sandbox_payments(
-    restaurant_id,business_reference,provider,merchant_id,provider_payment_id,currency,amount
-  ) VALUES(p_venue,p_reference,p_provider,p_merchant,p_provider_payment,p_currency,p_amount)
-  ON CONFLICT (provider,merchant_id,provider_payment_id) DO NOTHING
+    restaurant_id,business_reference,order_id,provider,merchant_id,provider_payment_id,currency,amount
+  ) VALUES(p_venue,p_order,p_order,p_provider,p_merchant,p_provider_payment,p_currency,p_amount)
+  ON CONFLICT DO NOTHING
   RETURNING id INTO payment_id;
   IF payment_id IS NULL THEN
     SELECT id INTO payment_id FROM haysa_private.sandbox_payments
     WHERE provider=p_provider AND merchant_id=p_merchant AND provider_payment_id=p_provider_payment
-      AND restaurant_id=p_venue AND business_reference=p_reference AND currency=p_currency
+      AND restaurant_id=p_venue AND order_id=p_order AND currency=p_currency
       AND amount=p_amount;
   END IF;
   IF payment_id IS NULL THEN
@@ -73,9 +90,9 @@ BEGIN
   END IF;
   RETURN payment_id;
 END $$;
-REVOKE ALL ON FUNCTION haysa_private.register_sandbox_payment(text,uuid,text,text,text,text,text,bigint)
+REVOKE ALL ON FUNCTION haysa_private.register_sandbox_order_payment(text,uuid,text,text,text,text,text,bigint)
   FROM PUBLIC,anon,authenticated,haysa_payment_worker;
-GRANT EXECUTE ON FUNCTION haysa_private.register_sandbox_payment(text,uuid,text,text,text,text,text,bigint)
+GRANT EXECUTE ON FUNCTION haysa_private.register_sandbox_order_payment(text,uuid,text,text,text,text,text,bigint)
   TO haysa_payment_registrar;
 
 -- Only a trusted backend may submit normalized, signature-verified evidence.
@@ -164,6 +181,7 @@ BEGIN
   RETURN (
     SELECT jsonb_build_object(
       'currency', p_currency,
+      'linked_order_count', count(order_id),
       'captured_count', count(*) FILTER (WHERE state IN ('paid','partially_refunded','refunded')),
       'pending_count', count(*) FILTER (WHERE state='pending'),
       'failed_count', count(*) FILTER (WHERE state='failed'),
