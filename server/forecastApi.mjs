@@ -18,6 +18,17 @@ const json = (status, value) => Response.json(value, {
 const observableFailures = new Set(['access_denied', 'sign_in_required', 'invalid_restaurant',
   'invalid_date_range', 'covers_unavailable', 'insufficient_history', 'model_busy', 'model_unavailable',
   'method_not_allowed'])
+const successModes = new WeakMap()
+
+function forecastSuccess(report, mode) {
+  const result = json(200, report)
+  successModes.set(result, mode)
+  return result
+}
+
+export function forecastSuccessMode(result) {
+  return successModes.get(result)
+}
 
 export async function forecastFailureCode(result) {
   if (result.ok) return undefined
@@ -79,7 +90,7 @@ export function createForecastApi({ readCovers, runModel, clock = () => new Date
       }
       const inputHash = createHash('sha256').update(csv).digest('hex')
       const previous = cache.get(tenant)
-      if (previous?.inputHash === inputHash) return json(200, previous.forecast)
+      if (previous?.inputHash === inputHash) return forecastSuccess(previous.forecast, 'cache_hit')
       if (training) return json(503, { code: 'model_busy' })
       training = true
       try {
@@ -106,7 +117,7 @@ export function createForecastApi({ readCovers, runModel, clock = () => new Date
         cache.delete(tenant)
         cache.set(tenant, { inputHash, forecast: report })
         if (cache.size > 32) cache.delete(cache.keys().next().value)
-        return json(200, report)
+        return forecastSuccess(report, 'fresh_model')
       } catch {
         return json(503, { code: 'model_unavailable' })
       } finally {

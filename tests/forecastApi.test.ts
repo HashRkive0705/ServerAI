@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createHash } from 'node:crypto'
-import { createForecastApi, forecastFailureCode } from '../server/forecastApi.mjs'
+import { createForecastApi, forecastFailureCode, forecastSuccessMode } from '../server/forecastApi.mjs'
 
 const venue = '00000000-0000-0000-0000-000000000001'
 const foreign = '00000000-0000-0000-0000-000000000002'
@@ -63,10 +63,16 @@ test('forecast and CSV use the caller token and always recheck tenant access on 
   const result = await api(request())
   assert.deepEqual(await result.json(), prediction)
   assert.equal(result.headers.get('cache-control'), 'no-store')
-  assert.equal((await api(request())).status, 200)
-  assert.equal((await api(request('/api/forecast', venue, 'revoked'))).status, 403)
+  assert.equal(forecastSuccessMode(result), 'fresh_model')
+  const cached = await api(request())
+  assert.equal(cached.status, 200)
+  assert.equal(forecastSuccessMode(cached), 'cache_hit')
+  const revoked = await api(request('/api/forecast', venue, 'revoked'))
+  assert.equal(revoked.status, 403)
+  assert.equal(forecastSuccessMode(revoked), undefined)
   assert.equal((await api(request('/api/daily-covers', foreign))).status, 403)
   const exported = await api(request('/api/daily-covers'))
+  assert.equal(forecastSuccessMode(exported), undefined)
   assert.match(exported.headers.get('content-type') ?? '', /^text\/csv/)
   assert.match(await exported.text(), /2026-11-26,84\n$/)
   assert.equal(modelCalls, 1)

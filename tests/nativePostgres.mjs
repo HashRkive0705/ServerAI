@@ -578,8 +578,29 @@ try {
   const paymentRole = 'haysa_payment_worker'
   assert.equal(await scalar("SELECT has_table_privilege('authenticated','haysa_private.sandbox_payment_events','SELECT')"),false)
   assert.equal(await scalar("SELECT has_table_privilege('haysa_payment_worker','haysa_private.sandbox_payments','UPDATE')"),false)
-  await admin.query(`INSERT INTO haysa_private.sandbox_payments(restaurant_id,business_reference,provider,merchant_id,provider_payment_id,currency,amount)
-    VALUES ('${id(1)}','booking-fixture','mock','merchant-a','payment-one','INR',9500)`)
+  const registerSignature = 'haysa_private.register_sandbox_payment(text,uuid,text,text,text,text,text,bigint)'
+  assert.equal(await scalar(`SELECT has_function_privilege('authenticated','${registerSignature}','EXECUTE')`),false)
+  assert.equal(await scalar(`SELECT has_function_privilege('haysa_payment_worker','${registerSignature}','EXECUTE')`),false)
+  assert.equal(await scalar("SELECT has_table_privilege('haysa_payment_registrar','haysa_private.sandbox_payments','INSERT')"),false)
+  const register = async (mode, venue, amount) => {
+    await admin.query('BEGIN; SET LOCAL ROLE haysa_payment_registrar')
+    try {
+      const result = await admin.query(
+        "SELECT haysa_private.register_sandbox_payment($1,$2,'booking-fixture','mock','merchant-a','payment-one','INR',$3) AS id",
+        [mode,id(venue),amount]
+      )
+      await admin.query('COMMIT')
+      return result.rows[0].id
+    } catch (error) {
+      await admin.query('ROLLBACK')
+      throw error
+    }
+  }
+  const paymentId = await register('sandbox',1,9500)
+  assert.equal(await register('sandbox',1,9500),paymentId)
+  await assert.rejects(register('sandbox',2,9500),{code:'23505'})
+  await assert.rejects(register('sandbox',1,9501),{code:'23505'})
+  await assert.rejects(register('live',1,9500),{code:'22023'})
   const recordPayment = async (event, hash, state, refund, mode = 'sandbox', merchant = 'merchant-a') => {
     await admin.query('BEGIN')
     try {
@@ -603,6 +624,7 @@ try {
   await assert.rejects(recordPayment('wrong','e','paid',0,'live'),{code:'22023'})
   await assert.rejects(recordPayment('wrong','e','paid',0,'sandbox','merchant-b'),{code:'22023'})
   assert.equal(await recordPayment('remaining','f','paid',9500),'refunded')
+  assert.equal(await register('sandbox',1,9500),paymentId)
   assert.equal(await scalar("SELECT state FROM haysa_private.sandbox_payments WHERE provider_payment_id='payment-one'"),'refunded')
   assert.equal(await scalar('SELECT count(*) FROM haysa_private.sandbox_payment_events'),'4')
   const concurrentEvent = "SELECT haysa_private.record_sandbox_payment_event('sandbox','mock','merchant-a','payment-one','concurrent',repeat('1',64),'INR',9500,'paid',9500) AS state"

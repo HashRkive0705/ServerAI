@@ -8,7 +8,9 @@ BEGIN
 END $$;
 
 CREATE ROLE haysa_payment_worker NOLOGIN;
+CREATE ROLE haysa_payment_registrar NOLOGIN;
 GRANT USAGE ON SCHEMA haysa_private TO haysa_payment_worker;
+GRANT USAGE ON SCHEMA haysa_private TO haysa_payment_registrar;
 
 CREATE TABLE haysa_private.sandbox_payments (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -19,6 +21,7 @@ CREATE TABLE haysa_private.sandbox_payments (
   provider_payment_id text NOT NULL CHECK (length(provider_payment_id) BETWEEN 1 AND 160),
   currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
   amount bigint NOT NULL CHECK (amount BETWEEN 1 AND 9007199254740991),
+  registered_at timestamptz NOT NULL DEFAULT statement_timestamp(),
   refunded_amount bigint NOT NULL DEFAULT 0 CHECK (refunded_amount BETWEEN 0 AND amount),
   state text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','failed','paid','partially_refunded','refunded')),
   CHECK ((state IN ('pending','failed','paid') AND refunded_amount=0)
@@ -43,8 +46,40 @@ ALTER TABLE haysa_private.sandbox_payments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE haysa_private.sandbox_payment_events ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON haysa_private.sandbox_payments,haysa_private.sandbox_payment_events FROM PUBLIC,anon,authenticated,haysa_payment_worker;
 
+CREATE FUNCTION haysa_private.register_sandbox_payment(
+  p_mode text,p_venue uuid,p_reference text,p_provider text,p_merchant text,
+  p_provider_payment text,p_currency text,p_amount bigint
+) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE payment_id uuid;
+BEGIN
+  IF p_mode IS DISTINCT FROM 'sandbox' OR NOT EXISTS (
+    SELECT 1 FROM public.restaurants WHERE id=p_venue AND status='active'
+  ) THEN
+    RAISE EXCEPTION 'Active sandbox venue required' USING ERRCODE='22023';
+  END IF;
+  INSERT INTO haysa_private.sandbox_payments(
+    restaurant_id,business_reference,provider,merchant_id,provider_payment_id,currency,amount
+  ) VALUES(p_venue,p_reference,p_provider,p_merchant,p_provider_payment,p_currency,p_amount)
+  ON CONFLICT (provider,merchant_id,provider_payment_id) DO NOTHING
+  RETURNING id INTO payment_id;
+  IF payment_id IS NULL THEN
+    SELECT id INTO payment_id FROM haysa_private.sandbox_payments
+    WHERE provider=p_provider AND merchant_id=p_merchant AND provider_payment_id=p_provider_payment
+      AND restaurant_id=p_venue AND business_reference=p_reference AND currency=p_currency
+      AND amount=p_amount;
+  END IF;
+  IF payment_id IS NULL THEN
+    RAISE EXCEPTION 'Conflicting sandbox payment binding' USING ERRCODE='23505';
+  END IF;
+  RETURN payment_id;
+END $$;
+REVOKE ALL ON FUNCTION haysa_private.register_sandbox_payment(text,uuid,text,text,text,text,text,bigint)
+  FROM PUBLIC,anon,authenticated,haysa_payment_worker;
+GRANT EXECUTE ON FUNCTION haysa_private.register_sandbox_payment(text,uuid,text,text,text,text,text,bigint)
+  TO haysa_payment_registrar;
+
 -- Only a trusted backend may submit normalized, signature-verified evidence.
--- Payment registration is performed separately by a trusted staging operator.
+-- Payment registration is performed separately by the trusted registrar.
 CREATE FUNCTION haysa_private.record_sandbox_payment_event(
   p_mode text,p_provider text,p_merchant text,p_provider_payment text,p_event text,
   p_hash text,p_currency text,p_amount bigint,p_state text,p_refund bigint

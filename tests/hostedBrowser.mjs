@@ -214,6 +214,10 @@ try {
     await page.getByRole('button', { name: 'Sign in', exact: true }).first().waitFor()
     if (await page.getByLabel('Full name').count() !== 0) throw new Error('Private profile remained after sign-out')
     if (await exportButton.count() !== 0) throw new Error('Private account export remained after sign-out')
+    if (await consentInput.count() !== 0 ||
+        await page.getByText('Synthetic Consent Venue', { exact: false }).count() !== 0) {
+      throw new Error('Private consent controls or venue remained after sign-out')
+    }
     scenarioPassed = true
   } else {
     await page.goto(localApp)
