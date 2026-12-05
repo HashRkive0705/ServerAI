@@ -4,6 +4,7 @@ const ledgerSql = `SELECT haysa_private.record_sandbox_payment_event(
   $1,$2,$3,$4,$5,$6,$7,$8,$9,$10
 ) AS outcome`
 const receiptSql = 'SELECT haysa_private.sandbox_payment_event_receipt($1,$2,$3,$4,$5) AS outcome'
+const queueSql = 'SELECT haysa_private.enqueue_sandbox_payment_event($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) AS outcome'
 const recorded = new Set(['pending', 'failed', 'paid', 'partially_refunded', 'refunded', 'stale_evidence'])
 
 // The process supplies a fixed sandbox adapter and an autocommit, ledger-only connection.
@@ -57,7 +58,18 @@ export function createSandboxPaymentIngestion({ adapter, query }) {
           }
           break
         }
-        if (!retryable.has(error?.code)) break
+        if (!retryable.has(error?.code)) return { acknowledged: false, reason: 'ledger_unavailable' }
+      }
+    }
+    try {
+      const queued = await query(queueSql, params)
+      const outcome = queued.rows[0]?.outcome
+      if (outcome === 'queued') return { acknowledged: true, outcome }
+      if (outcome === 'recorded') return { acknowledged: true, outcome: 'duplicate' }
+      if (outcome === 'rejected') return { acknowledged: false, reason: 'ledger_rejected' }
+    } catch (error) {
+      if (error?.code === '22023' || error?.code === '23505') {
+        return { acknowledged: false, reason: 'ledger_rejected' }
       }
     }
     return { acknowledged: false, reason: 'ledger_unavailable' }

@@ -52,7 +52,7 @@ export function createSandboxPaymentRouter({ routes, query }) {
     }
     if (!body) return response(413, 'body_unavailable')
     const result = await ingest({ body, headers: request.headers })
-    if (result.acknowledged) return response(200, result.outcome)
+    if (result.acknowledged) return response(result.outcome === 'queued' ? 202 : 200, result.outcome)
     if (result.reason === 'ledger_unavailable') return response(503, 'retry_delivery')
     if (result.reason === 'unverified_delivery') return response(401, 'delivery_rejected')
     return response(422, 'delivery_rejected')

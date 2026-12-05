@@ -235,6 +235,9 @@ try {
     await page.getByRole('button', { name: 'Staff Portal' }).click()
     await page.getByLabel('Email', { exact: false }).waitFor()
     await page.getByLabel('Password', { exact: true }).waitFor()
+    if (await page.getByRole('heading', { name: 'Verified reservation visits' }).count() !== 0) {
+      throw new Error('Verified visit workspace is visible before staff authentication')
+    }
   }
 
   if (localOnly) {

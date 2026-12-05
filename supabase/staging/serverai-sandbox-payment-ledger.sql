@@ -108,6 +108,7 @@ BEGIN
   IF p_mode IS DISTINCT FROM 'sandbox' THEN
     RAISE EXCEPTION 'Sandbox evidence required' USING ERRCODE='22023';
   END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended(jsonb_build_array(p_provider,p_merchant,p_event)::text,34711));
   SELECT * INTO payment FROM haysa_private.sandbox_payments
   WHERE provider=p_provider AND merchant_id=p_merchant AND provider_payment_id=p_provider_payment
   FOR UPDATE;
@@ -118,6 +119,12 @@ BEGIN
       OR p_refund<0 OR p_refund>payment.amount OR (p_state<>'paid' AND p_refund<>0) THEN
     RAISE EXCEPTION 'Invalid payment evidence' USING ERRCODE='22023';
   END IF;
+  IF EXISTS (
+    SELECT 1 FROM haysa_private.sandbox_payment_recovery q
+    WHERE q.provider=p_provider AND q.merchant_id=p_merchant AND q.event_id=p_event
+      AND (q.payment_id<>payment.id OR q.body_sha256 IS DISTINCT FROM p_hash
+        OR q.reported_state<>p_state OR q.reported_refund<>p_refund)
+  ) THEN RAISE EXCEPTION 'Conflicting recovery event' USING ERRCODE='23505'; END IF;
   outcome := CASE
     WHEN p_refund<payment.refunded_amount
       OR (payment.state IN ('paid','partially_refunded','refunded') AND p_state<>'paid')
@@ -168,6 +175,109 @@ REVOKE ALL ON FUNCTION haysa_private.sandbox_payment_event_receipt(text,text,tex
   FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION haysa_private.sandbox_payment_event_receipt(text,text,text,text,text)
   TO haysa_payment_worker;
+
+CREATE TABLE haysa_private.sandbox_payment_recovery (
+  provider text NOT NULL,
+  merchant_id text NOT NULL,
+  event_id text NOT NULL CHECK (length(event_id) BETWEEN 1 AND 160),
+  payment_id uuid NOT NULL REFERENCES haysa_private.sandbox_payments(id),
+  body_sha256 text NOT NULL CHECK (body_sha256 ~ '^[0-9a-f]{64}$'),
+  reported_state text NOT NULL CHECK (reported_state IN ('pending','failed','paid')),
+  reported_refund bigint NOT NULL CHECK (reported_refund>=0),
+  queued_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+  next_attempt_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+  attempts int NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 5),
+  state text NOT NULL DEFAULT 'queued' CHECK (state IN ('queued','recorded','rejected','exhausted')),
+  processed_at timestamptz,
+  PRIMARY KEY (provider,merchant_id,event_id)
+);
+CREATE INDEX sandbox_payment_recovery_due ON haysa_private.sandbox_payment_recovery(provider,merchant_id,next_attempt_at,event_id)
+  WHERE state='queued';
+ALTER TABLE haysa_private.sandbox_payment_recovery ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON haysa_private.sandbox_payment_recovery FROM PUBLIC,anon,authenticated,haysa_payment_worker,haysa_payment_registrar;
+
+CREATE FUNCTION haysa_private.enqueue_sandbox_payment_event(
+  p_mode text,p_provider text,p_merchant text,p_provider_payment text,p_event text,
+  p_hash text,p_currency text,p_amount bigint,p_state text,p_refund bigint
+) RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE payment haysa_private.sandbox_payments%ROWTYPE; prior haysa_private.sandbox_payment_recovery%ROWTYPE;
+  recorded haysa_private.sandbox_payment_events%ROWTYPE;
+BEGIN
+  IF p_mode IS DISTINCT FROM 'sandbox' THEN RAISE EXCEPTION 'Sandbox evidence required' USING ERRCODE='22023'; END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended(jsonb_build_array(p_provider,p_merchant,p_event)::text,34711));
+  SELECT * INTO payment FROM haysa_private.sandbox_payments
+  WHERE provider=p_provider AND merchant_id=p_merchant AND provider_payment_id=p_provider_payment
+    AND currency=p_currency AND amount=p_amount;
+  IF NOT FOUND OR p_state IS NULL OR p_state NOT IN ('pending','failed','paid')
+    OR p_refund IS NULL OR p_refund<0 OR p_refund>payment.amount OR (p_state<>'paid' AND p_refund<>0)
+  THEN RAISE EXCEPTION 'Invalid payment evidence' USING ERRCODE='22023'; END IF;
+
+  SELECT * INTO recorded FROM haysa_private.sandbox_payment_events
+  WHERE provider=p_provider AND merchant_id=p_merchant AND event_id=p_event;
+  IF FOUND THEN
+    IF recorded.payment_id<>payment.id OR recorded.body_sha256 IS DISTINCT FROM p_hash
+      OR recorded.reported_state<>p_state OR recorded.reported_refund<>p_refund THEN
+      RAISE EXCEPTION 'Conflicting payment event identity' USING ERRCODE='23505';
+    END IF;
+    RETURN 'recorded';
+  END IF;
+  SELECT * INTO prior FROM haysa_private.sandbox_payment_recovery
+  WHERE provider=p_provider AND merchant_id=p_merchant AND event_id=p_event;
+  IF NOT FOUND THEN
+    INSERT INTO haysa_private.sandbox_payment_recovery(provider,merchant_id,event_id,payment_id,body_sha256,reported_state,reported_refund)
+    VALUES(p_provider,p_merchant,p_event,payment.id,p_hash,p_state,p_refund);
+    RETURN 'queued';
+  END IF;
+  IF prior.payment_id<>payment.id OR prior.body_sha256 IS DISTINCT FROM p_hash
+    OR prior.reported_state<>p_state OR prior.reported_refund<>p_refund THEN
+    RAISE EXCEPTION 'Conflicting recovery event' USING ERRCODE='23505';
+  END IF;
+  RETURN prior.state;
+END $$;
+
+-- Invoked explicitly by a trusted sandbox process. No scheduler or adapter
+-- calls are installed here. Ledger write and queue entry update are atomic.
+CREATE FUNCTION haysa_private.recover_sandbox_payment_events(p_provider text,p_merchant text,p_limit int)
+RETURNS int LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE delivery record; next_state text; processed int:=0;
+BEGIN
+  IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 20 THEN
+    RAISE EXCEPTION 'Recovery limit must be 1 through 20' USING ERRCODE='22023';
+  END IF;
+  FOR delivery IN
+    SELECT q.*,p.provider_payment_id,p.currency,p.amount
+    FROM haysa_private.sandbox_payment_recovery q
+    JOIN haysa_private.sandbox_payments p ON p.id=q.payment_id
+    WHERE q.provider=p_provider AND q.merchant_id=p_merchant
+      AND q.state='queued' AND q.next_attempt_at<=statement_timestamp()
+    ORDER BY q.next_attempt_at,q.event_id LIMIT p_limit FOR UPDATE OF q SKIP LOCKED
+  LOOP
+    BEGIN
+      PERFORM haysa_private.record_sandbox_payment_event('sandbox',delivery.provider,delivery.merchant_id,
+        delivery.provider_payment_id,delivery.event_id,delivery.body_sha256,delivery.currency,
+        delivery.amount,delivery.reported_state,delivery.reported_refund);
+      next_state:='recorded';
+    EXCEPTION
+      WHEN invalid_parameter_value OR unique_violation THEN next_state:='rejected';
+      WHEN lock_not_available OR deadlock_detected OR serialization_failure THEN
+        next_state:=CASE WHEN delivery.attempts>=4 THEN 'exhausted' ELSE 'queued' END;
+    END;
+    UPDATE haysa_private.sandbox_payment_recovery q
+    SET state=next_state, attempts=q.attempts+1,
+      next_attempt_at=statement_timestamp()+make_interval(secs=>30*(1<<q.attempts)),
+      processed_at=CASE WHEN next_state<>'queued' THEN statement_timestamp() END
+    WHERE q.provider=delivery.provider AND q.merchant_id=delivery.merchant_id AND q.event_id=delivery.event_id;
+    processed:=processed+1;
+  END LOOP;
+  RETURN processed;
+END $$;
+
+REVOKE ALL ON FUNCTION
+  haysa_private.enqueue_sandbox_payment_event(text,text,text,text,text,text,text,bigint,text,bigint),
+  haysa_private.recover_sandbox_payment_events(text,text,int) FROM PUBLIC,anon,authenticated,haysa_payment_registrar;
+GRANT EXECUTE ON FUNCTION
+  haysa_private.enqueue_sandbox_payment_event(text,text,text,text,text,text,text,bigint,text,bigint),
+  haysa_private.recover_sandbox_payment_events(text,text,int) TO haysa_payment_worker;
 
 CREATE FUNCTION public.serverai_sandbox_payment_totals(p_venue uuid,p_currency text)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$

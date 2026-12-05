@@ -59,6 +59,10 @@ bindings to those roles.
 
 ## Acceptance
 
+Run [the read-only catalog check](../tests/hostedCandidateCatalog.sql)
+after both migrations are recorded. It checks the target marker,
+expected migrations, RPC grants, row security and NOLOGIN payment roles.
+
 - A manager can see their venue's pending, approved and expired request
   status. A foreign manager, customer and anonymous caller cannot read
   manager status. Verify customer discovery, decline, approval and

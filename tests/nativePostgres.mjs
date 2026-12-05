@@ -644,7 +644,7 @@ try {
   await competitor.query('BEGIN; SET LOCAL ROLE haysa_payment_worker')
   assert.equal((await holder.query(concurrentEvent)).rows[0].state,'refunded')
   const delivery = competitor.query(concurrentEvent)
-  await waitForCompetitor('transactionid')
+  await waitForCompetitor('advisory')
   await holder.query('COMMIT')
   assert.equal((await delivery).rows[0].state,'duplicate')
   await competitor.query('COMMIT')
@@ -655,9 +655,13 @@ try {
   const timestamp = '1780000000'
   const adapter = createMockPaymentAdapter({ merchantId: 'merchant-a', secret, clock: () => Number(timestamp) * 1000 })
   let loseAcknowledgment = true
+  let blockQueuedDelivery = true
   const routePayment = createSandboxPaymentRouter({
     routes: [{ route:'merchant-a', adapter }],
     query: async (sql, params) => {
+      if (blockQueuedDelivery && params[4] === 'recovery-fixture' && sql.includes('record_sandbox_payment_event')) {
+        throw Object.assign(new Error('Synthetic retry exhaustion'), { code:'40001' })
+      }
       const result = await holder.query(sql, params)
       if (loseAcknowledgment) {
         loseAcknowledgment = false
@@ -697,6 +701,43 @@ try {
     const recovered = await routePayment(deliveryRequest(signature))
     assert.equal(recovered.status,200)
     assert.deepEqual(await recovered.json(),{ code:'duplicate' })
+    const queuedBody = Buffer.from(JSON.stringify({ ...JSON.parse(body), eventId:'recovery-fixture', status:'pending' }))
+    const sign = bytes => createHmac('sha256',secret).update(timestamp+'.').update(bytes).digest('hex')
+    for (let attempt=0; attempt<2; attempt++) {
+      const accepted = await routePayment(deliveryRequest(sign(queuedBody),'merchant-a',queuedBody))
+      assert.equal(accepted.status,202)
+      assert.deepEqual(await accepted.json(),{code:'queued'})
+    }
+    assert.equal(await scalar("SELECT count(*) FROM haysa_private.sandbox_payment_recovery WHERE event_id='recovery-fixture'"),'1')
+    const differentBody = Buffer.concat([queuedBody,Buffer.from(' ')])
+    blockQueuedDelivery = false
+    assert.equal((await routePayment(deliveryRequest(sign(differentBody),'merchant-a',differentBody))).status,422)
+    const recovery = merchant => `SELECT haysa_private.recover_sandbox_payment_events('mock','${merchant}',10) AS count`
+    assert.equal((await holder.query(recovery('merchant-b'))).rows[0].count,0)
+    await holder.query('BEGIN')
+    assert.equal((await holder.query(recovery('merchant-a'))).rows[0].count,1)
+    await holder.query('ROLLBACK')
+    assert.equal(await scalar("SELECT count(*) FROM haysa_private.sandbox_payment_events WHERE event_id='recovery-fixture'"),'0')
+    assert.equal((await holder.query(recovery('merchant-a'))).rows[0].count,1)
+    assert.equal((await holder.query(recovery('merchant-a'))).rows[0].count,0)
+    assert.equal(await scalar("SELECT result FROM haysa_private.sandbox_payment_events WHERE event_id='recovery-fixture'"),'stale_evidence')
+    assert.equal(await scalar("SELECT state FROM haysa_private.sandbox_payment_recovery WHERE event_id='recovery-fixture'"),'recorded')
+    assert.equal(await scalar("SELECT has_function_privilege('authenticated','haysa_private.recover_sandbox_payment_events(text,text,int)','EXECUTE')"),false)
+    const lockQueue = "SELECT haysa_private.enqueue_sandbox_payment_event('sandbox','mock','merchant-a','payment-signed','recovery-lock',repeat('a',64),'INR',9500,'pending',0)"
+    await holder.query(lockQueue)
+    await admin.query("BEGIN; SELECT id FROM haysa_private.sandbox_payments WHERE provider_payment_id='payment-signed' FOR UPDATE")
+    try {
+      await holder.query("BEGIN; SET LOCAL lock_timeout='100ms'")
+      assert.equal((await holder.query(recovery('merchant-a'))).rows[0].count,1)
+      await holder.query('COMMIT')
+    } finally {
+      await admin.query('ROLLBACK')
+    }
+    assert.equal(await scalar("SELECT state='queued' AND attempts=1 AND next_attempt_at>now() FROM haysa_private.sandbox_payment_recovery WHERE event_id='recovery-lock'"),true)
+    assert.equal((await holder.query(recovery('merchant-a'))).rows[0].count,0)
+    await admin.query("UPDATE haysa_private.sandbox_payment_recovery SET next_attempt_at=now() WHERE event_id='recovery-lock'")
+    assert.equal((await holder.query(recovery('merchant-a'))).rows[0].count,1)
+    assert.equal(await scalar("SELECT state='recorded' AND attempts=2 FROM haysa_private.sandbox_payment_recovery WHERE event_id='recovery-lock'"),true)
   } finally {
     await holder.query('RESET ROLE')
   }
@@ -714,6 +755,11 @@ try {
     { code:'23514' })
   await assert.rejects(withActor(22,sandboxTotals), /Venue manager required/)
   await assert.rejects(withActor(55,sandboxTotals), /Venue manager required/)
+  await admin.query(`INSERT INTO supabase_migrations.schema_migrations(version,name)
+    VALUES ('guest-sharing-fixture','haysa_guest_sharing_status'),('sandbox-ledger-fixture','haysa_sandbox_payment_ledger')`)
+  const catalogSql = (await read('./hostedCandidateCatalog.sql'))
+    .replace("current_database()<>'postgres'", "current_database()<>'haysa_native_test'")
+  await admin.query(catalogSql)
   await admin.query(await read('../supabase/staging/serverai-loyalty-vouchers.sql'))
   await admin.query(`
     UPDATE haysa_private.loyalty_policy SET enabled=true WHERE singleton;
