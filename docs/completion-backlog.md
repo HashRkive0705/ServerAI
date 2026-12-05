@@ -22,19 +22,34 @@ Random Forest forecasting pipeline under `ml/`.
 | Critical | Cross-app acceptance, release and pilot | Shared | Synthetic mobile Portal profile recovery and sign-out passed. Hosted Auth requests have bounded deadlines and reject redirects | 87 | Two tenants, two customers, monitoring, rollback, privacy and pilot checks |
 | Medium | Staff lifecycle and payroll | ServerAI | Owners and managers can configure the attendance time zone, export historical date ranges and close overnight shifts against their start date | 34 | Browser validation, legacy staff transition, concurrent shift starts, reporting corrections and approved payroll rules |
 | Medium | Procurement and recipe consumption | ServerAI | Hosted recipe deduction, shortfall protection, retries, reversal, tenant isolation, reconciliation and CSV passed. Synthetic fixtures removed | 0 | Preserve staged evidence and reconcile legacy orders under the venue stock work |
-| Medium | Payments and refunds | Shared | Verified mock deliveries have a durable recovery queue with merchant-scoped claims and atomic ledger replay | 15 | Approve provider adapter, sandbox credentials, refund and reservation deposit rules. Verify isolated provider recovery and operational ownership |
+| Medium | Payments and refunds | Shared | Candidate sandbox merchant reporting shows due, waiting and terminal deliveries alongside totals. Explicit recovery is bound to a configured sandbox merchant | 13 | Approve provider adapter, sandbox credentials, refund and reservation deposit rules. Verify isolated provider recovery, operational ownership and alert delivery |
 | Medium | Messaging, loyalty and reviews | Shared | Manager drafts, owner approvals, opt-in unused voucher refunds and venue reconciliation passed hosted SQL acceptance | 54 | Approve live commercial policies, resolve used or expired voucher exceptions, complete browser acceptance, and verify delivery and moderation |
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |
 | Medium | Reporting and machine learning data | Shared | The Portal discloses exactly which session data the JSON download includes. Guest Relations distinguishes directory profiles from verified customer metrics | 46 | Verify hosted exports and reconcile payment-date and consumption reporting |
-| Medium | Forecasting and model serving | Shared | Server telemetry distinguishes fresh forecasts from authorized cache hits. Public YAZ results and serving policy are unchanged | 46 | Evaluate authorized venue histories. Configure alerts, drift thresholds and order-level evaluation |
+| Medium | Forecasting and model serving | Shared | Offline covers evaluation accepts a verified chronological cutoff and records the input and used observation range | 45 | Evaluate authorized venue histories. Configure alerts, drift thresholds and order-level evaluation |
 | Medium | Recommendations, segmentation and anomalies | Shared | Manager request rediscovery and Portal expiry are locally verified. Read-only post-install catalog checks cover consent and sandbox role grants | 24 | Rehearse and install the manager status migration through an approved staging operator. Verify both interfaces with isolated hosted accounts. Approve disclosure scope and verify attributable records before displaying balances or spend |
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **465 hours** across both apps
+Estimated remaining engineering effort is **462 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
+
+Sandbox merchant reconciliation reports exact captured, refunded and net
+minor units by authorized venue, provider, merchant and currency. It
+separates due, deferred, rejected and exhausted deliveries and flags
+terminal items for review. Pending payments are counted without assuming
+a lateness threshold. Native checks use two venues sharing a merchant
+and multiple currencies. The explicit recovery runner pins a trusted
+sandbox configuration and enforces batch limits. There is no scheduled
+worker, notification delivery, or live provider connection.
+
+Offline covers validation can end on an explicit observed date. A
+synthetic check changed observations after the cutoff and verified the
+metrics stayed identical while the input fingerprint changed. The
+serving policy and 588 public YAZ item-day comparisons are unchanged.
+Real venue validation still requires authorized, attributable histories.
 
 The sandbox adapter returns a queued acknowledgment only after a
 verified delivery is durably recorded in the recovery queue. The queue

@@ -4,12 +4,25 @@ import { reconcileSandboxPayment } from '../server/paymentReconciliation.mjs'
 import { createHmac, randomBytes } from 'node:crypto'
 import { createMockPaymentAdapter, verifyMockPaymentWebhook } from '../server/mockPaymentWebhook.mjs'
 import { createSandboxPaymentIngestion } from '../server/sandboxPaymentIngestion.mjs'
+import { createSandboxPaymentRecovery } from '../server/sandboxPaymentRecovery.mjs'
 
 const settled = {
   mode: 'sandbox', provider: 'test-adapter', merchantId: 'merchant-a',
   providerPaymentId: 'payment-01', currency: 'INR',
   status: 'paid', amount: 9500, refundedAmount: 0
 }
+
+test('recovery binds an approved sandbox merchant and rejects unbounded inputs or results', async () => {
+  const adapter = { mode: 'sandbox', provider: 'mock', merchantId: 'merchant-a' }
+  const query = async (_sql: string, params: unknown[]) => {
+    assert.deepEqual(params, ['mock', 'merchant-a', 3])
+    return { rows: [{ processed: 4 }] }
+  }
+  assert.throws(() => createSandboxPaymentRecovery({ adapter: { ...adapter, mode: 'live' }, query }))
+  assert.throws(() => createSandboxPaymentRecovery({ adapter, limit: 21, query }))
+  const recover = createSandboxPaymentRecovery({ adapter, limit: 3, query })
+  assert.deepEqual(await recover(), { state: 'unavailable' })
+})
 
 test('mock webhook verifies exact bytes, freshness and sandbox mode', () => {
   const secret = randomBytes(32)

@@ -5,6 +5,7 @@ import { Client } from 'pg'
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { createMockPaymentAdapter } from '../server/mockPaymentWebhook.mjs'
 import { createSandboxPaymentRouter } from '../server/sandboxPaymentRouter.mjs'
+import { createSandboxPaymentRecovery } from '../server/sandboxPaymentRecovery.mjs'
 
 const port = Number(process.env.HAYSA_NATIVE_PG_PORT ?? '55432')
 assert.ok(Number.isInteger(port) && port > 0 && port <= 65535, 'Invalid local PostgreSQL port')
@@ -736,14 +737,15 @@ try {
     assert.equal(await scalar("SELECT state='queued' AND attempts=1 AND next_attempt_at>now() FROM haysa_private.sandbox_payment_recovery WHERE event_id='recovery-lock'"),true)
     assert.equal((await holder.query(recovery('merchant-a'))).rows[0].count,0)
     await admin.query("UPDATE haysa_private.sandbox_payment_recovery SET next_attempt_at=now() WHERE event_id='recovery-lock'")
-    assert.equal((await holder.query(recovery('merchant-a'))).rows[0].count,1)
+    const runRecovery = createSandboxPaymentRecovery({ adapter, query:holder.query.bind(holder) })
+    assert.deepEqual(await runRecovery(),{ state:'completed', processed:1 })
     assert.equal(await scalar("SELECT state='recorded' AND attempts=2 FROM haysa_private.sandbox_payment_recovery WHERE event_id='recovery-lock'"),true)
   } finally {
     await holder.query('RESET ROLE')
   }
   assert.equal(await scalar("SELECT count(*) FROM haysa_private.sandbox_payment_events WHERE event_id='signed'"),'1')
   await admin.query(`INSERT INTO haysa_private.sandbox_payments(restaurant_id,business_reference,provider,merchant_id,provider_payment_id,currency,amount,state)
-    VALUES ('${id(2)}','foreign-fixture','mock','merchant-b','payment-foreign','INR',17500,'paid'),
+    VALUES ('${id(2)}','foreign-fixture','mock','merchant-a','payment-foreign','INR',17500,'paid'),
       ('${id(1)}','usd-fixture','mock','merchant-a','payment-usd','USD',2000,'paid'),
       ('${id(1)}','pending-fixture','mock','merchant-a','payment-pending','INR',3000,'pending')`)
   const sandboxTotals = `SELECT public.serverai_sandbox_payment_totals('${id(1)}','INR') AS totals`
@@ -755,6 +757,27 @@ try {
     { code:'23514' })
   await assert.rejects(withActor(22,sandboxTotals), /Venue manager required/)
   await assert.rejects(withActor(55,sandboxTotals), /Venue manager required/)
+  await admin.query(`INSERT INTO haysa_private.sandbox_payment_recovery
+    (provider,merchant_id,event_id,payment_id,body_sha256,reported_state,reported_refund,next_attempt_at,state)
+    SELECT p.provider,p.merchant_id,x.event,p.id,repeat('a',64),'pending',0,now()+x.delay,x.state
+    FROM (VALUES
+      ('payment-pending','report-due',interval '-1 minute','queued'),
+      ('payment-pending','report-waiting',interval '1 hour','queued'),
+      ('payment-signed','report-rejected',interval '-1 minute','rejected'),
+      ('payment-signed','report-exhausted',interval '-1 minute','exhausted'),
+      ('payment-usd','ignore-currency',interval '-1 minute','exhausted'),
+      ('payment-foreign','ignore-venue',interval '-1 minute','exhausted')) x(payment,event,delay,state)
+    JOIN haysa_private.sandbox_payments p ON p.provider_payment_id=x.payment`)
+  const reconcileMerchant = `SELECT public.serverai_sandbox_merchant_reconciliation('${id(1)}','mock','merchant-a','INR') AS report`
+  const reconciliation = (await withActor(21,reconcileMerchant)).rows[0].report
+  assert.ok(reconciliation.oldest_queued_at)
+  delete reconciliation.oldest_queued_at
+  assert.deepEqual(reconciliation,{
+    currency:'INR',pending_payments:1,captured_minor:'19000',refunded_minor:'9500',net_captured_minor:'9500',
+    due_deliveries:1,waiting_deliveries:1,rejected_deliveries:1,exhausted_deliveries:1,attention_required:true
+  })
+  await assert.rejects(withActor(22,reconcileMerchant), /Venue manager required/)
+  await assert.rejects(withActor(11,reconcileMerchant), /Venue manager required/)
   await admin.query(`INSERT INTO supabase_migrations.schema_migrations(version,name)
     VALUES ('guest-sharing-fixture','haysa_guest_sharing_status'),('sandbox-ledger-fixture','haysa_sandbox_payment_ledger')`)
   const catalogSql = (await read('./hostedCandidateCatalog.sql'))

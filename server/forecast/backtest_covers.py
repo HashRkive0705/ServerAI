@@ -2,6 +2,7 @@
 
 import argparse
 from collections import Counter
+from datetime import date
 import hashlib
 import io
 import json
@@ -76,14 +77,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
     parser.add_argument("--days", type=int, default=14)
+    parser.add_argument("--through", type=date.fromisoformat, help="End the holdout on this verified observation date")
     parser.add_argument("--source", choices=["observed", "synthetic"], help="Identify the supplied evaluation series")
     args = parser.parse_args()
     try:
         snapshot = args.input.read_bytes()
-        report = evaluate(parse_series(io.StringIO(snapshot.decode("utf-8-sig"), newline="")), args.days)
+        rows = parse_series(io.StringIO(snapshot.decode("utf-8-sig"), newline=""))
+        if args.through is not None:
+            rows = [row for row in rows if row[0] <= args.through]
+            if not rows or rows[-1][0] != args.through:
+                raise ValueError("Evaluation end date is outside the observed series")
+        report = evaluate(rows, args.days)
         report["reproducibility"] = {
             "input_sha256": hashlib.sha256(snapshot).hexdigest(),
             "declared_source": args.source or "unspecified",
+            "observations_through": rows[-1][0].isoformat(),
+            "observations_used": len(rows),
             "scikit_learn_version": sklearn_version,
             "artifact_version": ARTIFACT_VERSION,
             "lag_days": list(LAGS),

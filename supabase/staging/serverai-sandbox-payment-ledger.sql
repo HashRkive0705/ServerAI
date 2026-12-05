@@ -305,4 +305,46 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.serverai_sandbox_payment_totals(uuid,text) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.serverai_sandbox_payment_totals(uuid,text) TO authenticated;
+
+CREATE FUNCTION public.serverai_sandbox_merchant_reconciliation(
+  p_venue uuid,p_provider text,p_merchant text,p_currency text
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+  IF NOT haysa_private.is_manager(p_venue) THEN
+    RAISE EXCEPTION 'Venue manager required' USING ERRCODE='42501';
+  END IF;
+  IF p_currency IS NULL OR p_currency !~ '^[A-Z]{3}$'
+    OR coalesce(length(p_provider),0) NOT BETWEEN 1 AND 64
+    OR coalesce(length(p_merchant),0) NOT BETWEEN 1 AND 160 THEN
+    RAISE EXCEPTION 'Merchant and currency required' USING ERRCODE='22023';
+  END IF;
+  RETURN (
+    WITH scoped AS (
+      SELECT id,state,amount,refunded_amount FROM haysa_private.sandbox_payments
+      WHERE restaurant_id=p_venue AND provider=p_provider AND merchant_id=p_merchant AND currency=p_currency
+    ), amounts AS (
+      SELECT count(*) FILTER (WHERE state='pending') AS pending_payments,
+        coalesce(sum(amount) FILTER (WHERE state IN ('paid','partially_refunded','refunded')),0) AS captured,
+        coalesce(sum(refunded_amount),0) AS refunded
+      FROM scoped
+    ), recovery AS (
+      SELECT count(*) FILTER (WHERE q.state='queued' AND q.next_attempt_at<=statement_timestamp()) AS due,
+        count(*) FILTER (WHERE q.state='queued' AND q.next_attempt_at>statement_timestamp()) AS waiting,
+        count(*) FILTER (WHERE q.state='rejected') AS rejected,
+        count(*) FILTER (WHERE q.state='exhausted') AS exhausted,
+        min(q.queued_at) FILTER (WHERE q.state='queued') AS oldest_queued_at
+      FROM haysa_private.sandbox_payment_recovery q JOIN scoped p ON p.id=q.payment_id
+      WHERE q.provider=p_provider AND q.merchant_id=p_merchant
+    )
+    SELECT jsonb_build_object(
+      'currency',p_currency,'pending_payments',a.pending_payments,
+      'captured_minor',a.captured::text,'refunded_minor',a.refunded::text,'net_captured_minor',(a.captured-a.refunded)::text,
+      'due_deliveries',r.due,'waiting_deliveries',r.waiting,'rejected_deliveries',r.rejected,
+      'exhausted_deliveries',r.exhausted,'oldest_queued_at',r.oldest_queued_at,
+      'attention_required',r.rejected+r.exhausted>0
+    ) FROM amounts a CROSS JOIN recovery r
+  );
+END $$;
+REVOKE ALL ON FUNCTION public.serverai_sandbox_merchant_reconciliation(uuid,text,text,text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.serverai_sandbox_merchant_reconciliation(uuid,text,text,text) TO authenticated;
 COMMIT;
