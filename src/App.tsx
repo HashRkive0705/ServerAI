@@ -60,6 +60,8 @@ export default function App() {
   return <RestaurantWorkspace key={JSON.stringify([user?.id, restaurantId, profile?.role])} />
 }
 
+type PersistedReservation = Reservation & { version: number }
+
 function RestaurantWorkspace() {
   const { user, profile, loading, signOut, reloadProfile } = useAuth()
   const staffRole = staffWorkspaceRole(profile, user?.id)
@@ -69,6 +71,7 @@ function RestaurantWorkspace() {
   const [attendanceTimeZone, setAttendanceTimeZone] = useState<string | null>(null)
   const kitchenOnly = staffRole === 'kitchen'
   const refreshOrders = useRef<(() => Promise<void>) | null>(null)
+  const refreshReservations = useRef<(() => Promise<void>) | null>(null)
 
   const [activePortal, setActivePortal] =
     useState<PortalType>(null)
@@ -88,7 +91,7 @@ function RestaurantWorkspace() {
     useState<Order[]>([])
 
   const [reservations, setReservations] =
-    useState<Reservation[]>([])
+    useState<PersistedReservation[]>([])
 
   const [inventory, setInventory] =
     useState<InventoryItem[]>([])
@@ -465,6 +468,7 @@ useEffect(() => {
           party_size,
           table_no,
           status,
+          version,
           phone,
           notes
         `)
@@ -483,10 +487,11 @@ useEffect(() => {
         return
       }
 
-      const loadedReservations: Reservation[] =
+      const loadedReservations: PersistedReservation[] =
         (data ?? []).map(
           reservation => ({
             id: reservation.id,
+            version: reservation.version,
             guestName:
               reservation.guest_name ??
               'Guest',
@@ -514,8 +519,13 @@ useEffect(() => {
       )
     }
 
-    return watchRestaurantRows(supabase, 'reservations', restaurantId, loadReservations)
-  }, [restaurantId])
+    const stop = watchRestaurantRows(supabase, 'reservations', restaurantId, loadReservations)
+    refreshReservations.current = stop.refresh
+    return () => {
+      stop()
+      refreshReservations.current = null
+    }
+  }, [restaurantId, floorAccess])
 
   // -------------------------
   // LOAD GUESTS
@@ -977,13 +987,16 @@ useEffect(() => {
     const { data, error } = await supabase.from('reservations')
       .update({ status })
       .eq('restaurant_id', restaurantId).eq('id', id).eq('status', current.status)
-      .select('status').maybeSingle()
+      .eq('version', current.version)
+      .select('status, version').maybeSingle()
 
     if (error || !data) {
-      alert('The reservation changed or could not be saved. Refresh and try again.')
+      void refreshReservations.current?.()
+      alert('The reservation changed or could not be saved. Check the latest details before retrying.')
       return
     }
-    setReservations(rows => rows.map(row => row.id === id ? { ...row, status: data.status } : row))
+    setReservations(rows => rows.map(row => row.id === id && row.version <= data.version
+      ? { ...row, status: data.status, version: data.version } : row))
   }
 
   const handleAddReservation =
@@ -1044,9 +1057,10 @@ useEffect(() => {
       }
 
       const newReservation:
-        Reservation = {
+        PersistedReservation = {
         ...reservation,
-        id: data.id
+        id: data.id,
+        version: data.version
       }
 
       setReservations(prev => [

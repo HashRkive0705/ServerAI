@@ -1081,6 +1081,34 @@ try {
   const lifecycleReport = `SELECT public.serverai_sandbox_merchant_reconciliation('${id(197)}','mock','lifecycle-merchant','INR') AS totals`
   assert.equal((await withActor(196,lifecycleReport)).rows[0].totals.net_captured_minor,'19000')
   await assert.rejects(withActor(22,lifecycleReport),/Venue manager required/)
+  const editable = (await withActor(11,`SELECT public.customer_portal_create_reservation(
+    '${id(201)}','${id(197)}',
+    to_char(date_trunc('day',now() AT TIME ZONE 'UTC')+interval '8 days 13 hours 30 minutes','YYYY-MM-DD"T"HH24:MI:SS"Z"'),2
+  ) AS booking`)).rows[0].booking
+  const staleSeat = `UPDATE public.reservations SET status='Seated' WHERE restaurant_id='${id(197)}'
+    AND id='${editable.id}' AND status='Expected' AND version=${editable.version} RETURNING id`
+  await holder.query(`BEGIN; ${actor(11)}`)
+  const edited = (await holder.query('SELECT public.customer_portal_update_reservation($1,p_party_size=>3,p_version=>$2) AS booking',
+    [editable.id,editable.version])).rows[0].booking
+  await competitor.query(`BEGIN; ${actor(198)}`)
+  const staleSeating = competitor.query(staleSeat).then(result => ({result}), error => ({error}))
+  await waitForCompetitor('transactionid')
+  await holder.query('COMMIT')
+  const seatingAfterEdit = await staleSeating
+  if (seatingAfterEdit.error) throw seatingAfterEdit.error
+  assert.equal(seatingAfterEdit.result.rowCount,0)
+  await competitor.query('COMMIT')
+  assert.equal(edited.version,editable.version+1)
+  const cancelEditable = `SELECT public.customer_portal_cancel_reservation('${editable.id}',${edited.version}) AS booking`
+  await assert.rejects(withActor(12,cancelEditable),{code:'42501'})
+  assert.equal((await withActor(22,`SELECT id FROM public.reservations WHERE id='${editable.id}'`)).rowCount,0)
+  assert.equal((await withActor(11,cancelEditable)).rows[0].booking.status,'Cancelled')
+  assert.equal((await withActor(198,`SELECT status FROM public.reservations WHERE id='${editable.id}'`)).rows[0].status,'Cancelled')
+  const rebookedSlot = (await withActor(12,`SELECT public.customer_portal_create_reservation(
+    '${id(202)}','${id(197)}','${editable.time}',3) AS booking`)).rows[0].booking
+  assert.equal(rebookedSlot.table_no,editable.table_no)
+  assert.equal((await withActor(11,`SELECT public.customer_portal_reservations() AS bookings`)).rows[0].bookings
+    .some(row=>row.id===rebookedSlot.id),false)
   console.log('Native cross-app reservation, venue POS, kitchen, recipe reversal, consent, loyalty and sandbox ledger passed')
   console.log('Native PostgreSQL owner branches, staff lifecycle, and tenant isolation passed')
   console.log('Native PostgreSQL booking, seating, receipts, counts and recipe consumption races passed')

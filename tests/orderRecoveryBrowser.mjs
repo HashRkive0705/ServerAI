@@ -30,6 +30,11 @@ try {
   const writes = []
   const fixtureErrors = []
   let membershipActive = true
+  const reservation = {
+    id: 'synthetic-reservation', restaurant_id: venue, guest_name: 'Synthetic reservation guest',
+    time: '17:00', table_no: 'A1', party_size: 2, status: 'Expected', version: 1
+  }
+  const reservationVersions = []
   await context.route('**/*', async route => {
     const request = route.request()
     const url = new URL(request.url())
@@ -53,6 +58,20 @@ try {
       return reply([])
     }
     if (url.pathname === '/rest/v1/rpc/serverai_venue_invitation') return reply(null)
+    if (url.pathname === '/rest/v1/reservations') {
+      if (url.searchParams.get('restaurant_id') !== 'eq.' + venue) {
+        fixtureErrors.push('Reservation request omitted the authorized venue filter')
+        return reply([], 403)
+      }
+      if (request.method() === 'GET') return reply([reservation])
+      if (!reservationVersions.length) Object.assign(reservation, { table_no: 'Garden 2', party_size: 4, version: 2 })
+      const version = url.searchParams.get('version')
+      reservationVersions.push(version)
+      if (url.searchParams.get('status') !== 'eq.Expected' || version !== 'eq.' + reservation.version) return reply([])
+      reservation.status = request.postDataJSON().status
+      reservation.version++
+      return reply([{ status: reservation.status, version: reservation.version }])
+    }
     if (url.pathname !== '/rest/v1/orders') {
       if (request.method() === 'GET') return reply([])
       fixtureErrors.push(`Unexpected ${request.method()} ${url.pathname}`)
@@ -122,12 +141,22 @@ try {
   assert.equal(await serve.count(), 0)
   assert.deepEqual(writes.filter(write => write.status).map(write => write.status), ['Ready', 'Served'])
   assert.equal(dialogs.length, 2)
+  await page.getByRole('button', { name: 'Reservations', exact: true }).click()
+  const booking = page.getByRole('row').filter({ hasText: 'Synthetic reservation guest' })
+  const seat = booking.getByRole('button', { name: 'SEAT', exact: true })
+  await seat.click()
+  await booking.getByText('Garden 2', { exact: true }).waitFor()
+  assert.equal(reservation.status, 'Expected')
+  assert.match(dialogs[2], /Check the latest details/)
+  await seat.click()
+  await booking.getByText('Seated', { exact: true }).waitFor()
+  assert.deepEqual(reservationVersions, ['eq.1', 'eq.2'])
   membershipActive = false
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await page.getByRole('heading', { name: 'Restaurant access unavailable' }).waitFor()
   assert.equal(await page.getByText('Synthetic diner', { exact: true }).count(), 0)
   assert.deepEqual(fixtureErrors, [])
-  console.log('Headless ServerAI passed kitchen conflicts, lost order responses and workspace removal after membership loss.')
+  console.log('Headless ServerAI passed order recovery, reservation edit conflicts and membership removal.')
 } finally {
   try {
     await browser?.close()
