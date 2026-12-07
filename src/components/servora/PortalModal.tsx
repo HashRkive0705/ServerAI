@@ -88,7 +88,7 @@ export function PortalModal({
 
           <div>
             <span className="text-[10px] uppercase tracking-[0.2em] text-[#D8D3C8]/80">
-              SERVORA ACCESS
+              HAYSA ACCESS
             </span>
 
             <h3 className="text-xl font-serif">

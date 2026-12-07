@@ -951,6 +951,98 @@ try {
   assert.equal(closedAlert.investigation_state,'resolved')
   assert.equal(JSON.stringify(closedAlert).includes('Private review note'),false)
   await assert.rejects(withActor(22,inbox),/manager membership/)
+
+  // Compose a single synthetic restaurant lifecycle after all candidates are installed.
+  await admin.query(`
+    INSERT INTO public.restaurants(id,name,attendance_timezone) VALUES('${id(197)}','Lifecycle venue','UTC');
+    INSERT INTO haysa_private.booking_policy(restaurant_id,enabled,opens_at,closes_at)
+      VALUES('${id(197)}',true,'12:00','23:30');
+    INSERT INTO public.tables(id,restaurant_id,capacity,table_number)
+      VALUES('lifecycle-table','${id(197)}',4,'1');
+    INSERT INTO auth.users(id,email,email_confirmed_at) VALUES
+      ('${id(195)}','lifecycle-kitchen@example.invalid',now()),
+      ('${id(196)}','lifecycle-manager@example.invalid',now()),
+      ('${id(198)}','lifecycle-staff@example.invalid',now());
+    SELECT haysa_private.enroll_staff('${id(195)}','${id(197)}','kitchen');
+    SELECT haysa_private.enroll_staff('${id(196)}','${id(197)}','manager');
+    SELECT haysa_private.enroll_staff('${id(198)}','${id(197)}','staff');
+    INSERT INTO public.guests(id,restaurant_id,name) VALUES('lifecycle-guest','${id(197)}','Synthetic diner');
+    INSERT INTO public.menu_items(id,restaurant_id,name,price) VALUES('lifecycle-menu','${id(197)}','Lifecycle soup',95);
+    INSERT INTO public.inventory_items(id,restaurant_id,name,current_stock,min_stock,status)
+      VALUES('lifecycle-stock','${id(197)}','Lifecycle ingredient',5,1,'In Stock');
+    INSERT INTO public.recipes(id,restaurant_id,name,menu_item_id)
+      VALUES('lifecycle-recipe','${id(197)}','Lifecycle recipe','lifecycle-menu');
+    INSERT INTO public.recipe_ingredients(id,restaurant_id,name,recipe_id,inventory_item_id,quantity,unit)
+      VALUES('lifecycle-line','${id(197)}','Lifecycle ingredient','lifecycle-recipe','lifecycle-stock',0.5,'kg');
+  `)
+  const entry = (await withActor(11,`SELECT public.customer_portal_create_reservation(
+    '${id(199)}','${id(197)}',
+    to_char(date_trunc('day',now() AT TIME ZONE 'UTC')+interval '7 days 13 hours 30 minutes','YYYY-MM-DD"T"HH24:MI:SS"Z"'),2
+  ) AS booking`)).rows[0].booking
+  assert.equal(entry.status,'Expected')
+  assert.ok(entry.table_no)
+  const diningBooking = entry.id
+  const seat = `UPDATE public.reservations SET status='Seated' WHERE id='${diningBooking}' RETURNING id`
+  assert.equal((await withActor(22,seat)).rowCount,0)
+  assert.equal((await withActor(198,seat)).rowCount,1)
+  const insertTicket = `INSERT INTO public.orders(id,restaurant_id,status,total,payment_status,items)
+    VALUES('lifecycle-order','${id(197)}','Pending',190,'Unpaid',
+    '[{"menuItemId":"lifecycle-menu","name":"Lifecycle soup","quantity":2,"price":95}]')
+    ON CONFLICT(id) DO NOTHING RETURNING id`
+  assert.equal((await withActor(198,insertTicket)).rowCount,1)
+  assert.equal((await withActor(198,insertTicket)).rowCount,0)
+  const lifecycleKitchen = `SELECT public.serverai_kitchen_tickets('${id(197)}') AS ticket`
+  const kitchenEntry = (await withActor(195,lifecycleKitchen)).rows.find(row=>row.ticket.id==='lifecycle-order').ticket
+  assert.deepEqual(kitchenEntry.items,[{name:'Lifecycle soup',quantity:2,completedAt:null}])
+  await withActor(195,`SELECT public.serverai_kitchen_advance('${id(197)}','lifecycle-order',0)`)
+  await withActor(195,`SELECT public.serverai_kitchen_advance('${id(197)}','lifecycle-order',NULL)`)
+  assert.equal(await scalar("SELECT status FROM public.orders WHERE id='lifecycle-order'"),'Ready')
+
+  await admin.query('BEGIN; SET LOCAL ROLE haysa_payment_registrar')
+  try {
+    await admin.query("SELECT haysa_private.register_sandbox_order_payment($1,$2,$3,$4,$5,$6,$7,$8)",
+      ['sandbox',id(197),'lifecycle-order','mock','lifecycle-merchant','lifecycle-payment','INR',19000])
+    await admin.query('COMMIT')
+  } catch (error) {
+    await admin.query('ROLLBACK')
+    throw error
+  }
+  await admin.query('BEGIN; SET LOCAL ROLE haysa_payment_worker')
+  try {
+    assert.equal(await scalar(`SELECT haysa_private.record_sandbox_payment_event(
+      'sandbox','mock','lifecycle-merchant','lifecycle-payment','lifecycle-captured',repeat('a',64),'INR',19000,'paid',0)`),'paid')
+    await admin.query('COMMIT')
+  } catch (error) {
+    await admin.query('ROLLBACK')
+    throw error
+  }
+  assert.equal(await scalar("SELECT payment_status FROM public.orders WHERE id='lifecycle-order'"),'Unpaid')
+  await withActor(198,"UPDATE public.orders SET status='Served' WHERE id='lifecycle-order'")
+  assert.equal(await scalar("SELECT current_stock FROM public.inventory_items WHERE id='lifecycle-stock'"),'4.0')
+  await withActor(196,"UPDATE public.orders SET status='Cancelled' WHERE id='lifecycle-order'")
+  assert.equal(await scalar("SELECT current_stock FROM public.inventory_items WHERE id='lifecycle-stock'"),'5.0')
+
+  const completeBooking = `UPDATE public.reservations SET status='Completed' WHERE id='${diningBooking}'`
+  await withActor(198,completeBooking)
+  await withActor(198,completeBooking)
+  assert.equal(await scalar(`SELECT count(*) FROM public.customer_loyalty_ledger WHERE reservation_id='${diningBooking}'`),'1')
+  const lifecycleNotifications = (await withActor(11,'SELECT public.customer_portal_notifications() AS report')).rows[0].report
+  assert.ok(lifecycleNotifications.some(row=>row.reservation_id===diningBooking && row.kind==='completed'))
+  assert.equal((await withActor(12,'SELECT public.customer_portal_reservations() AS report')).rows[0].report
+    .some(row=>row.id===diningBooking),false)
+  // Move the synthetic completed reservation into the past for the visit report.
+  await admin.query("UPDATE public.reservations SET starts_at=now()-interval '2 days',ends_at=now()-interval '47 hours' WHERE id=$1",[diningBooking])
+  const lifecycleLink = (await withActor(196,guestLink(197,'lifecycle-guest',diningBooking))).rows[0].link
+  const lifecycleVisits = `SELECT public.serverai_guest_verified_visits('${id(197)}','lifecycle-guest') AS days`
+  assert.equal((await withActor(196,lifecycleVisits)).rows[0].days,null)
+  await withActor(11,`SELECT public.customer_portal_approve_guest_identity('${lifecycleLink}')`)
+  assert.ok((await withActor(196,lifecycleVisits)).rows[0].days.length)
+  await withActor(11,endRequest(lifecycleLink))
+  assert.equal((await withActor(196,lifecycleVisits)).rows[0].days,null)
+  const lifecycleReport = `SELECT public.serverai_sandbox_merchant_reconciliation('${id(197)}','mock','lifecycle-merchant','INR') AS totals`
+  assert.equal((await withActor(196,lifecycleReport)).rows[0].totals.net_captured_minor,'19000')
+  await assert.rejects(withActor(22,lifecycleReport),/Venue manager required/)
+  console.log('Native cross-app reservation, venue POS, kitchen, recipe reversal, consent, loyalty and sandbox ledger passed')
   console.log('Native PostgreSQL owner branches, staff lifecycle, and tenant isolation passed')
   console.log('Native PostgreSQL booking, seating, receipts, counts and recipe consumption races passed')
 } finally {

@@ -8,7 +8,7 @@ export function BrandOverlay() {
         id="servora-title"
         className="title-servora text-brand-cream text-[clamp(44px,14.5vw,72px)] sm:text-[115px] md:text-[160px] lg:text-[210px] xl:text-[235px] font-bold tracking-tight transform -translate-y-1 sm:-translate-y-2.5 md:-translate-y-4 select-none drop-shadow-2xl max-w-full truncate overflow-visible"
       >
-        SERVORA
+        HAYSA
       </h1>
 
       <p
