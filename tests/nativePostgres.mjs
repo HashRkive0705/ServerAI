@@ -1050,8 +1050,14 @@ try {
     throw error
   }
   assert.equal(await scalar("SELECT payment_status FROM public.orders WHERE id='lifecycle-order'"),'Unpaid')
-  await withActor(198,"UPDATE public.orders SET status='Served' WHERE id='lifecycle-order'")
+  const serveOnce = `UPDATE public.orders SET status='Served'
+    WHERE restaurant_id='${id(197)}' AND id='lifecycle-order' AND status='Ready' RETURNING id`
+  assert.equal((await withActor(22,serveOnce)).rowCount,0)
+  assert.equal((await withActor(198,serveOnce)).rowCount,1)
+  assert.equal((await withActor(198,serveOnce)).rowCount,0)
   assert.equal(await scalar("SELECT current_stock FROM public.inventory_items WHERE id='lifecycle-stock'"),'4.0')
+  assert.equal(await scalar("SELECT count(*) FROM public.inventory_movements WHERE order_id='lifecycle-order'"),'1')
+  assert.equal(await scalar(`SELECT count(*) FROM public.customer_loyalty_ledger WHERE reservation_id='${diningBooking}'`),'0')
   await withActor(196,"UPDATE public.orders SET status='Cancelled' WHERE id='lifecycle-order'")
   assert.equal(await scalar("SELECT current_stock FROM public.inventory_items WHERE id='lifecycle-stock'"),'5.0')
 
