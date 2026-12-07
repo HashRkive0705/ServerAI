@@ -19,7 +19,7 @@ Random Forest forecasting pipeline under `ml/`.
 | Critical | Reservations, seating and waitlist | Shared | Hosted booking and waitlist contention, staff completion, customer notifications and review passed | 11 | Complete browser acceptance |
 | Critical | OTP and hosted Realtime | Shared | Portal explains verification throttling and synthetic Chromium verified recovery. Staging Phone Auth is disabled | 36 | Configure approved staging Phone Auth and provider, then exercise OTP, reconnect and other scoped events |
 | High | Menu and stock | ServerAI | Tagged receipts, lot balances, expiry, spoilage and lot history are implemented. Hosted recipe use and reversal follow the tracked lots | 5 | Verify browser flow and cross-terminal updates, reconcile opening stock, and add audited lot assignment for legacy stock |
-| Critical | Cross-app acceptance, release and pilot | Shared | PostgreSQL 17 covers booking through seating, POS, kitchen, recipe reversal, consent, loyalty and sandbox reporting as one isolated venue scenario. Synthetic Chromium covers Portal account switching and consent isolation | 84 | Hosted two-tenant browser acceptance, monitoring, rollback, privacy and pilot checks |
+| Critical | Cross-app acceptance, release and pilot | Shared | PostgreSQL 17 covers booking through seating, POS, kitchen, recipe reversal, consent, loyalty and sandbox reporting as one isolated venue scenario. Synthetic Chromium covers discovery, booking, completion notification and customer account isolation | 83 | Hosted two-tenant browser acceptance, monitoring, rollback, privacy and pilot checks |
 | Medium | Staff lifecycle and payroll | ServerAI | Owners and managers can configure the attendance time zone, export historical date ranges and close overnight shifts against their start date | 34 | Browser validation, legacy staff transition, concurrent shift starts, reporting corrections and approved payroll rules |
 | Medium | Procurement and recipe consumption | ServerAI | Hosted recipe deduction, shortfall protection, retries, reversal, tenant isolation, reconciliation and CSV passed. Synthetic fixtures removed | 0 | Preserve staged evidence and reconcile legacy orders under the venue stock work |
 | Medium | Payments and refunds | Shared | Manager-only sandbox recovery review shows scoped terminal deliveries and next actions. A mock sink preserves newer incident state on late replay | 10 | Approve provider adapter, sandbox credentials, refund and reservation deposit rules. Verify isolated provider recovery, operational ownership, and an approved alert sink |
@@ -31,7 +31,7 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **454 hours** across both apps
+Estimated remaining engineering effort is **453 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
@@ -43,7 +43,12 @@ and cancellation reversal, sandbox capture reporting, a single loyalty
 award on repeated completion, and immediate denial of verified visits after
 consent revocation. ServerAI passed 76 unit tests, type checking and build.
 Customer Portal at 21ff2fc passed 58 checks, the source secret scan, type
-checking and build. No hosted acceptance hours were deducted.
+checking and build. The estimate then moved from 454 to 453 hours after
+headless Chromium verified restaurant discovery, reservation creation,
+denial of a staff update from another venue, authorized staff seating and
+completion through the synthetic API, the visible completion notification,
+and booking isolation after account switching. Hosted acceptance remains
+in the estimate.
 
 The candidate manager recovery review returns up to 50 terminal
 deliveries by authorized venue, merchant, provider and currency. Each

@@ -214,6 +214,58 @@ try {
     if (await page.getByRole('button', { name: 'Approve visit sharing' }).count() !== 0) {
       throw new Error('Expired sharing review still offered approval')
     }
+    stage = 'Synthetic Portal restaurant discovery and reservation'
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await page.goto(portalOrigin + '/#/portal/explore')
+    await page.getByPlaceholder('Search restaurant, cuisine, or neighborhood').fill('Synthetic Venue A')
+    await page.getByRole('button', { name: 'Check Booking' }).click()
+    await page.getByRole('button', { name: 'Choose a table' }).click()
+    await page.getByRole('button', { name: /^Choose .+, \d{4}$/ }).nth(1).click()
+    await page.getByRole('button', { name: /^8:15 PM/ }).click()
+    const created = page.waitForResponse(response =>
+      response.url() === syntheticApi + '/rest/v1/rpc/customer_portal_create_reservation' && response.ok())
+    const [creation] = await Promise.all([created, page.getByRole('button', { name: /Confirm reservation/i }).click()])
+    const booking = await creation.json()
+    if (!booking?.id || booking.status !== 'Expected' || !booking.table_no) {
+      throw new Error('Reservation did not return committed status and table')
+    }
+    stage = 'Synthetic staff scope and booking updates'
+    const staffClients = ['+15550000021', '+15550000022'].map(phone => ({
+      phone, client: createClient(syntheticApi, 'synthetic-public-key', options)
+    }))
+    async function staffStatus(client, status) {
+      const { data: { session } } = await client.auth.getSession()
+      const response = await fetch(syntheticApi + '/__test/status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token },
+        body: JSON.stringify({ id: booking.id, status })
+      })
+      if (!response.ok) throw new Error('Synthetic staff status submission failed')
+      return response.json()
+    }
+    try {
+      for (const { client, phone } of staffClients) {
+        const { error } = await client.auth.verifyOtp({ phone, token: '000000', type: 'sms' })
+        if (error) throw new Error('Synthetic staff sign-in failed')
+      }
+      const [own, foreign] = staffClients.map(({ client }) => client)
+      if ((await staffStatus(foreign, 'Seated')).length !== 0) throw new Error('Foreign staff modified the booking')
+      if ((await staffStatus(own, 'Seated'))[0]?.id !== booking.id) throw new Error('Assigned staff could not seat the booking')
+      if ((await staffStatus(own, 'Completed'))[0]?.id !== booking.id) throw new Error('Assigned staff could not complete the booking')
+    } finally {
+      for (const { client } of staffClients) await client.auth.signOut()
+    }
+    stage = 'Synthetic Portal completed reservation'
+    await page.goto(portalOrigin + '/portal/bookings')
+    await page.getByRole('button', { name: /^Past 1$/ }).click()
+    await page.getByText('Synthetic Venue A', { exact: true }).waitFor()
+    stage = 'Synthetic Portal completion notification'
+    await page.getByRole('button', { name: /Notifications/ }).click()
+    const notificationDialog = page.getByRole('dialog', { name: 'Your notifications' })
+    await notificationDialog.getByText(`Reservation ${booking.id} · Completed`, { exact: true }).waitFor()
+    await page.keyboard.press('Escape')
+    stage = 'Synthetic Portal sign-out after booking'
+    await page.goto(portalOrigin + '/portal/profile')
     await page.getByRole('button', { name: 'Sign out', exact: true }).click()
     await page.goto(portalOrigin + '/portal/profile')
     await page.getByRole('button', { name: 'Sign in', exact: true }).first().waitFor()
@@ -259,6 +311,9 @@ try {
     if (await page.getByText('Synthetic Consent Venue', { exact: false }).count() !== 0) {
       throw new Error('Previous customer consent appeared after account switching')
     }
+    await page.goto(portalOrigin + '/portal/bookings')
+    await page.getByText('No Upcoming Reservations', { exact: true }).waitFor()
+    await page.getByRole('button', { name: /^Past 0$/ }).waitFor()
     scenarioPassed = true
   } else {
     await page.goto(localApp)
@@ -334,7 +389,7 @@ try {
 }
 
 if (scenarioPassed && cleanupPassed) {
-  process.stdout.write(portalSynthetic ? 'Local Portal synthetic sign-in, profile persistence, account export and post-sign-out denial passed. No real SMS or hosted requests used.\n' : preflight
+  process.stdout.write(portalSynthetic ? 'Local Portal sign-in, account export, consent isolation, reservation, staff completion, customer notification and account switching passed. No real SMS or hosted requests used.\n' : preflight
     ? 'Local browser preflight passed. No Auth requests or fixtures used.\n'
     : 'Staging browser password sign-in, workspace denial, reload, sign-out and fixture deletion passed.\n')
 } else {
