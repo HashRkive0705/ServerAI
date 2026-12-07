@@ -1109,6 +1109,9 @@ try {
   assert.equal(rebookedSlot.table_no,editable.table_no)
   assert.equal((await withActor(11,`SELECT public.customer_portal_reservations() AS bookings`)).rows[0].bookings
     .some(row=>row.id===rebookedSlot.id),false)
+  const posTables = "SELECT id, table_number FROM public.tables WHERE id IN ('lifecycle-table','synthetic-table-b')"
+  assert.deepEqual((await withActor(198,posTables)).rows,[{id:'lifecycle-table',table_number:'1'}])
+  assert.deepEqual((await withActor(22,posTables)).rows,[{id:'synthetic-table-b',table_number:'1'}])
   console.log('Native cross-app reservation, venue POS, kitchen, recipe reversal, consent, loyalty and sandbox ledger passed')
   console.log('Native PostgreSQL owner branches, staff lifecycle, and tenant isolation passed')
   console.log('Native PostgreSQL booking, seating, receipts, counts and recipe consumption races passed')

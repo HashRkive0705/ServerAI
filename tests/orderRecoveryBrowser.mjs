@@ -6,6 +6,7 @@ import { chromium } from 'playwright'
 import { build, preview } from 'vite'
 
 const venue = '00000000-0000-0000-0000-000000000001'
+const otherVenue = '00000000-0000-0000-0000-000000000002'
 const actor = { id: '00000000-0000-0000-0000-000000000021', email: 'staff@example.invalid', app_metadata: {}, user_metadata: {}, aud: 'authenticated' }
 const api = 'http://127.0.0.1:44071'
 const tempRoot = await realpath(tmpdir())
@@ -30,6 +31,9 @@ try {
   const writes = []
   const fixtureErrors = []
   let membershipActive = true
+  let activeVenue = venue
+  const posTables = { [venue]: 'Tandoor A', [otherVenue]: 'Terrace B' }
+  const submittedTickets = []
   const reservation = {
     id: 'synthetic-reservation', restaurant_id: venue, guest_name: 'Synthetic reservation guest',
     time: '17:00', table_no: 'A1', party_size: 2, status: 'Expected', version: 1
@@ -51,19 +55,32 @@ try {
         expires_in: 3600, token_type: 'bearer', user: actor })
     }
     if (url.pathname === '/rest/v1/profiles') {
-      return reply({ id: actor.id, restaurant_id: membershipActive ? venue : null,
+      return reply({ id: actor.id, restaurant_id: membershipActive ? activeVenue : null,
         full_name: 'Synthetic manager', role: 'manager' })
     }
     if (['/rest/v1/rpc/serverai_pending_purchases', '/rest/v1/rpc/serverai_venue_staff'].includes(url.pathname)) {
       return reply([])
     }
     if (url.pathname === '/rest/v1/rpc/serverai_venue_invitation') return reply(null)
+    if (['/rest/v1/tables', '/rest/v1/menu_items'].includes(url.pathname)) {
+      const requestedVenue = url.searchParams.get('restaurant_id')?.slice(3)
+      if (!Object.hasOwn(posTables, requestedVenue)) {
+        fixtureErrors.push('POS catalog request omitted a fixture venue')
+        return reply([], 403)
+      }
+      return url.pathname.endsWith('/tables')
+        ? reply([{ id: requestedVenue, table_number: posTables[requestedVenue], capacity: 4, status: 'Vacant' }])
+        : reply([{ id: 'soup-' + requestedVenue, name: 'House soup', is_available: true, category: 'Mains', price: 12.34 }])
+    }
     if (url.pathname === '/rest/v1/reservations') {
-      if (url.searchParams.get('restaurant_id') !== 'eq.' + venue) {
+      if (request.method() === 'GET' && url.searchParams.get('restaurant_id') === 'eq.' + venue && activeVenue !== venue) {
+        return reply([])
+      }
+      if (url.searchParams.get('restaurant_id') !== 'eq.' + activeVenue) {
         fixtureErrors.push('Reservation request omitted the authorized venue filter')
         return reply([], 403)
       }
-      if (request.method() === 'GET') return reply([reservation])
+      if (request.method() === 'GET') return reply(activeVenue === venue ? [reservation] : [])
       if (!reservationVersions.length) Object.assign(reservation, { table_no: 'Garden 2', party_size: 4, version: 2 })
       const version = url.searchParams.get('version')
       reservationVersions.push(version)
@@ -77,11 +94,20 @@ try {
       fixtureErrors.push(`Unexpected ${request.method()} ${url.pathname}`)
       return reply({ message: 'Unexpected request' }, 400)
     }
-    if (url.searchParams.get('restaurant_id') !== 'eq.' + venue) {
+    if (request.method() === 'POST') {
+      const submitted = request.postDataJSON()
+      assert.equal(submitted.restaurant_id, activeVenue)
+      submittedTickets.push(submitted)
+      return reply([{ ...submitted, created_at: ticket.created_at }], 201)
+    }
+    if (request.method() === 'GET' && url.searchParams.get('restaurant_id') === 'eq.' + venue && activeVenue !== venue) {
+      return reply([])
+    }
+    if (url.searchParams.get('restaurant_id') !== 'eq.' + activeVenue) {
       fixtureErrors.push('Order request omitted the authorized venue filter')
       return reply({ message: 'Venue scope required' }, 403)
     }
-    if (request.method() === 'GET') return reply([ticket])
+    if (request.method() === 'GET') return reply(activeVenue === venue ? [ticket] : [])
     const patch = request.postDataJSON()
     writes.push(patch)
     if (writes.length === 1) {
@@ -151,12 +177,37 @@ try {
   await seat.click()
   await booking.getByText('Seated', { exact: true }).waitFor()
   assert.deepEqual(reservationVersions, ['eq.1', 'eq.2'])
+  await page.getByRole('button', { name: 'NEW ORDER (POS)' }).click()
+  const tableSelect = page.getByLabel('Assign Table')
+  await tableSelect.getByRole('option', { name: posTables[venue] }).waitFor({ state: 'attached' })
+  await tableSelect.selectOption(posTables[venue])
+  activeVenue = otherVenue
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await tableSelect.waitFor({ state: 'hidden' })
+  await page.getByRole('button', { name: 'NEW ORDER (POS)' }).click()
+  await tableSelect.getByRole('option', { name: posTables[otherVenue] }).waitFor({ state: 'attached' })
+  assert.equal(await tableSelect.getByRole('option', { name: posTables[venue] }).count(), 0)
+  await page.getByLabel('Customer Name').fill('Second venue diner')
+  await page.getByRole('button', { name: 'Add to Ticket' }).click()
+  const submitTicket = page.getByRole('button', { name: 'SUBMIT TICKET TO KITCHEN' })
+  assert.equal(await submitTicket.isDisabled(), true)
+  await tableSelect.selectOption(posTables[otherVenue])
+  await page.getByText('Ticket total:', { exact: true }).locator('..').getByText('₹12.34', { exact: true }).waitFor()
+  await submitTicket.click()
+  await page.getByText('Ticket submitted', { exact: true }).waitFor()
+  assert.equal(submittedTickets.length, 1)
+  assert.equal(submittedTickets[0].table_no, posTables[otherVenue])
+  assert.equal(submittedTickets[0].total, 12.34)
+  assert.equal(submittedTickets[0].waiter_name, 'Synthetic manager')
+  await page.getByRole('button', { name: 'Kitchen Display' }).click()
+  await page.getByRole('heading', { name: /House soup/ }).waitFor()
+  await page.getByText(posTables[otherVenue], { exact: true }).first().waitFor()
   membershipActive = false
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await page.getByRole('heading', { name: 'Restaurant access unavailable' }).waitFor()
   assert.equal(await page.getByText('Synthetic diner', { exact: true }).count(), 0)
   assert.deepEqual(fixtureErrors, [])
-  console.log('Headless ServerAI passed order recovery, reservation edit conflicts and membership removal.')
+  console.log('Headless ServerAI passed order recovery, reservation conflicts, venue-specific POS and membership removal.')
 } finally {
   try {
     await browser?.close()

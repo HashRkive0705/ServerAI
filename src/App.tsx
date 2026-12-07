@@ -48,6 +48,7 @@ const AiCopilotPanel = lazy(() => import('./components/AiCopilotPanel'))
 type RestaurantTable = {
   id: string
   tableNumber: number
+  tableReference: string
   capacity: number
   status: 'Occupied' | 'Vacant'
   occupied: boolean
@@ -752,6 +753,7 @@ useEffect(() => {
         (data ?? [])
           .map(table => ({
             id: table.id,
+            tableReference: table.table_number ?? '',
             tableNumber:
               Number(
                 table.table_number
@@ -899,7 +901,7 @@ useEffect(() => {
       restaurant_id: restaurantId,
       customer_name: customerName,
       table_no: tableNo,
-      waiter_name: 'Julian V.',
+      waiter_name: profile?.full_name?.trim() || null,
       items,
       total,
       time: timeNow,
@@ -2044,6 +2046,7 @@ useEffect(() => {
           ) && (
             <NewOrderScreen
               ticketScope={`${restaurantId}:${user.id}`}
+              tableReferences={[...new Set(tables.map(table => table.tableReference).filter(Boolean))]}
               onConfirmOrder={confirmPendingOrder}
               menuItems={
                 menuItems

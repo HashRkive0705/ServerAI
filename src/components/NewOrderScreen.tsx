@@ -5,6 +5,7 @@ import { forgetPendingTicket, pendingTicketId, rememberPendingTicket } from '../
 
 interface NewOrderScreenProps {
   menuItems: MenuItem[];
+  tableReferences: readonly string[];
   ticketScope: string;
   onAddOrder: (id: string, customerName: string, tableNo: string, items: OrderItem[], specialInstructions: string) =>
     Promise<'saved' | 'previous-ticket'>;
@@ -16,6 +17,7 @@ interface NewOrderScreenProps {
 
 export default function NewOrderScreen({
   menuItems,
+  tableReferences,
   ticketScope,
   onAddOrder,
   onConfirmOrder,
@@ -28,7 +30,7 @@ export default function NewOrderScreen({
   
   // POS Order form states
   const [customerName, setCustomerName] = useState('');
-  const [tableNo, setTableNo] = useState('Table 5');
+  const [tableNo, setTableNo] = useState('');
   const [specialInstructions, setSpecialInstructions] = useState('');
   const [ticketItems, setTicketItems] = useState<{ item: MenuItem; qty: number; customPrice?: number }[]>([]);
   const [success, setSuccess] = useState<'saved' | 'previous-ticket' | null>(null);
@@ -39,6 +41,7 @@ export default function NewOrderScreen({
   const [submitError, setSubmitError] = useState(false);
   const inFlight = useRef(false);
   const pendingTicket = useRef<Parameters<NewOrderScreenProps['onAddOrder']> | null>(null);
+  const canSubmitTable = submitError || tableReferences.includes(tableNo);
 
   useEffect(() => {
     const id = pendingTicketId(ticketScope);
@@ -107,12 +110,13 @@ export default function NewOrderScreen({
   const handleClear = () => {
     setTicketItems([]);
     setCustomerName('');
+    setTableNo('');
     setSpecialInstructions('');
   };
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (checkingPending || inFlight.current || ticketItems.length === 0 || !customerName.trim()) return;
+    if (checkingPending || inFlight.current || !canSubmitTable || ticketItems.length === 0 || !customerName.trim()) return;
 
     const itemsPayload: OrderItem[] = ticketItems.map(ti => ({
       menuItemId: ti.item.id,
@@ -142,9 +146,7 @@ export default function NewOrderScreen({
     }
   };
 
-  const subtotal = ticketItems.reduce((sum, ti) => sum + ((ti.customPrice ?? ti.item.price) * ti.qty), 0);
-  const tax = Math.round(subtotal * 0.18);
-  const grandTotal = subtotal + tax;
+  const total = ticketItems.reduce((sum, ti) => sum + ((ti.customPrice ?? ti.item.price) * ti.qty), 0);
 
   const handleCreateDish = (e: React.FormEvent) => {
     e.preventDefault();
@@ -359,8 +361,9 @@ export default function NewOrderScreen({
               {/* Floor Details Form */}
               <div className="grid grid-cols-2 gap-4 shrink-0">
                 <div>
-                  <label className="block text-[9px] font-mono text-gray-500 uppercase tracking-wider mb-1">Customer Name</label>
+                  <label htmlFor="pos-customer" className="block text-[9px] font-mono text-gray-500 uppercase tracking-wider mb-1">Customer Name</label>
                   <input
+                    id="pos-customer"
                     type="text"
                     required
                     value={customerName}
@@ -370,13 +373,15 @@ export default function NewOrderScreen({
                   />
                 </div>
                 <div>
-                  <label className="block text-[9px] font-mono text-gray-500 uppercase tracking-wider mb-1">Assign Table</label>
+                  <label htmlFor="pos-table" className="block text-[9px] font-mono text-gray-500 uppercase tracking-wider mb-1">Assign Table</label>
                   <select
-                    value={tableNo}
+                    id="pos-table"
+                    value={tableReferences.includes(tableNo) ? tableNo : ''}
                     onChange={(e) => setTableNo(e.target.value)}
                     className="w-full bg-[#102A24] border border-[#285044] rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#E6B94F]"
                   >
-                    {['Table 1', 'Table 2', 'Table 3', 'Table 4', 'Table 5', 'Table 6', 'Table 7', 'Table 12'].map((tbl) => (
+                    <option value="" disabled>{tableReferences.length ? 'Select a table' : 'No tables available'}</option>
+                    {tableReferences.map((tbl) => (
                       <option key={tbl} value={tbl}>{tbl}</option>
                     ))}
                   </select>
@@ -481,17 +486,9 @@ export default function NewOrderScreen({
             {/* Price Calculations & Submission block */}
             <div className="shrink-0 border-t border-[#285044]/40 pt-4 space-y-4">
               <div className="space-y-1.5 text-xs font-mono">
-                <div className="flex justify-between text-gray-500">
-                  <span>Subtotal:</span>
-                  <span className="text-gray-300">₹{subtotal}</span>
-                </div>
-                <div className="flex justify-between text-gray-500">
-                  <span>CGST & SGST (18%):</span>
-                  <span className="text-gray-300">₹{tax}</span>
-                </div>
                 <div className="flex justify-between font-sans text-sm font-bold text-white pt-1">
-                  <span>Estimated Total:</span>
-                  <span className="font-mono text-base text-[#E6B94F]">₹{grandTotal.toLocaleString()}</span>
+                  <span>Ticket total:</span>
+                  <span className="font-mono text-base text-[#E6B94F]">₹{total.toFixed(2)}</span>
                 </div>
               </div>
 
@@ -500,7 +497,7 @@ export default function NewOrderScreen({
               </p>}
               <button
                 type="submit"
-                disabled={checkingPending || submitting || ticketItems.length === 0 || !customerName.trim()}
+                disabled={checkingPending || submitting || !canSubmitTable || ticketItems.length === 0 || !customerName.trim()}
                 className="w-full bg-[#E6B94F] hover:bg-[#C99B35] disabled:bg-gray-700 disabled:text-gray-500 text-black font-semibold text-xs font-mono py-3 rounded-lg flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-lg"
               >
                 <span>{submitting ? 'SAVING TICKET…' : submitError ? 'RETRY TICKET' : 'SUBMIT TICKET TO KITCHEN'}</span>
