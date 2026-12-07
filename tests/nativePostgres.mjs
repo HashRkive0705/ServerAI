@@ -1141,6 +1141,27 @@ try {
   await register('sandbox',2,5678,'pos-payment-b','pos-payment-b')
   assert.equal(await scalar(`SELECT count(*) FROM public.orders WHERE id IN ('pos-payment-a','pos-payment-b')
     AND payment_status='Unpaid'`),'2')
+  const reviewLines = JSON.stringify([{ menuItemId: 'lifecycle-menu', name: 'Lifecycle soup', quantity: 1, price: 95 }])
+  const editedLines = JSON.stringify([{ menuItemId: 'lifecycle-menu', name: 'Lifecycle soup', quantity: 2, price: 95 }])
+  await admin.query(`INSERT INTO public.orders(id,restaurant_id,status,items,total)
+    VALUES('serve-after-edit','${id(197)}','Ready',$1,95)`, [reviewLines])
+  await holder.query(`BEGIN; ${actor(196)}`)
+  await holder.query("UPDATE public.orders SET items=$1,total=190 WHERE id='serve-after-edit'",[editedLines])
+  await competitor.query(`BEGIN; ${actor(198)}`)
+  const serveReviewed = `UPDATE public.orders SET status='Served'
+    WHERE id='serve-after-edit' AND restaurant_id='${id(197)}' AND status='Ready'
+      AND items=$1 AND total=$2 RETURNING id`
+  const serveAfterEdit = competitor.query(serveReviewed,[reviewLines,95]).then(result => ({result}), error => ({error}))
+  await waitForCompetitor('transactionid')
+  await holder.query('COMMIT')
+  const staleServe = await serveAfterEdit
+  if (staleServe.error) throw staleServe.error
+  assert.equal(staleServe.result.rowCount,0)
+  assert.equal((await competitor.query(serveReviewed,[editedLines,95])).rowCount,0)
+  assert.equal(await scalar("SELECT count(*) FROM public.inventory_movements WHERE order_id='serve-after-edit'"),'0')
+  assert.equal((await competitor.query(serveReviewed,[editedLines,190])).rowCount,1)
+  await competitor.query('COMMIT')
+  assert.equal(await scalar("SELECT quantity_change FROM public.inventory_movements WHERE order_id='serve-after-edit'"),'-1.0')
   console.log('Native cross-app reservation, venue POS, kitchen, recipe reversal, consent, loyalty and sandbox ledger passed')
   console.log('Native PostgreSQL owner branches, staff lifecycle, and tenant isolation passed')
   console.log('Native PostgreSQL booking, seating, receipts, counts and recipe consumption races passed')

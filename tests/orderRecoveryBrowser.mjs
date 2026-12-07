@@ -24,11 +24,12 @@ try {
   await context.routeWebSocket(/.*/, socket => socket.close())
   const ticket = {
     id: 'synthetic-order', restaurant_id: venue, status: 'Preparing', customer_name: 'Synthetic diner',
-    table_no: 'A1', time: '12:00', created_at: '2026-10-01T12:00:00Z', timeline: {}, payment_status: 'Unpaid',
+    table_no: 'A1', time: '12:00', created_at: '2026-10-01T12:00:00Z', timeline: {}, payment_status: 'Unpaid', total: 15,
     items: [{ name: 'Soup', quantity: 1, price: 10 }, { name: 'Salad', quantity: 1, price: 5 }]
   }
   const committedStamp = '2026-10-01T12:05:00Z'
   const writes = []
+  let servingAttempts = 0
   const fixtureErrors = []
   let membershipActive = true
   let activeVenue = venue
@@ -133,6 +134,15 @@ try {
       ticket.payment_status = 'Pending'
       if (url.searchParams.get('payment_status') !== 'eq.' + ticket.payment_status) return reply([])
     }
+    if (patch.status === 'Ready' || patch.status === 'Served') {
+      if (patch.status === 'Served') {
+        servingAttempts++
+        if (servingAttempts === 1) ticket.items[0].quantity = 2
+        if (servingAttempts === 2) ticket.total = 25
+      }
+      if (url.searchParams.get('items') !== 'eq.' + JSON.stringify(ticket.items)) return reply([])
+      if (patch.status === 'Served' && url.searchParams.get('total') !== 'eq.' + ticket.total) return reply([])
+    }
     Object.assign(ticket, patch)
     if (patch.status === 'Served') {
       // The database committed, but the response was lost.
@@ -166,25 +176,31 @@ try {
   await page.getByRole('button', { name: 'BUMP TO READY' }).click()
   const serve = page.getByRole('button', { name: 'BUMP TO SERVED' })
   await serve.click()
+  await page.getByRole('button', { name: /2x Soup/ }).waitFor()
+  assert.equal(ticket.status, 'Ready')
+  await serve.click()
+  await page.getByText('Saved order total:', { exact: true }).locator('..').getByText('₹25.00', { exact: true }).waitFor()
+  assert.equal(ticket.status, 'Ready')
+  await serve.click()
   await serve.waitFor({ state: 'hidden' })
   await page.reload()
   await page.getByRole('button', { name: /POS & Orders/ }).click()
   await page.getByRole('button', { name: /synthetic-order/i }).waitFor()
   assert.equal(await serve.count(), 0)
-  assert.deepEqual(writes.filter(write => write.status).map(write => write.status), ['Ready', 'Served'])
-  assert.equal(dialogs.length, 2)
+  assert.deepEqual(writes.filter(write => write.status).map(write => write.status), ['Ready', 'Served', 'Served', 'Served'])
+  assert.equal(dialogs.length, 4)
   await page.getByRole('button', { name: 'Cancel and reverse stock' }).click()
   await page.locator('#order_detail_panel').getByText('PENDING', { exact: true }).waitFor()
   assert.equal(ticket.status, 'Served')
-  assert.match(dialogs[2], /Recorded payment status: Unpaid.*Refunds are handled separately/)
-  assert.match(dialogs[3], /order changed or could not be saved/i)
+  assert.match(dialogs.at(-2), /Recorded payment status: Unpaid.*Refunds are handled separately/)
+  assert.match(dialogs.at(-1), /order changed or could not be saved/i)
   await page.getByRole('button', { name: 'Reservations', exact: true }).click()
   const booking = page.getByRole('row').filter({ hasText: 'Synthetic reservation guest' })
   const seat = booking.getByRole('button', { name: 'SEAT', exact: true })
   await seat.click()
   await booking.getByText('Garden 2', { exact: true }).waitFor()
   assert.equal(reservation.status, 'Expected')
-  assert.match(dialogs[4], /Check the latest details/)
+  assert.match(dialogs.at(-1), /Check the latest details/)
   await seat.click()
   await booking.getByText('Seated', { exact: true }).waitFor()
   assert.deepEqual(reservationVersions, ['eq.1', 'eq.2'])

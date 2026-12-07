@@ -62,7 +62,10 @@ export default function App() {
 }
 
 type PersistedReservation = Reservation & { version: number }
-type PersistedOrder = Order & { recordedPaymentStatus: Order['paymentStatus'] | null }
+type PersistedOrder = Order & {
+  recordedPaymentStatus: Order['paymentStatus'] | null
+  recordedTotal: number | string | null
+}
 
 function RestaurantWorkspace() {
   const { user, profile, loading, signOut, reloadProfile } = useAuth()
@@ -428,6 +431,7 @@ useEffect(() => {
             Number(
               order.total ?? calculatedTotal
             ),
+          recordedTotal: order.total ?? null,
           time: order.time ?? '',
           createdAt: order.created_at,
           paymentStatus: order.payment_status ?? 'Unpaid',
@@ -855,6 +859,14 @@ useEffect(() => {
         ? update.is('payment_status', null)
         : update.eq('payment_status', order.recordedPaymentStatus)
     }
+    if (status === 'Ready' || status === 'Served') {
+      update = update.eq('items', JSON.stringify(order.items))
+      if (status === 'Served') {
+        update = order.recordedTotal === null
+          ? update.is('total', null)
+          : update.eq('total', order.recordedTotal)
+      }
+    }
     const { data, error } = await update.select('status, timeline').maybeSingle()
 
     if (error || !data) {
@@ -933,6 +945,7 @@ useEffect(() => {
       items: saved.items,
       status: saved.status,
       total: Number(saved.total),
+      recordedTotal: saved.total ?? null,
       time: saved.time,
       createdAt: saved.created_at,
       paymentStatus: saved.payment_status ?? 'Unpaid',
