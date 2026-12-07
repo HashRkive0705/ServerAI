@@ -5,7 +5,7 @@ import {
   MapPin, 
   User, 
   DollarSign, 
-  Printer, 
+  Download,
   Ban, 
   Bell, 
   Check, 
@@ -15,6 +15,27 @@ import {
   FileText
 } from 'lucide-react';
 import { Order } from '../types';
+
+function downloadOrderSummary(order: Order) {
+  const summary = [
+    'HAYSA order summary',
+    `Order: ${order.id}`,
+    `Table: ${order.tableNo}`,
+    `Server: ${order.waiterName}`,
+    `Order status: ${order.status}`,
+    `Recorded payment status: ${order.paymentStatus}`,
+    '',
+    ...order.items.map(item => `${item.quantity} × ${item.name} @ INR ${item.price.toFixed(2)}`),
+    '',
+    `Saved order total: INR ${order.total.toFixed(2)}`,
+  ].join('\n');
+  const url = URL.createObjectURL(new Blob([summary], { type: 'text/plain;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `order-${order.id.replace(/[^a-zA-Z0-9_-]/g, '-')}.txt`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
 
 interface OrderDetailsScreenProps {
   orders: Order[];
@@ -266,21 +287,9 @@ export default function OrderDetailsScreen({
             {/* Cost Summary ticket details */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
               <div className="p-5 bg-[#123127]/40 border border-[#285044]/40 rounded-xl space-y-2.5 text-xs font-mono">
-                <div className="flex justify-between text-gray-400">
-                  <span>Subtotal:</span>
-                  <span className="text-gray-200">₹{selectedOrder.total}</span>
-                </div>
-                <div className="flex justify-between text-gray-400">
-                  <span>CGST & SGST (18%):</span>
-                  <span className="text-gray-200">₹{Math.round(selectedOrder.total * 0.18)}</span>
-                </div>
-                <div className="flex justify-between text-gray-400 pb-2 border-b border-[#285044]/30">
-                  <span>Service Charge (5%):</span>
-                  <span className="text-gray-200">₹{Math.round(selectedOrder.total * 0.05)}</span>
-                </div>
                 <div className="flex justify-between font-sans text-sm font-bold pt-1 text-[#E6B94F]">
-                  <span>Grand Total:</span>
-                  <span className="font-mono text-base">₹{Math.round(selectedOrder.total * 1.23).toLocaleString()}</span>
+                  <span>Saved order total:</span>
+                  <span className="font-mono text-base">₹{selectedOrder.total.toFixed(2)}</span>
                 </div>
               </div>
 
@@ -307,11 +316,12 @@ export default function OrderDetailsScreen({
 
                 <div className="flex gap-2 mt-4 md:mt-0">
                   <button 
-                    onClick={() => alert(`Receipt printed for ${selectedOrder.id}`)}
+                    type="button"
+                    onClick={() => downloadOrderSummary(selectedOrder)}
                     className="flex-1 bg-[#1B4035] hover:bg-[#285044] border border-[#285044]/80 text-[10px] font-mono font-bold py-2 rounded flex items-center justify-center gap-1.5 text-white cursor-pointer transition-colors"
                   >
-                    <Printer size={12} />
-                    <span>PRINT INVOICE</span>
+                    <Download size={12} />
+                    <span>DOWNLOAD ORDER SUMMARY</span>
                   </button>
                   <button 
                     disabled={selectedOrder.status === 'Cancelled' ||

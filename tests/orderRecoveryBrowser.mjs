@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, realpath, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { chromium } from 'playwright'
@@ -97,8 +97,9 @@ try {
     if (request.method() === 'POST') {
       const submitted = request.postDataJSON()
       assert.equal(submitted.restaurant_id, activeVenue)
-      submittedTickets.push(submitted)
-      return reply([{ ...submitted, created_at: ticket.created_at }], 201)
+      const saved = { ...submitted, created_at: ticket.created_at, payment_status: 'Unpaid' }
+      submittedTickets.push(saved)
+      return reply([saved], 201)
     }
     if (request.method() === 'GET' && url.searchParams.get('restaurant_id') === 'eq.' + venue && activeVenue !== venue) {
       return reply([])
@@ -107,7 +108,7 @@ try {
       fixtureErrors.push('Order request omitted the authorized venue filter')
       return reply({ message: 'Venue scope required' }, 403)
     }
-    if (request.method() === 'GET') return reply(activeVenue === venue ? [ticket] : [])
+    if (request.method() === 'GET') return reply(activeVenue === venue ? [ticket] : submittedTickets)
     const patch = request.postDataJSON()
     writes.push(patch)
     if (writes.length === 1) {
@@ -202,6 +203,16 @@ try {
   await page.getByRole('button', { name: 'Kitchen Display' }).click()
   await page.getByRole('heading', { name: /House soup/ }).waitFor()
   await page.getByText(posTables[otherVenue], { exact: true }).first().waitFor()
+  await page.getByRole('button', { name: /POS & Orders/ }).click()
+  await page.getByText('Saved order total:', { exact: true }).locator('..').getByText('₹12.34', { exact: true }).waitFor()
+  const [summary] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'DOWNLOAD ORDER SUMMARY' }).click(),
+  ])
+  const contents = await readFile(await summary.path(), 'utf8')
+  assert.match(contents, /Saved order total: INR 12\.34/)
+  assert.match(contents, /Recorded payment status: Unpaid/)
+  assert.match(contents, /Table: Terrace B/)
   membershipActive = false
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await page.getByRole('heading', { name: 'Restaurant access unavailable' }).waitFor()

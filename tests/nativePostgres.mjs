@@ -1112,6 +1112,19 @@ try {
   const posTables = "SELECT id, table_number FROM public.tables WHERE id IN ('lifecycle-table','synthetic-table-b')"
   assert.deepEqual((await withActor(198,posTables)).rows,[{id:'lifecycle-table',table_number:'1'}])
   assert.deepEqual((await withActor(22,posTables)).rows,[{id:'synthetic-table-b',table_number:'1'}])
+  await holder.query(`BEGIN; ${actor(21)}
+    INSERT INTO public.orders(id,restaurant_id,status,total,payment_status)
+    VALUES('pos-payment-a','${id(1)}','Pending',12.34,'Unpaid');`)
+  await competitor.query(`BEGIN; ${actor(22)}
+    INSERT INTO public.orders(id,restaurant_id,status,total,payment_status)
+    VALUES('pos-payment-b','${id(2)}','Pending',56.78,'Unpaid'); COMMIT;`)
+  await holder.query('COMMIT')
+  await assert.rejects(register('sandbox',1,5678,'pos-payment-b','pos-payment-b'),{code:'22023'})
+  await assert.rejects(register('sandbox',1,1518,'pos-payment-a','pos-payment-a'),{code:'22023'})
+  await register('sandbox',1,1234,'pos-payment-a','pos-payment-a')
+  await register('sandbox',2,5678,'pos-payment-b','pos-payment-b')
+  assert.equal(await scalar(`SELECT count(*) FROM public.orders WHERE id IN ('pos-payment-a','pos-payment-b')
+    AND payment_status='Unpaid'`),'2')
   console.log('Native cross-app reservation, venue POS, kitchen, recipe reversal, consent, loyalty and sandbox ledger passed')
   console.log('Native PostgreSQL owner branches, staff lifecycle, and tenant isolation passed')
   console.log('Native PostgreSQL booking, seating, receipts, counts and recipe consumption races passed')
