@@ -839,6 +839,7 @@ useEffect(() => {
       .select('status, timeline').maybeSingle()
 
     if (error || !data) {
+      void refreshOrders.current?.()
       alert(error?.code === '23514' ? 'Recipe stock is insufficient. Check inventory before marking this order served.'
         : error?.code === '22023' ? 'Check the order and its recipe quantities and units before retrying.'
         : 'The order changed or could not be saved. Refresh and try again.')
@@ -953,6 +954,7 @@ useEffect(() => {
       .select('items').maybeSingle()
 
     if (error || !data) {
+      void refreshOrders.current?.()
       alert('The kitchen ticket changed or could not be saved. Refresh and try again.')
       return
     }

@@ -20,9 +20,9 @@ const scalar = async sql => Object.values((await admin.query(sql)).rows[0])[0]
 const read = path => readFile(new URL(path, import.meta.url), 'utf8')
 const id = number => '00000000-0000-0000-0000-' + String(number).padStart(12, '0')
 const actor = number => `SET LOCAL ROLE authenticated; SET LOCAL request.jwt.claim.sub = '${id(number)}';`
-const booking = (request, venue) => `SELECT public.customer_portal_create_reservation(
+const booking = (request, venue, daysAhead = 1) => `SELECT public.customer_portal_create_reservation(
   '${id(request)}', '${id(venue)}',
-  to_char((now() AT TIME ZONE 'UTC')::date + interval '1 day 13 hours 30 minutes', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 2);`
+  to_char((now() AT TIME ZONE 'UTC')::date + make_interval(days => ${daysAhead}, hours => 13, mins => 30), 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 2);`
 
 async function waitForCompetitor(waitEvent) {
   for (let attempt = 0; attempt < 40; attempt++) {
@@ -101,6 +101,14 @@ try {
   assert.match(denied.message, /This time is no longer available/)
   assert.equal(await scalar(`SELECT count(*) || ':' || count(DISTINCT restaurant_id) FROM public.reservations`), '2:2')
   assert.equal(await scalar(`SELECT count(*) FROM public.reservations WHERE request_id = '${id(73)}'`), '0')
+  const interruptedBooking = booking(200, 1, 3)
+  await holder.query(`BEGIN; ${actor(11)} ${interruptedBooking}`)
+  await holder.query('ROLLBACK')
+  assert.equal(await scalar(`SELECT count(*) FROM public.reservations WHERE request_id='${id(200)}'`),'0')
+  await holder.query(`BEGIN; ${actor(11)} ${interruptedBooking} ${interruptedBooking}`)
+  assert.equal((await holder.query(`SELECT count(*) FROM public.customer_notifications n
+    JOIN public.reservations r ON r.id=n.reservation_id WHERE r.request_id='${id(200)}' AND n.kind='submitted'`)).rows[0].count,'1')
+  await holder.query('ROLLBACK')
   await admin.query(`BEGIN; ${actor(22)}`)
   assert.equal(await scalar(`SELECT count(*) FROM public.reservations WHERE request_id = '${id(71)}'`), '0')
   await admin.query('ROLLBACK')
@@ -337,6 +345,31 @@ try {
   assert.equal(await scalar("SELECT items->0->>'completedAt' FROM public.orders WHERE id='kitchen-write-a'"), completedAt)
   await withActor(55, `SELECT public.serverai_kitchen_advance('${id(1)}','kitchen-write-a',NULL)`)
   assert.equal(await scalar("SELECT status FROM public.orders WHERE id='kitchen-write-a'"), 'Ready')
+  await admin.query(`INSERT INTO public.orders(id,restaurant_id,status,items) VALUES
+    ('two-terminal-a','${id(1)}','Pending','[{"name":"Soup","quantity":1},{"name":"Salad","quantity":1}]'),
+    ('two-terminal-b','${id(2)}','Pending','[{"name":"Bread","quantity":1}]')`)
+  const advanceLine = index => `SELECT public.serverai_kitchen_advance('${id(1)}','two-terminal-a',${index}) AS updated`
+  await holder.query(`BEGIN; ${actor(55)}`)
+  assert.equal((await holder.query(advanceLine(0))).rows[0].updated,true)
+  await competitor.query(`BEGIN; ${actor(55)}`)
+  const secondTerminal = competitor.query(advanceLine(1)).then(result => ({result}), error => ({error}))
+  await waitForCompetitor('transactionid')
+  assert.equal((await withActor(22,"UPDATE public.orders SET status='Preparing' WHERE id='two-terminal-b'")).rowCount,1)
+  await holder.query('ROLLBACK')
+  const secondLine = await secondTerminal
+  if (secondLine.error) throw secondLine.error
+  assert.equal(secondLine.result.rows[0].updated,true)
+  await competitor.query('COMMIT')
+  const readTerminal = async () => (await withActor(55,`SELECT public.serverai_kitchen_tickets('${id(1)}') AS ticket`))
+    .rows.find(row => row.ticket.id === 'two-terminal-a').ticket.items
+  const afterRollback = await readTerminal()
+  assert.equal(afterRollback[0].completedAt,null)
+  assert.ok(afterRollback[1].completedAt)
+  assert.equal((await withActor(55,advanceLine(0))).rows[0].updated,true)
+  const afterRetry = await readTerminal()
+  assert.ok(afterRetry[0].completedAt)
+  assert.equal(afterRetry[1].completedAt,afterRollback[1].completedAt)
+  assert.equal(await scalar("SELECT status FROM public.orders WHERE id='two-terminal-b'"),'Preparing')
   await admin.query(await read('../supabase/staging/serverai-attendance-timezone.sql'))
   // Model the hosted legacy tenant settings policy. The operational overlay
   // still supplies the restrictive manager check.
