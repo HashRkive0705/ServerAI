@@ -1058,6 +1058,22 @@ try {
   assert.equal(await scalar("SELECT current_stock FROM public.inventory_items WHERE id='lifecycle-stock'"),'4.0')
   assert.equal(await scalar("SELECT count(*) FROM public.inventory_movements WHERE order_id='lifecycle-order'"),'1')
   assert.equal(await scalar(`SELECT count(*) FROM public.customer_loyalty_ledger WHERE reservation_id='${diningBooking}'`),'0')
+  await holder.query(`BEGIN; ${actor(196)}
+    UPDATE public.orders SET payment_status='Pending' WHERE id='lifecycle-order'`)
+  await competitor.query(`BEGIN; ${actor(196)}`)
+  const staleCancel = competitor.query(`UPDATE public.orders SET status='Cancelled'
+    WHERE id='lifecycle-order' AND restaurant_id='${id(197)}' AND status='Served'
+      AND payment_status='Unpaid' RETURNING id`).then(result => ({result}), error => ({error}))
+  await waitForCompetitor('transactionid')
+  await holder.query('COMMIT')
+  const cancelAfterPayment = await staleCancel
+  if (cancelAfterPayment.error) throw cancelAfterPayment.error
+  assert.equal(cancelAfterPayment.result.rowCount,0)
+  await competitor.query('COMMIT')
+  assert.equal(await scalar("SELECT status FROM public.orders WHERE id='lifecycle-order'"),'Served')
+  assert.equal(await scalar("SELECT payment_status FROM public.orders WHERE id='lifecycle-order'"),'Pending')
+  assert.equal(await scalar("SELECT count(*) FROM public.inventory_movements WHERE order_id='lifecycle-order'"),'1')
+  await admin.query("UPDATE public.orders SET payment_status='Unpaid' WHERE id='lifecycle-order'")
   await withActor(196,"UPDATE public.orders SET status='Cancelled' WHERE id='lifecycle-order'")
   assert.equal(await scalar("SELECT current_stock FROM public.inventory_items WHERE id='lifecycle-stock'"),'5.0')
 

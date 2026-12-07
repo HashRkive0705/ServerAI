@@ -185,7 +185,7 @@ export default function OrderDetailsScreen({
 
               {/* Status control buttons */}
               <div className="flex items-center gap-2">
-                {!['Served', 'Cancelled'].includes(selectedOrder.status) && (
+                {['Pending', 'Preparing', 'Ready'].includes(selectedOrder.status) && (
                   <button
                     onClick={() => handleBumpStatus(selectedOrder)}
                     className="px-4 py-2 bg-[#E6B94F] hover:bg-[#C99B35] text-black text-xs font-mono font-bold rounded-lg flex items-center gap-1.5 cursor-pointer transition-colors shadow-md shadow-[#E6B94F]/5"
@@ -327,8 +327,10 @@ export default function OrderDetailsScreen({
                     disabled={selectedOrder.status === 'Cancelled' ||
                       (['Served', 'Completed'].includes(selectedOrder.status) && !canReverseStock)}
                     onClick={() => {
-                      if (['Served', 'Completed'].includes(selectedOrder.status) &&
-                          !window.confirm('Cancel this order and restore its recorded recipe quantities to stock?')) return;
+                      const action = ['Served', 'Completed'].includes(selectedOrder.status)
+                        ? 'Cancel this ticket and restore the ingredients recorded for it?'
+                        : 'Cancel this ticket?';
+                      if (!window.confirm(`${action}\nRecorded payment status: ${selectedOrder.paymentStatus}. Refunds are handled separately.`)) return;
                       onCancelOrder(selectedOrder.id);
                     }}
                     className="px-3 bg-red-950/40 hover:bg-red-950/80 border border-red-500/20 text-red-400 rounded flex items-center justify-center cursor-pointer transition-colors"

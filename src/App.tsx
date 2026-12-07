@@ -62,6 +62,7 @@ export default function App() {
 }
 
 type PersistedReservation = Reservation & { version: number }
+type PersistedOrder = Order & { recordedPaymentStatus: Order['paymentStatus'] | null }
 
 function RestaurantWorkspace() {
   const { user, profile, loading, signOut, reloadProfile } = useAuth()
@@ -89,7 +90,7 @@ function RestaurantWorkspace() {
   }
 
   const [orders, setOrders] =
-    useState<Order[]>([])
+    useState<PersistedOrder[]>([])
 
   const [reservations, setReservations] =
     useState<PersistedReservation[]>([])
@@ -394,7 +395,7 @@ useEffect(() => {
       return
     }
 
-    const loadedOrders: Order[] =
+    const loadedOrders: PersistedOrder[] =
       (data ?? []).map(order => {
         const items = Array.isArray(order.items)
           ? order.items
@@ -430,6 +431,7 @@ useEffect(() => {
           time: order.time ?? '',
           createdAt: order.created_at,
           paymentStatus: order.payment_status ?? 'Unpaid',
+          recordedPaymentStatus: order.payment_status ?? null,
           paymentMethod: order.payment_method ?? undefined,
           specialInstructions: order.special_instructions ?? undefined,
           timeline: {
@@ -845,10 +847,15 @@ useEffect(() => {
     const patch = orderStatusPatch(order, status, new Date().toISOString())
     if (!patch) return
 
-    const { data, error } = await supabase.from('orders')
+    let update = supabase.from('orders')
       .update(patch)
       .eq('restaurant_id', restaurantId).eq('id', orderId).eq('status', order.status)
-      .select('status, timeline').maybeSingle()
+    if (status === 'Cancelled') {
+      update = order.recordedPaymentStatus === null
+        ? update.is('payment_status', null)
+        : update.eq('payment_status', order.recordedPaymentStatus)
+    }
+    const { data, error } = await update.select('status, timeline').maybeSingle()
 
     if (error || !data) {
       void refreshOrders.current?.()
@@ -918,7 +925,7 @@ useEffect(() => {
     const saved = data ?? existing?.data
     if (!saved) throw new Error('Order persistence could not be confirmed.')
 
-    const newOrder: Order = {
+    const newOrder: PersistedOrder = {
       id: orderId,
       customerName: saved.customer_name,
       tableNo: saved.table_no,
@@ -928,7 +935,8 @@ useEffect(() => {
       total: Number(saved.total),
       time: saved.time,
       createdAt: saved.created_at,
-      paymentStatus: saved.payment_status,
+      paymentStatus: saved.payment_status ?? 'Unpaid',
+      recordedPaymentStatus: saved.payment_status ?? null,
       paymentMethod: saved.payment_method ?? undefined,
       specialInstructions: saved.special_instructions ?? undefined,
       timeline: saved.timeline

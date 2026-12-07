@@ -24,7 +24,7 @@ try {
   await context.routeWebSocket(/.*/, socket => socket.close())
   const ticket = {
     id: 'synthetic-order', restaurant_id: venue, status: 'Preparing', customer_name: 'Synthetic diner',
-    table_no: 'A1', time: '12:00', created_at: '2026-10-01T12:00:00Z', timeline: {},
+    table_no: 'A1', time: '12:00', created_at: '2026-10-01T12:00:00Z', timeline: {}, payment_status: 'Unpaid',
     items: [{ name: 'Soup', quantity: 1, price: 10 }, { name: 'Salad', quantity: 1, price: 5 }]
   }
   const committedStamp = '2026-10-01T12:05:00Z'
@@ -32,6 +32,7 @@ try {
   const fixtureErrors = []
   let membershipActive = true
   let activeVenue = venue
+  let currentRole = 'manager'
   const posTables = { [venue]: 'Tandoor A', [otherVenue]: 'Terrace B' }
   const submittedTickets = []
   const reservation = {
@@ -56,7 +57,7 @@ try {
     }
     if (url.pathname === '/rest/v1/profiles') {
       return reply({ id: actor.id, restaurant_id: membershipActive ? activeVenue : null,
-        full_name: 'Synthetic manager', role: 'manager' })
+        full_name: 'Synthetic manager', role: currentRole })
     }
     if (['/rest/v1/rpc/serverai_pending_purchases', '/rest/v1/rpc/serverai_venue_staff'].includes(url.pathname)) {
       return reply([])
@@ -128,6 +129,10 @@ try {
       fixtureErrors.push('Status update omitted the expected saved state')
       return reply([])
     }
+    if (patch.status === 'Cancelled') {
+      ticket.payment_status = 'Pending'
+      if (url.searchParams.get('payment_status') !== 'eq.' + ticket.payment_status) return reply([])
+    }
     Object.assign(ticket, patch)
     if (patch.status === 'Served') {
       // The database committed, but the response was lost.
@@ -168,13 +173,18 @@ try {
   assert.equal(await serve.count(), 0)
   assert.deepEqual(writes.filter(write => write.status).map(write => write.status), ['Ready', 'Served'])
   assert.equal(dialogs.length, 2)
+  await page.getByRole('button', { name: 'Cancel and reverse stock' }).click()
+  await page.locator('#order_detail_panel').getByText('PENDING', { exact: true }).waitFor()
+  assert.equal(ticket.status, 'Served')
+  assert.match(dialogs[2], /Recorded payment status: Unpaid.*Refunds are handled separately/)
+  assert.match(dialogs[3], /order changed or could not be saved/i)
   await page.getByRole('button', { name: 'Reservations', exact: true }).click()
   const booking = page.getByRole('row').filter({ hasText: 'Synthetic reservation guest' })
   const seat = booking.getByRole('button', { name: 'SEAT', exact: true })
   await seat.click()
   await booking.getByText('Garden 2', { exact: true }).waitFor()
   assert.equal(reservation.status, 'Expected')
-  assert.match(dialogs[2], /Check the latest details/)
+  assert.match(dialogs[4], /Check the latest details/)
   await seat.click()
   await booking.getByText('Seated', { exact: true }).waitFor()
   assert.deepEqual(reservationVersions, ['eq.1', 'eq.2'])
@@ -213,6 +223,13 @@ try {
   assert.match(contents, /Saved order total: INR 12\.34/)
   assert.match(contents, /Recorded payment status: Unpaid/)
   assert.match(contents, /Table: Terrace B/)
+  currentRole = 'staff'
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await page.getByRole('button', { name: 'Kitchen Display' }).waitFor({ state: 'hidden' })
+  await page.getByRole('button', { name: 'NEW ORDER (POS)' }).click()
+  await page.getByRole('button', { name: 'Add to Ticket' }).click()
+  await page.getByText('₹12.34 each', { exact: true }).waitFor()
+  assert.equal(await page.getByRole('button', { name: '₹12.34 each', exact: true }).count(), 0)
   membershipActive = false
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await page.getByRole('heading', { name: 'Restaurant access unavailable' }).waitFor()

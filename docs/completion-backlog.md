@@ -19,7 +19,7 @@ Random Forest forecasting pipeline under `ml/`.
 | Critical | Reservations, seating and waitlist | Shared | Hosted booking and waitlist contention, staff completion, customer notifications and review passed | 11 | Complete browser acceptance |
 | Critical | OTP and hosted Realtime | Shared | Portal explains verification throttling and synthetic Chromium verified recovery. Staging Phone Auth is disabled | 36 | Configure approved staging Phone Auth and provider, then exercise OTP, reconnect and other scoped events |
 | High | Menu and stock | ServerAI | Tagged receipts, lot balances, expiry, spoilage and lot history are implemented. Hosted recipe use and reversal follow the tracked lots | 5 | Verify browser flow and cross-terminal updates, reconcile opening stock, and add audited lot assignment for legacy stock |
-| Critical | Cross-app acceptance, release and pilot | Shared | PostgreSQL 17 covers the venue lifecycle, concurrent recovery, table isolation and saved amount binding for concurrent two-venue POS tickets. Headless Chromium covers the saved order summary, venue switching, and POS to KDS table consistency | 76 | Hosted two-tenant browser acceptance, monitoring, rollback, privacy and pilot checks |
+| Critical | Cross-app acceptance, release and pilot | Shared | PostgreSQL 17 covers the venue lifecycle, saved amount binding and concurrent payment-state changes during cancellation. Headless Chromium covers cancellation recovery, venue switching, POS to KDS table consistency and removal of price controls after a simulated staff role change | 74 | Hosted two-tenant browser acceptance, monitoring, rollback, privacy and pilot checks |
 | Medium | Staff lifecycle and payroll | ServerAI | Owners and managers can configure the attendance time zone, export historical date ranges and close overnight shifts against their start date | 34 | Browser validation, legacy staff transition, concurrent shift starts, reporting corrections and approved payroll rules |
 | Medium | Procurement and recipe consumption | ServerAI | Hosted recipe deduction, shortfall protection, retries, reversal, tenant isolation, reconciliation and CSV passed. Synthetic fixtures removed | 0 | Preserve staged evidence and reconcile legacy orders under the venue stock work |
 | Medium | Payments and refunds | Shared | Manager-only sandbox recovery review shows scoped terminal deliveries and next actions. A mock sink preserves newer incident state on late replay | 10 | Approve provider adapter, sandbox credentials, refund and reservation deposit rules. Verify isolated provider recovery, operational ownership, and an approved alert sink |
@@ -31,10 +31,19 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **444 hours** across both apps
+Estimated remaining engineering effort is **442 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
+
+The estimate moved from 444 to 442 hours after cancellation began matching
+the saved payment status as well as venue, order and order status.
+PostgreSQL 17 verified that a pending payment committed by a concurrent
+transaction invalidates the cancellation without reversing stock. Headless
+Chromium verified refresh after that conflict, explicit cancellation
+confirmation with a separate refund notice, and removal of ticket-price
+controls after a simulated manager-to-staff role change. Refund policy and
+hosted provider acceptance remain open.
 
 The estimate moved from 446 to 444 hours after replacing hard-coded order
 detail surcharges and the simulated print action with the saved order amount
