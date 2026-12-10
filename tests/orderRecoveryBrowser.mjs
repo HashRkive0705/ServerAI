@@ -34,6 +34,13 @@ try {
   let membershipActive = true
   let activeVenue = venue
   let currentRole = 'manager'
+  const revision = serial => '00000000-0000-0000-0000-' + String(serial).padStart(12, '0')
+  const projectedTicket = {
+    id: 'kitchen-revision-ticket', revision: revision(1), status: 'Preparing',
+    table_no: 'Terrace B', time: '12:00',
+    items: [{ name: 'Soup revision', quantity: 1 }, { name: 'Salad revision', quantity: 1 }]
+  }
+  const kitchenAttempts = []
   const posTables = { [venue]: 'Tandoor A', [otherVenue]: 'Terrace B' }
   const submittedTickets = []
   const reservation = {
@@ -64,6 +71,27 @@ try {
       return reply([])
     }
     if (url.pathname === '/rest/v1/rpc/serverai_venue_invitation') return reply(null)
+    if (url.pathname === '/rest/v1/rpc/serverai_kitchen_tickets') {
+      const body = request.postDataJSON()
+      assert.equal(body.p_restaurant_id, otherVenue)
+      return reply(projectedTicket.status === 'Ready' ? [] : [projectedTicket])
+    }
+    if (url.pathname === '/rest/v1/rpc/serverai_kitchen_advance') {
+      const body = request.postDataJSON()
+      assert.equal(body.p_restaurant_id, otherVenue)
+      assert.equal(body.p_order_id, projectedTicket.id)
+      kitchenAttempts.push(body)
+      if (kitchenAttempts.length === 1) {
+        projectedTicket.items = [{ ...projectedTicket.items[1], completedAt: committedStamp },
+          { ...projectedTicket.items[0], quantity: 2 }]
+        projectedTicket.revision = revision(2)
+      }
+      if (body.p_expected_revision !== projectedTicket.revision) return reply(false)
+      if (body.p_line_index === null) projectedTicket.status = 'Ready'
+      else projectedTicket.items[body.p_line_index].completedAt = committedStamp
+      projectedTicket.revision = revision(3)
+      return reply(true)
+    }
     if (['/rest/v1/tables', '/rest/v1/menu_items'].includes(url.pathname)) {
       const requestedVenue = url.searchParams.get('restaurant_id')?.slice(3)
       if (!Object.hasOwn(posTables, requestedVenue)) {
@@ -123,6 +151,7 @@ try {
         fixtureErrors.push('Line retry did not compare against the refreshed order')
         return reply([])
       }
+      assert.equal(url.searchParams.get('total'), 'eq.' + ticket.total)
       ticket.items = patch.items
       return reply([{ items: ticket.items }])
     }
@@ -246,6 +275,21 @@ try {
   await page.getByRole('button', { name: 'Add to Ticket' }).click()
   await page.getByText('₹12.34 each', { exact: true }).waitFor()
   assert.equal(await page.getByRole('button', { name: '₹12.34 each', exact: true }).count(), 0)
+  currentRole = 'kitchen'
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await done.nth(1).waitFor()
+  assert.equal(await page.getByRole('button', { name: /POS & Orders/ }).count(), 0)
+  await done.first().click()
+  await page.getByRole('heading', { name: '2x Soup revision' }).waitFor()
+  assert.equal(projectedTicket.items[1].completedAt, undefined)
+  assert.match(dialogs.at(-1), /Review the refreshed ticket/)
+  await done.first().click()
+  await done.first().waitFor({ state: 'hidden' })
+  assert.equal(projectedTicket.items[0].completedAt, committedStamp)
+  await page.getByRole('button', { name: 'DISPATCH kitchen-revision-ticket' }).click()
+  await page.getByRole('button', { name: 'DISPATCH kitchen-revision-ticket' }).waitFor({ state: 'hidden' })
+  assert.deepEqual(kitchenAttempts.map(body => [body.p_line_index,body.p_expected_revision]),
+    [[0,revision(1)],[1,revision(2)],[null,revision(3)]])
   membershipActive = false
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await page.getByRole('heading', { name: 'Restaurant access unavailable' }).waitFor()

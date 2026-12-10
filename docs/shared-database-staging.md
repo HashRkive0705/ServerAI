@@ -600,3 +600,26 @@ estimate for completed-reservation covers. The holdout MAE is an error
 measure. Test insufficient history first, then add a clearly synthetic
 84-day series before testing a successful staged prediction. Verify model
 failure leaves the dashboard available and shows a recoverable error.
+## Kitchen ticket revision rollout
+
+`supabase/staging/serverai-kitchen-revisions.sql` requires the existing
+kitchen workspace and an authorized staging operator. Rehearse with the
+native PostgreSQL 17 suite. Verify the staging project identity outside
+the SQL session guard, save a recovery point, and schedule the transactional
+migration with the matching ServerAI build. The new column backfills all
+orders and takes a table lock. Check its impact against staging before
+choosing the installation window. Reload the PostgREST schema cache if it
+has not picked up the revised RPC signature after commit.
+
+Run `supabase/staging/kitchen-revisions-acceptance.readonly.sql` and expect
+zero rows. With approved staging accounts, use two kitchen terminals on the
+same synthetic ticket. Commit a line action in one terminal, submit the
+other terminal's prior revision, and verify that it refreshes without
+overwriting the committed line. Verify a foreign venue cannot access the
+ticket and that no stock, payment or loyalty records changed.
+
+Keep kitchen writes paused if migration or post-install checks fail.
+An aborted SQL transaction leaves the prior schema intact. For a
+post-commit recovery, coordinate application rollback and database
+recovery with the authorized operator using the verified recovery point.
+The legacy write signature is disabled by this migration.

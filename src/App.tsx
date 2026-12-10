@@ -65,6 +65,7 @@ type PersistedReservation = Reservation & { version: number }
 type PersistedOrder = Order & {
   recordedPaymentStatus: Order['paymentStatus'] | null
   recordedTotal: number | string | null
+  kitchenRevision: string | null
 }
 
 function RestaurantWorkspace() {
@@ -432,6 +433,7 @@ useEffect(() => {
               order.total ?? calculatedTotal
             ),
           recordedTotal: order.total ?? null,
+          kitchenRevision: order.revision ?? null,
           time: order.time ?? '',
           createdAt: order.created_at,
           paymentStatus: order.payment_status ?? 'Unpaid',
@@ -832,19 +834,24 @@ useEffect(() => {
   // ORDER HANDLERS
   // -------------------------
 
-  const advanceKitchenTicket = async (orderId: string, lineIndex: number | null) => {
+  const advanceKitchenTicket = async (order: PersistedOrder, lineIndex: number | null) => {
+    if (!order.kitchenRevision) {
+      alert('Kitchen updates require the kitchen revision migration. Ask your administrator.')
+      return
+    }
     const { data, error } = await supabase.rpc('serverai_kitchen_advance', {
-      p_restaurant_id: restaurantId, p_order_id: orderId, p_line_index: lineIndex
+      p_restaurant_id: restaurantId, p_order_id: order.id, p_line_index: lineIndex,
+      p_expected_revision: order.kitchenRevision
     })
     void refreshOrders.current?.()
-    if (error || !data) alert('The kitchen ticket changed or could not be saved.')
+    if (error || !data) alert('The kitchen ticket changed or could not be saved. Review the refreshed ticket before retrying.')
   }
 
   const handleUpdateOrderStatus = async (orderId: string, status: Order['status']) => {
     const order = orders.find(({ id }) => id === orderId)
     if (!restaurantId || !order || order.status === status) return
     if (kitchenOnly) {
-      if (status === 'Ready') await advanceKitchenTicket(orderId, null)
+      if (status === 'Ready') await advanceKitchenTicket(order, null)
       return
     }
 
@@ -861,11 +868,9 @@ useEffect(() => {
     }
     if (status === 'Ready' || status === 'Served') {
       update = update.eq('items', JSON.stringify(order.items))
-      if (status === 'Served') {
-        update = order.recordedTotal === null
-          ? update.is('total', null)
-          : update.eq('total', order.recordedTotal)
-      }
+      update = order.recordedTotal === null
+        ? update.is('total', null)
+        : update.eq('total', order.recordedTotal)
     }
     const { data, error } = await update.select('status, timeline').maybeSingle()
 
@@ -946,6 +951,7 @@ useEffect(() => {
       status: saved.status,
       total: Number(saved.total),
       recordedTotal: saved.total ?? null,
+      kitchenRevision: null,
       time: saved.time,
       createdAt: saved.created_at,
       paymentStatus: saved.payment_status ?? 'Unpaid',
@@ -973,18 +979,20 @@ useEffect(() => {
     const order = orders.find(({ id }) => id === orderId)
     if (!order || !restaurantId) return
     if (kitchenOnly) {
-      await advanceKitchenTicket(orderId, lineIndex)
+      await advanceKitchenTicket(order, lineIndex)
       return
     }
 
     const items = completeOrderLine(order, lineIndex, new Date().toISOString())
     if (!items) return
 
-    const { data, error } = await supabase.from('orders')
+    const update = supabase.from('orders')
       .update({ items })
       .eq('restaurant_id', restaurantId).eq('id', orderId)
       .eq('status', order.status).eq('items', JSON.stringify(order.items))
-      .select('items').maybeSingle()
+    const { data, error } = await (order.recordedTotal === null
+      ? update.is('total', null)
+      : update.eq('total', order.recordedTotal)).select('items').maybeSingle()
 
     if (error || !data) {
       void refreshOrders.current?.()
