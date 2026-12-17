@@ -836,7 +836,6 @@ try {
     VALUES ('guest-sharing-fixture','haysa_guest_sharing_status'),('sandbox-ledger-fixture','haysa_sandbox_payment_ledger')`)
   const catalogSql = (await read('./hostedCandidateCatalog.sql'))
     .replace("current_database()<>'postgres'", "current_database()<>'haysa_native_test'")
-  await admin.query(catalogSql)
   await admin.query(await read('../supabase/staging/serverai-loyalty-vouchers.sql'))
   await admin.query(`
     UPDATE haysa_private.loyalty_policy SET enabled=true WHERE singleton;
@@ -1163,6 +1162,18 @@ try {
   await competitor.query('COMMIT')
   assert.equal(await scalar("SELECT quantity_change FROM public.inventory_movements WHERE order_id='serve-after-edit'"),'-1.0')
   await admin.query(await read('../supabase/staging/serverai-kitchen-revisions.sql'))
+  await assert.rejects(admin.query(catalogSql), /Expected staging candidates are incomplete/)
+  await admin.query('ROLLBACK')
+  await admin.query(`INSERT INTO supabase_migrations.schema_migrations(version,name)
+    VALUES ('kitchen-revisions-fixture','haysa_kitchen_revisions')`)
+  await admin.query(catalogSql)
+  await admin.query('ALTER TABLE public.orders DISABLE TRIGGER serverai_rotate_kitchen_revision')
+  try {
+    await assert.rejects(admin.query(catalogSql), /Kitchen revision prerequisites or grants/)
+  } finally {
+    await admin.query('ROLLBACK')
+    await admin.query('ALTER TABLE public.orders ENABLE TRIGGER serverai_rotate_kitchen_revision')
+  }
   const kitchenCatalog = await admin.query(await read('../supabase/staging/kitchen-revisions-acceptance.readonly.sql'))
   assert.deepEqual(kitchenCatalog.flatMap(result=>result.rows),[])
   assert.equal(await scalar("SELECT has_function_privilege('authenticated','public.serverai_kitchen_advance(uuid,text,integer)','EXECUTE')"),false)

@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 /** Realtime notifications invalidate the snapshot. Reads always go through RLS. */
 export function watchRestaurantRows(
   client: SupabaseClient,
-  table: 'orders' | 'reservations' | 'tables' | 'inventory_items',
+  table: 'orders' | 'reservations' | 'tables' | 'inventory_items' | 'waitlist_entries',
   restaurantId: string,
   load: (signal: AbortSignal) => Promise<void>,
   options: { realtime?: boolean; intervalMs?: number } = {}

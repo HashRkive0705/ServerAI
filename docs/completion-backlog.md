@@ -3,7 +3,7 @@
 ServerAI development branch: codex/haysa-completion. The cloud branch
 dev/haysa-management-persistence and commit 492c42b were absent from the
 fetched ServerAI refs. Customer Portal baseline: codex/portal-stabilization
-at 21ff2fc. Its two SQL candidates match the ServerAI fixture copies and
+at 47b4cff. Its two SQL candidates match the ServerAI fixture copies and
 own the customer RPC and Auth provisioning work. Its 58 checks passed,
 including synthetic HTTP and UI flows. It also contains the recovered
 Random Forest forecasting pipeline under `ml/`.
@@ -19,7 +19,7 @@ Random Forest forecasting pipeline under `ml/`.
 | Critical | Reservations, seating and waitlist | Shared | Hosted booking and waitlist contention, staff completion, customer notifications and review passed | 11 | Complete browser acceptance |
 | Critical | OTP and hosted Realtime | Shared | Portal explains verification throttling and synthetic Chromium verified recovery. Staging Phone Auth is disabled | 36 | Configure approved staging Phone Auth and provider, then exercise OTP, reconnect and other scoped events |
 | High | Menu and stock | ServerAI | Tagged receipts, lot balances, expiry, spoilage and lot history are implemented. Hosted recipe use and reversal follow the tracked lots | 5 | Verify browser flow and cross-terminal updates, reconcile opening stock, and add audited lot assignment for legacy stock |
-| Critical | Cross-app acceptance, release and pilot | Shared | PostgreSQL 17 and headless Chromium cover floor order conflicts and revision-checked kitchen actions. A read-only check verifies the kitchen migration and RPC grants | 67 | Authorized operator installs the rehearsed kitchen revision migration. Verify the coordinated build with hosted two-tenant browser acceptance, monitoring, rollback, privacy and pilot checks |
+| Critical | Cross-app acceptance, release and pilot | Shared | Chromium covers seating recovery after a lost response. One read-only catalog suite checks all three migrations and the kitchen write grants | 65 | Authorized operator installs the rehearsed migrations. Verify the coordinated build with hosted two-tenant browser acceptance, monitoring, rollback, privacy and pilot checks |
 | Medium | Staff lifecycle and payroll | ServerAI | Owners and managers can configure the attendance time zone, export historical date ranges and close overnight shifts against their start date | 34 | Browser validation, legacy staff transition, concurrent shift starts, reporting corrections and approved payroll rules |
 | Medium | Procurement and recipe consumption | ServerAI | Hosted recipe deduction, shortfall protection, retries, reversal, tenant isolation, reconciliation and CSV passed. Synthetic fixtures removed | 0 | Preserve staged evidence and reconcile legacy orders under the venue stock work |
 | Medium | Payments and refunds | Shared | Manager-only sandbox recovery review shows scoped terminal deliveries and next actions. A mock sink preserves newer incident state on late replay | 10 | Approve provider adapter, sandbox credentials, refund and reservation deposit rules. Verify isolated provider recovery, operational ownership, and an approved alert sink |
@@ -31,10 +31,17 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **433 hours** across both apps
+Estimated remaining engineering effort is **431 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
+
+The estimate moved from 433 to 431 hours for waitlist and table refresh
+after an uncertain seating response and a single executable catalog
+check covering all three staging candidates. Chromium confirmed the
+occupied table and removed the seated party from the queue after a lost
+response. Disposable PostgreSQL 17 verified that the catalog check
+rejects missing kitchen migration history and a disabled revision trigger.
 
 The estimate moved from 435 to 433 hours for new Portal consent recovery
 work on codex/portal-stabilization at 47b4cff. Delayed previews and approvals

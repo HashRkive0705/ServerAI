@@ -67,9 +67,18 @@ bindings to those roles.
 
 ## Acceptance
 
-Run [the read-only catalog check](../tests/hostedCandidateCatalog.sql)
-after the consent and payment migrations are recorded. It checks the target marker,
-expected migrations, RPC grants, row security and NOLOGIN payment roles.
+Run the complete read-only catalog suite after recording all three
+migrations. Use the operator's existing TLS-verified staging connection
+through their environment or credential store, then run from the repo root:
+
+```powershell
+psql -X -v ON_ERROR_STOP=1 -f tests/hostedCandidateCatalog.sql
+```
+
+Check for exit code zero and `staged_candidate_catalog = passed` before
+browser acceptance. The suite rejects missing or duplicate migration history
+and checks the target marker, RPC grants, kitchen trigger, row security and
+NOLOGIN payment roles in a read-only transaction.
 
 - A manager can see their venue's pending, approved and expired request
   status. A foreign manager, customer and anonymous caller cannot read

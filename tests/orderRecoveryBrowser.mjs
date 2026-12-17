@@ -33,6 +33,7 @@ try {
   const fixtureErrors = []
   let membershipActive = true
   let activeVenue = venue
+  let walkInSeated = false
   let currentRole = 'manager'
   const revision = serial => '00000000-0000-0000-0000-' + String(serial).padStart(12, '0')
   const projectedTicket = {
@@ -72,6 +73,18 @@ try {
       return reply([])
     }
     if (url.pathname === '/rest/v1/rpc/serverai_venue_invitation') return reply(null)
+    if (url.pathname === '/rest/v1/waitlist_entries') {
+      return reply(url.searchParams.get('restaurant_id') === 'eq.' + venue
+        ? [{ id: 'walk-in', name: 'Concurrent walk-in', size: 2, status: walkInSeated ? 'Seated' : 'Waiting' }] : [])
+    }
+    if (url.pathname === '/rest/v1/rpc/serverai_seat_waitlist') {
+      const body = request.postDataJSON()
+      assert.equal(body.p_restaurant_id, venue)
+      assert.equal(body.p_waitlist_id, 'walk-in')
+      assert.equal(body.p_table_id, venue)
+      walkInSeated = true
+      return route.abort('connectionreset')
+    }
     if (url.pathname === '/rest/v1/rpc/serverai_kitchen_tickets') {
       const body = request.postDataJSON()
       assert.equal(body.p_restaurant_id, otherVenue)
@@ -105,7 +118,9 @@ try {
         return reply([], 403)
       }
       return url.pathname.endsWith('/tables')
-        ? reply([{ id: requestedVenue, table_number: posTables[requestedVenue], capacity: 4, status: 'Vacant' }])
+        ? reply([{ id: requestedVenue, table_number: posTables[requestedVenue], capacity: 4,
+          status: requestedVenue === venue && walkInSeated ? 'Occupied' : 'Vacant',
+          current_guest: requestedVenue === venue && walkInSeated ? 'Concurrent walk-in' : null }])
         : reply([{ id: 'soup-' + requestedVenue, name: 'House soup', is_available: true, category: 'Mains', price: 12.34 }])
     }
     if (url.pathname === '/rest/v1/reservations') {
@@ -239,6 +254,12 @@ try {
   await seat.click()
   await booking.getByText('Seated', { exact: true }).waitFor()
   assert.deepEqual(reservationVersions, ['eq.1', 'eq.2'])
+  await page.getByRole('button', { name: 'Waitlist & Tables' }).click()
+  await page.getByRole('heading', { name: /Concurrent walk-in/ }).click()
+  await page.getByRole('button', { name: /VACANT/ }).click()
+  await page.getByRole('button', { name: /Concurrent walk-in.*Seated/i }).waitFor()
+  assert.match(dialogs.at(-1), /Could not confirm seating/)
+  await page.getByText(/Waitlist queue is empty/).waitFor()
   await page.getByRole('button', { name: 'NEW ORDER (POS)' }).click()
   const tableSelect = page.getByLabel('Assign Table')
   await tableSelect.getByRole('option', { name: posTables[venue] }).waitFor({ state: 'attached' })

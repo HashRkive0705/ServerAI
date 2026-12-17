@@ -3,7 +3,7 @@ import { UtensilsCrossed, Plus, Clock, MessageSquare, Check, Bell, AlertTriangle
 import { WaitlistItem, Order } from '../types';
 interface RestaurantTable {
   id: string
-  tableNumber: number
+  tableReference: string
   capacity: number
   status: 'Occupied' | 'Vacant'
   currentGuest: string
@@ -305,7 +305,7 @@ export default function WaitlistScreen({
                     }`}
                   >
                     <div className="w-full flex justify-between items-center">
-                      <span className="font-mono text-xs font-bold text-white">Table {tbl.tableNumber}</span>
+                      <span className="font-mono text-xs font-bold text-white">{tbl.tableReference || 'Unnamed table'}</span>
                       <span className="text-[9px] font-mono font-medium text-gray-500 bg-[#1B4035] px-1 py-0.2 rounded">
                         Cap: {tbl.capacity}
                       </span>
@@ -329,7 +329,7 @@ export default function WaitlistScreen({
 
           <div className="text-[10px] font-mono text-gray-500 uppercase mt-4 pt-4 border-t border-[#285044]/30 flex justify-between">
             <span>* Double tap walk-in cards to eject from queue</span>
-            <span>Est. Availability: 5 Tables vacant</span>
+            <span>{tables.filter(table => table.status === 'Vacant').length} tables vacant</span>
           </div>
         </div>
       </div>

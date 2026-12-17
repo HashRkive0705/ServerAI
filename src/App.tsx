@@ -77,6 +77,8 @@ function RestaurantWorkspace() {
   const [attendanceTimeZone, setAttendanceTimeZone] = useState<string | null>(null)
   const kitchenOnly = staffRole === 'kitchen'
   const refreshOrders = useRef<(() => Promise<void>) | null>(null)
+  const refreshWaitlist = useRef<(() => Promise<void>) | null>(null)
+  const refreshTables = useRef<(() => Promise<void>) | null>(null)
   const [kitchenFeedError, setKitchenFeedError] = useState<string | null>(null)
   const refreshReservations = useRef<(() => Promise<void>) | null>(null)
 
@@ -129,14 +131,14 @@ function RestaurantWorkspace() {
     useState<AIInsight[]>([])
 
   useEffect(() => {
-    let active = true
     setWaitlist([])
     if (!restaurantId || !floorAccess) return
-    async function loadWaitlist() {
+    async function loadWaitlist(signal: AbortSignal) {
       const { data, error } = await supabase.from('waitlist_entries')
         .select('id,name,size,time_added,est_wait_time,status,notes,phone')
         .eq('restaurant_id', restaurantId).order('created_at', { ascending: false })
-      if (!active) return
+        .abortSignal(signal)
+      if (signal.aborted) return
       if (error) {
         console.error('Unable to load waitlist:', error.code)
         return
@@ -146,9 +148,13 @@ function RestaurantWorkspace() {
         estWaitTime: row.est_wait_time, status: row.status, notes: row.notes, phone: row.phone
       })))
     }
-    void loadWaitlist()
-    return () => { active = false }
-  }, [restaurantId])
+    const stop = watchRestaurantRows(supabase, 'waitlist_entries', restaurantId, loadWaitlist)
+    refreshWaitlist.current = stop.refresh
+    return () => {
+      stop()
+      refreshWaitlist.current = null
+    }
+  }, [restaurantId, floorAccess])
 
   // -------------------------
   // LOAD AI INSIGHTS
@@ -801,8 +807,13 @@ useEffect(() => {
       setTables(formattedTables)
     }
 
-    return watchRestaurantRows(supabase, 'tables', restaurantId, loadTables)
-  }, [restaurantId])
+    const stop = watchRestaurantRows(supabase, 'tables', restaurantId, loadTables)
+    refreshTables.current = stop.refresh
+    return () => {
+      stop()
+      refreshTables.current = null
+    }
+  }, [restaurantId, floorAccess])
 
   // -------------------------
   // PURCHASE ORDER COUNT
@@ -1559,7 +1570,10 @@ useEffect(() => {
     const { data, error } = await supabase.rpc('serverai_seat_waitlist', {
       p_restaurant_id: restaurantId, p_waitlist_id: waitlistId, p_table_id: tableId
     }).single<{ waitlist_id: string; table_id: string; guest_name: string }>()
-    if (error || !data) throw new Error('Could not seat this party. Refresh and try again.')
+    if (error || !data) {
+      await Promise.all([refreshWaitlist.current?.(), refreshTables.current?.()])
+      throw new Error('Could not confirm seating. Check the waitlist and table before retrying.')
+    }
     setWaitlist(rows => rows.map(row => row.id === data.waitlist_id ? { ...row, status: 'Seated' } : row))
     setTables(rows => rows.map(row => row.id === data.table_id
       ? { ...row, status: 'Occupied', occupied: true, currentGuest: data.guest_name }
