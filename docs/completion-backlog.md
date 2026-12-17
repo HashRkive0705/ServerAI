@@ -13,13 +13,13 @@ Random Forest forecasting pipeline under `ml/`.
 | Critical | Recover cloud work and reconcile contract | Shared | Portal source and SQL reconciled; original cloud ref unavailable | 9 | Obtain original Git bundle only if it contains additional unmerged work |
 | Critical | Fresh metadata and isolated staging | Shared | Reviewed schema-only export rehearsed in PostgreSQL 17 and applied atomically with security candidates on cpcvfaunevrsmxsdlfqa | 0 | Preserve the private archive and the migration run record |
 | Critical | Signup, role and tenant security | Shared | Hosted SQL verified the projected kitchen feed, restricted writes, foreign-venue denial and immediate suspension. Legacy manual stock receipt now requires management | 4 | Complete endpoint review and hosted browser role matrix |
-| Critical | Shared grants and RLS | Shared | Catalog acceptance includes private anomaly monitor and inbox tables. Worker routes and manager inbox access are separately scoped | 9 | Complete the remaining resource audit and verify role changes with real browser Auth |
+| Critical | Shared grants and RLS | Shared | Native PostgreSQL also verifies that a seated party's name is visible only to staff with access to that venue's floor | 8 | Complete the remaining resource audit and verify role changes with real browser Auth |
 | Critical | Type checks, dependencies and CI | Both apps | ServerAI clean install and both GitHub Actions jobs passed on 83c9bed. Portal 2316661 passed a clean install, source scan, 57 tests, type checking, build and dependency audit | 8 | Maintain CI evidence on both development branches |
 | High | POS and KDS persistence | Shared | POS and Order Details show the saved ticket total. The downloadable order summary records the saved total, order and payment status, table and staff display name | 2 | Verify hosted POS and KDS across separate authenticated terminals and obtain approved tax, service charge and discount rules before producing fiscal invoices |
 | Critical | Reservations, seating and waitlist | Shared | Hosted booking and waitlist contention, staff completion, customer notifications and review passed | 11 | Complete browser acceptance |
 | Critical | OTP and hosted Realtime | Shared | Portal explains verification throttling and synthetic Chromium verified recovery. Staging Phone Auth is disabled | 36 | Configure approved staging Phone Auth and provider, then exercise OTP, reconnect and other scoped events |
 | High | Menu and stock | ServerAI | Tagged receipts, lot balances, expiry, spoilage and lot history are implemented. Hosted recipe use and reversal follow the tracked lots | 5 | Verify browser flow and cross-terminal updates, reconcile opening stock, and add audited lot assignment for legacy stock |
-| Critical | Cross-app acceptance, release and pilot | Shared | Chromium covers seating recovery after a lost response. One read-only catalog suite checks all three migrations and the kitchen write grants | 65 | Authorized operator installs the rehearsed migrations. Verify the coordinated build with hosted two-tenant browser acceptance, monitoring, rollback, privacy and pilot checks |
+| Critical | Cross-app acceptance, release and pilot | Shared | Chromium covers opening POS from an occupied table, submitting the seated party's order and seeing it in the kitchen | 64 | Authorized operator installs the rehearsed migrations. Verify the coordinated build with hosted two-tenant browser acceptance, monitoring, rollback, privacy and pilot checks |
 | Medium | Staff lifecycle and payroll | ServerAI | Owners and managers can configure the attendance time zone, export historical date ranges and close overnight shifts against their start date | 34 | Browser validation, legacy staff transition, concurrent shift starts, reporting corrections and approved payroll rules |
 | Medium | Procurement and recipe consumption | ServerAI | Hosted recipe deduction, shortfall protection, retries, reversal, tenant isolation, reconciliation and CSV passed. Synthetic fixtures removed | 0 | Preserve staged evidence and reconcile legacy orders under the venue stock work |
 | Medium | Payments and refunds | Shared | Manager-only sandbox recovery review shows scoped terminal deliveries and next actions. A mock sink preserves newer incident state on late replay | 10 | Approve provider adapter, sandbox credentials, refund and reservation deposit rules. Verify isolated provider recovery, operational ownership, and an approved alert sink |
@@ -31,10 +31,17 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **431 hours** across both apps
+Estimated remaining engineering effort is **429 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
+
+The estimate moved from 431 to 429 hours after staff could open a POS
+draft from a seated party's table. Chromium verified the prefilled guest
+and table, submitted the order and observed it in the kitchen. Native
+PostgreSQL verified that foreign venue staff, customers and kitchen-only
+accounts cannot read the seated party's waitlist name. Linking the order
+to a completed visit remains open.
 
 The estimate moved from 433 to 431 hours for waitlist and table refresh
 after an uncertain seating response and a single executable catalog

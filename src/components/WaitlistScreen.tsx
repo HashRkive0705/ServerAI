@@ -14,6 +14,7 @@ interface WaitlistScreenProps {
   onAddWaitlist: (item: Omit<WaitlistItem, 'id'>) => void;
   onUpdateWaitlistStatus: (id: string, status: WaitlistItem['status']) => void;
   onSeatParty: (waitlistId: string, tableId: string) => Promise<void>;
+  onStartTableOrder: (tableId: string) => void;
   orders: Order[];
   tables: RestaurantTable[]
 
@@ -24,6 +25,7 @@ export default function WaitlistScreen({
   onAddWaitlist,
   onUpdateWaitlistStatus,
   onSeatParty,
+  onStartTableOrder,
   orders,
   tables
 }: WaitlistScreenProps) {
@@ -295,13 +297,12 @@ export default function WaitlistScreen({
                 return (
                   <button
                     key={tbl.id}
-                   onClick={() =>
-                        isVacant && handleSeatPartyToTable(tbl.id)
-}
+                    type="button"
+                    onClick={() => isVacant ? void handleSeatPartyToTable(tbl.id) : onStartTableOrder(tbl.id)}
                     className={`p-3.5 rounded-xl border flex flex-col justify-between items-start text-left h-24 transition-all relative ${
                       isVacant 
                         ? 'bg-[#123127]/50 border-[#285044]/60 hover:border-[#E6B94F] hover:bg-[#1B4035]/40 cursor-pointer' 
-                        : 'bg-red-500/5 border-red-500/15 cursor-not-allowed'
+                        : 'bg-red-500/5 border-red-500/15 hover:border-[#E6B94F]/40 cursor-pointer'
                     }`}
                   >
                     <div className="w-full flex justify-between items-center">
@@ -318,6 +319,7 @@ export default function WaitlistScreen({
                         <div>
                           <p className="text-[10px] font-sans font-bold text-gray-300 truncate max-w-[110px]">{tbl.currentGuest}</p>
                           <span className="text-[8px] font-mono text-red-400 font-bold uppercase tracking-widest mt-0.5 block">Seated</span>
+                          <span className="text-[9px] text-[#E6B94F]">Start order</span>
                         </div>
                       )}
                     </div>

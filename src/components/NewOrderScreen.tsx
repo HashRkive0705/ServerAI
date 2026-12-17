@@ -4,6 +4,7 @@ import { MenuItem, OrderItem } from '../types';
 import { forgetPendingTicket, pendingTicketId, rememberPendingTicket } from '../lib/pendingTicket';
 
 interface NewOrderScreenProps {
+  prefill?: { customerName: string; tableNo: string } | null;
   menuItems: MenuItem[];
   tableReferences: readonly string[];
   ticketScope: string;
@@ -16,6 +17,7 @@ interface NewOrderScreenProps {
 }
 
 export default function NewOrderScreen({
+  prefill,
   menuItems,
   tableReferences,
   ticketScope,
@@ -29,8 +31,8 @@ export default function NewOrderScreen({
   const [searchQuery, setSearchQuery] = useState('');
   
   // POS Order form states
-  const [customerName, setCustomerName] = useState('');
-  const [tableNo, setTableNo] = useState('');
+  const [customerName, setCustomerName] = useState(prefill?.customerName ?? '');
+  const [tableNo, setTableNo] = useState(prefill?.tableNo ?? '');
   const [specialInstructions, setSpecialInstructions] = useState('');
   const [ticketItems, setTicketItems] = useState<{ item: MenuItem; qty: number; customPrice?: number }[]>([]);
   const [success, setSuccess] = useState<'saved' | 'previous-ticket' | null>(null);

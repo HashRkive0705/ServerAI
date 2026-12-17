@@ -1225,6 +1225,11 @@ try {
   const readyKitchenView = await kitchenRevision()
   assert.equal((await withActor(195,advanceRevision(readyKitchenView.revision,null))).rows[0].updated,true)
   assert.equal(await scalar("SELECT status FROM public.orders WHERE id='revision-a'"),'Ready')
+  const seatedParty = "SELECT id, name FROM public.waitlist_entries WHERE id='party-b'"
+  assert.equal((await withActor(22,seatedParty)).rowCount,1)
+  for (const unauthorized of [21,11,55]) {
+    assert.equal((await withActor(unauthorized,seatedParty)).rowCount,0)
+  }
   console.log('Native kitchen revisions, two-terminal conflict, stale totals and venue denial passed')
   console.log('Native cross-app reservation, venue POS, kitchen, recipe reversal, consent, loyalty and sandbox ledger passed')
   console.log('Native PostgreSQL owner branches, staff lifecycle, and tenant isolation passed')

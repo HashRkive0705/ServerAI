@@ -90,10 +90,14 @@ function RestaurantWorkspace() {
   // -------------------------
 
   const [requestedTab, setRequestedTab] = useState('dashboard')
+  const [orderPrefill, setOrderPrefill] = useState<{ customerName: string; tableNo: string } | null>(null)
   const activeTab = canOpenWorkspaceTab(staffRole, requestedTab) ? requestedTab
     : staffRole === 'kitchen' ? 'kitchen' : 'dashboard'
   const setActiveTab = (tab: string) => {
-    if (canOpenWorkspaceTab(staffRole, tab)) setRequestedTab(tab)
+    if (canOpenWorkspaceTab(staffRole, tab)) {
+      setOrderPrefill(null)
+      setRequestedTab(tab)
+    }
   }
 
   const [orders, setOrders] =
@@ -1971,6 +1975,13 @@ useEffect(() => {
               onSeatParty={
                 handleSeatParty
               }
+              onStartTableOrder={tableId => {
+                const table = tables.find(row => row.id === tableId)
+                if (table?.occupied && table.tableReference && canOpenWorkspaceTab(staffRole, 'orders-new')) {
+                  setOrderPrefill({ customerName: table.currentGuest, tableNo: table.tableReference })
+                  setRequestedTab('orders-new')
+                }
+              }}
               orders={orders}
               tables={tables}
             />
@@ -2101,6 +2112,7 @@ useEffect(() => {
               'new-order'
           ) && (
             <NewOrderScreen
+              prefill={orderPrefill}
               ticketScope={`${restaurantId}:${user.id}`}
               tableReferences={[...new Set(tables.map(table => table.tableReference).filter(Boolean))]}
               onConfirmOrder={confirmPendingOrder}
