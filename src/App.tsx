@@ -77,6 +77,7 @@ function RestaurantWorkspace() {
   const [attendanceTimeZone, setAttendanceTimeZone] = useState<string | null>(null)
   const kitchenOnly = staffRole === 'kitchen'
   const refreshOrders = useRef<(() => Promise<void>) | null>(null)
+  const [kitchenFeedError, setKitchenFeedError] = useState<string | null>(null)
   const refreshReservations = useRef<(() => Promise<void>) | null>(null)
 
   const [activePortal, setActivePortal] =
@@ -391,7 +392,12 @@ useEffect(() => {
 
     if (signal.aborted) return
     if (error) {
-      if (kitchenOnly && error.code === '42501') setOrders([])
+      if (kitchenOnly) {
+        setOrders([])
+        setKitchenFeedError(error.code === 'PGRST202' || error.code === '42883'
+          ? 'The kitchen feed is unavailable until the staging database and app are updated together.'
+          : 'Could not load kitchen tickets. Check your connection or venue access and retry.')
+      }
       console.error(
         'Failed to load orders:',
         error
@@ -447,6 +453,11 @@ useEffect(() => {
         }
       })
 
+    if (kitchenOnly) {
+      setKitchenFeedError(loadedOrders.some(order => !order.kitchenRevision)
+        ? 'Kitchen actions require the kitchen revision migration. You can still view tickets.'
+        : null)
+    }
     setOrders(loadedOrders)
   }
 
@@ -1959,6 +1970,8 @@ useEffect(() => {
               staff={staff}
               attendance={attendance}
               userRole={profile?.role ?? 'staff'}
+              feedError={kitchenFeedError}
+              onRefreshTickets={() => void refreshOrders.current?.()}
               onCompleteItem={handleCompleteKitchenItem}
               onUpdateOrderStatus={handleUpdateOrderStatus}
               onToggleStaffShift={handleToggleStaffShift}

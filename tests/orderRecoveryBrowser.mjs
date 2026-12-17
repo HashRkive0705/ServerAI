@@ -41,6 +41,7 @@ try {
     items: [{ name: 'Soup revision', quantity: 1 }, { name: 'Salad revision', quantity: 1 }]
   }
   const kitchenAttempts = []
+  let kitchenFeedMode = 'current'
   const posTables = { [venue]: 'Tandoor A', [otherVenue]: 'Terrace B' }
   const submittedTickets = []
   const reservation = {
@@ -74,6 +75,11 @@ try {
     if (url.pathname === '/rest/v1/rpc/serverai_kitchen_tickets') {
       const body = request.postDataJSON()
       assert.equal(body.p_restaurant_id, otherVenue)
+      if (kitchenFeedMode === 'missing') return reply({ code: 'PGRST202', message: 'RPC unavailable' }, 404)
+      if (kitchenFeedMode === 'legacy') return reply([{
+        ...projectedTicket, revision: undefined, status: 'Preparing',
+        items: [{ name: 'Legacy kitchen item', quantity: 1 }]
+      }])
       return reply(projectedTicket.status === 'Ready' ? [] : [projectedTicket])
     }
     if (url.pathname === '/rest/v1/rpc/serverai_kitchen_advance') {
@@ -290,6 +296,19 @@ try {
   await page.getByRole('button', { name: 'DISPATCH kitchen-revision-ticket' }).waitFor({ state: 'hidden' })
   assert.deepEqual(kitchenAttempts.map(body => [body.p_line_index,body.p_expected_revision]),
     [[0,revision(1)],[1,revision(2)],[null,revision(3)]])
+  kitchenFeedMode = 'missing'
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await page.getByRole('alert').getByText(/database and app are updated together/).waitFor()
+  const retryKitchenFeed = page.getByRole('button', { name: 'Retry kitchen feed' })
+  kitchenFeedMode = 'legacy'
+  await retryKitchenFeed.click()
+  await page.getByRole('heading', { name: '1x Legacy kitchen item' }).waitFor()
+  assert.equal(await done.first().isDisabled(), true)
+  assert.equal(await page.getByRole('button', { name: 'DISPATCH kitchen-revision-ticket' }).isDisabled(), true)
+  assert.equal(kitchenAttempts.length, 3)
+  kitchenFeedMode = 'current'
+  await retryKitchenFeed.click()
+  await retryKitchenFeed.waitFor({ state: 'hidden' })
   membershipActive = false
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await page.getByRole('heading', { name: 'Restaurant access unavailable' }).waitFor()

@@ -20,6 +20,8 @@ interface KitchenDisplayScreenProps {
   staff: Staff[];
   attendance: StaffAttendance[];
   userRole: string;
+  feedError: string | null;
+  onRefreshTickets: () => void;
   onCompleteItem: (orderId: string, lineIndex: number) => void;
   onUpdateOrderStatus: (orderId: string, status: Order['status']) => void;
   onToggleStaffShift: (staffId: string) => void;
@@ -38,6 +40,8 @@ export default function KitchenDisplayScreen({
   staff,
   attendance,
   userRole,
+  feedError,
+  onRefreshTickets,
   onCompleteItem,
   onUpdateOrderStatus,
   onToggleStaffShift,
@@ -181,6 +185,11 @@ export default function KitchenDisplayScreen({
         </div>
       </div>
 
+      {feedError && <div role="alert" className="flex items-center gap-4 text-sm text-amber-300">
+        <p>{feedError}</p>
+        <button type="button" onClick={onRefreshTickets} className="underline">Retry kitchen feed</button>
+      </div>}
+
       {/* Grid of Station Lanes */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {['HOT LINE CORE', 'TANDOOR & OVEN', 'BAR & PASTRY'].map(station => {
@@ -237,6 +246,7 @@ export default function KitchenDisplayScreen({
                           </span>
 
                           <button
+                            disabled={Boolean(feedError)}
                             onClick={() =>
                               onCompleteItem(item.orderId, item.lineIndex)
                             }
@@ -468,6 +478,7 @@ export default function KitchenDisplayScreen({
           {activeOrders.map(ord => (
             <button
               key={ord.id}
+              disabled={Boolean(feedError)}
               onClick={() => handleBumpToReady(ord.id)}
               className="px-3 py-1.5 bg-[#E6B94F] hover:bg-[#C99B35] text-black font-semibold font-mono text-[10px] rounded cursor-pointer transition-colors"
             >

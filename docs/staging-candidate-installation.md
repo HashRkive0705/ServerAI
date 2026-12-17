@@ -1,4 +1,4 @@
-# Install the consent and sandbox payment candidates on staging
+# Install the consent, sandbox payment and kitchen revision candidates on staging
 
 Target project `cpcvfaunevrsmxsdlfqa` only. Use an already authorized staging
 database operator on a TLS-verified connection. The saved
@@ -10,6 +10,7 @@ database operator on a TLS-verified connection. The saved
 | --- | --- |
 | `serverai-guest-sharing-status.sql` | The reviewed guard requires effective user `postgres`. The function owner needs access to the private consent table, guests and restaurants, and execution of `haysa_private.is_manager(uuid)`. The installer grants RPC execution to `authenticated` and revokes default access. |
 | `serverai-sandbox-payment-ledger.sql` | The reviewed guard requires effective user `postgres`. Installation needs creation of the two NOLOGIN roles, DDL in `public` and `haysa_private`, foreign-key references to restaurants and orders, order access for the locked price read, and authority to grant the role-specific function permissions. |
+| `serverai-kitchen-revisions.sql` | The guard requires effective user `postgres`. The operator needs ownership authority on `public.orders` and the existing kitchen RPCs, CREATE on the function schemas, and authority to change RPC execution grants. Verify the existing kitchen workspace first. |
 
 Use the existing operator path. Leave the restricted login's grants
 unchanged. The two payment roles receive no login or credential from
@@ -18,12 +19,18 @@ bindings to those roles.
 
 ## Rehearse and install
 
-1. Pin the reviewed development commit and record the SHA-256 of both
+1. Pin the reviewed development commit and record the SHA-256 of all three
    SQL files. Verify the staging project, the consent baseline entry
-   `haysa_guest_identity_consent`, and the absence of both candidate
+   `haysa_guest_identity_consent`, and the absence of the three candidate
    objects and history entries. Confirm the private consent table,
    manager guard, active venue status, and order ID, venue, total, status
    and payment status columns. Confirm both payment role names are free.
+   Confirm the installed kitchen workspace exposes the two original RPCs
+   and the orders trigger guard. The three candidates have separate
+   prerequisites and no dependency on one another. Install consent status,
+   then the sandbox ledger, then the kitchen revision candidate with the
+   matching ServerAI build. The kitchen revision backfill takes a table
+   lock, so plan that step around an available staging window.
 2. Confirm a staging recovery point and preserve its recovery identifier
    privately. Use a short lock timeout. In each rehearsal transaction,
    verify the target before setting the migration flag:
@@ -51,7 +58,8 @@ bindings to those roles.
 4. Recheck project identity and history. Apply each successful candidate
    separately using the approved staging migration runner and the same
    guard inside the install transaction. Record stable migration names
-   `haysa_guest_sharing_status` and `haysa_sandbox_payment_ledger` through
+   `haysa_guest_sharing_status`, `haysa_sandbox_payment_ledger` and
+   `haysa_kitchen_revisions` through
    that runner. Stop on the first error and verify the result before
    proceeding. An aborted SQL transaction needs no object-by-object
    cleanup. Use the recovery point or a reviewed compensating migration
@@ -60,7 +68,7 @@ bindings to those roles.
 ## Acceptance
 
 Run [the read-only catalog check](../tests/hostedCandidateCatalog.sql)
-after both migrations are recorded. It checks the target marker,
+after the consent and payment migrations are recorded. It checks the target marker,
 expected migrations, RPC grants, row security and NOLOGIN payment roles.
 
 - A manager can see their venue's pending, approved and expired request
@@ -75,6 +83,10 @@ expected migrations, RPC grants, row security and NOLOGIN payment roles.
   refund reporting. Verify totals stay within their venue and currency.
   Keep both sandbox roles unattached to any provider account, leave hosted
   feature flags off pending approval, and roll back all acceptance fixtures.
+- Run the [kitchen catalog check](../supabase/staging/kitchen-revisions-acceptance.readonly.sql)
+  after the kitchen migration and expect zero failed checks. Follow the
+  [kitchen rollout and recovery procedure](shared-database-staging.md#kitchen-ticket-revision-rollout)
+  for the authorized browser check and coordinated rollback.
 
 The order registrar currently uses INR minor units. Reservation payment
 registration remains pending an authoritative charge or deposit amount
