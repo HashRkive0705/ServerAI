@@ -23,7 +23,7 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Staff lifecycle and payroll | ServerAI | Owners and managers can configure the attendance time zone, export historical date ranges and close overnight shifts against their start date | 34 | Browser validation, legacy staff transition, concurrent shift starts, reporting corrections and approved payroll rules |
 | Medium | Procurement and recipe consumption | ServerAI | Hosted recipe deduction, shortfall protection, retries, reversal, tenant isolation, reconciliation and CSV passed. Synthetic fixtures removed | 0 | Preserve staged evidence and reconcile legacy orders under the venue stock work |
 | Medium | Payments and refunds | Shared | Manager-only sandbox recovery review shows scoped terminal deliveries and next actions. A mock sink preserves newer incident state on late replay | 10 | Approve provider adapter, sandbox credentials, refund and reservation deposit rules. Verify isolated provider recovery, operational ownership, and an approved alert sink |
-| Medium | Messaging, loyalty and reviews | Shared | Manager drafts, owner approvals, opt-in unused voucher refunds and venue reconciliation passed hosted SQL acceptance | 54 | Approve live commercial policies, resolve used or expired voucher exceptions, complete browser acceptance, and verify delivery and moderation |
+| Medium | Messaging, loyalty and reviews | Shared | Manager drafts, owner approvals, opt-in unused voucher refunds and venue reconciliation passed hosted SQL acceptance | 52 | Approve live commercial policies, resolve used or expired voucher exceptions, complete hosted browser acceptance, and verify delivery and moderation |
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |
 | Medium | Reporting and machine learning data | Shared | The Portal discloses exactly which session data the JSON download includes. Guest Relations distinguishes directory profiles from verified customer metrics | 46 | Verify hosted exports and reconcile payment-date and consumption reporting |
 | Medium | Forecasting and model serving | Shared | Offline covers evaluation compares disjoint holdouts and checks an explicitly supplied MAE threshold | 43 | Evaluate authorized venue histories. Approve alert thresholds and order-level evaluation |
@@ -31,10 +31,22 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **435 hours** across both apps
+Estimated remaining engineering effort is **433 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
+
+The estimate moved from 435 to 433 hours for new Portal consent recovery
+work on codex/portal-stabilization at 47b4cff. Delayed previews and approvals
+cannot restore an invalidated review after focus or expiry. Headless Chromium
+holds responses to verify both cases and failed revocation followed by retry.
+The Portal's 58 tests, isolated PostgreSQL/API checks, type checking, production
+build and secret scan passed. Its critical Vite advisory was resolved within
+major 8 and npm audit is clear. The new Chromium check is prepared in Portal
+CI. The Portal commit is local, pending separate push approval. No new remote
+Portal CI result is claimed. Existing schema and security work was not credited
+again. Hosted consent and role acceptance remain open.
+
 
 The estimate moved from 437 to 435 hours after coordinating the three
 staging candidates in one operator procedure and verifying the kitchen
