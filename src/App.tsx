@@ -1971,6 +1971,15 @@ useEffect(() => {
           {activeTab ===
             'tables' && (
             <WaitlistScreen
+              anonymousArrival={restaurantId ? { restaurantId, actorId: user.id, onReady: visit => {
+                const table = tables.find(row => row.id === visit.table_id);
+                if (!table) { alert('The recorded visit table is not loaded. Refresh the floor.'); return; }
+                setTables(rows => rows.map(row => row.id === visit.table_id
+                  ? { ...row, status: 'Occupied', currentGuest: 'Walk-in party' } : row));
+                setOrderPrefill({ customerName: 'Walk-in party', tableNo: table.tableReference,
+                  walkinVisitId: visit.id, tableId: visit.table_id });
+                setRequestedTab('orders-new');
+              } } : undefined}
               waitlist={waitlist}
               onAddWaitlist={
                 handleAddWaitlist

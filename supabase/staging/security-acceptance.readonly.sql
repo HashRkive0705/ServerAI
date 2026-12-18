@@ -12,7 +12,7 @@ WITH protected AS (
       'customer_loyalty_ledger'))
     OR (n.nspname='haysa_private' AND c.relname IN ('loyalty_reward_offers','loyalty_vouchers',
       'loyalty_offer_audit','loyalty_point_reversals','supplier_dispatch','supplier_worker_routes','cover_investigations',
-      'anomaly_monitor_routes','anomaly_monitor_runs','manager_anomaly_notifications','manager_anomaly_reads'))
+      'anomaly_monitor_routes','anomaly_monitor_runs','manager_anomaly_notifications','manager_anomaly_reads','walkin_visits','walkin_start_requests'))
   )
 ), browser AS (
   SELECT oid,rolname,rolsuper,rolbypassrls

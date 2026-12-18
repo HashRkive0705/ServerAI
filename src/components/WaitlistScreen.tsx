@@ -1,3 +1,4 @@
+import AnonymousArrival, { type AnonymousVisit } from './AnonymousArrival';
 import React, { useState } from 'react';
 import { UtensilsCrossed, Plus, Clock, MessageSquare, Check, Bell, AlertTriangle, HelpCircle, MapPin, Sparkles } from 'lucide-react';
 import { WaitlistItem, Order } from '../types';
@@ -10,6 +11,7 @@ interface RestaurantTable {
   section: string
 }
 interface WaitlistScreenProps {
+  anonymousArrival?: { restaurantId: string; actorId: string; onReady: (visit: AnonymousVisit) => void };
   waitlist: WaitlistItem[];
   onAddWaitlist: (item: Omit<WaitlistItem, 'id'>) => void;
   onUpdateWaitlistStatus: (id: string, status: WaitlistItem['status']) => void;
@@ -28,6 +30,7 @@ export default function WaitlistScreen({
   onSeatParty,
   onStartTableOrder,
   onManageWalkin,
+  anonymousArrival,
   orders,
   tables
 }: WaitlistScreenProps) {
@@ -127,6 +130,9 @@ export default function WaitlistScreen({
           <span>ADD WALK-IN PARTY</span>
         </button>
       </div>
+
+      {anonymousArrival && <AnonymousArrival key={anonymousArrival.restaurantId + anonymousArrival.actorId}
+        {...anonymousArrival} tables={tables} />}
 
       {/* Waitlist Form Modal */}
       {isFormOpen && (

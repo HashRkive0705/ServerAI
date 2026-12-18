@@ -19,6 +19,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node tests/orderRecoveryBrowser.mjs
       - run: node tests/voucherDeskBrowser.mjs
+      - run: node tests/anonymousArrivalBrowser.mjs
       - run: npm audit --audit-level=high
   native-postgres:
     runs-on: ubuntu-latest

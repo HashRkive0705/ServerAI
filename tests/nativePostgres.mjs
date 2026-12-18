@@ -1349,6 +1349,7 @@ try {
   assert.equal(await scalar("SELECT status FROM public.tables WHERE id='visit-moved-table'"),'Vacant')
   assert.equal(await scalar('SELECT count(*) FROM public.customer_loyalty_ledger'),walkinLoyaltyCount)
   console.log('Native walk-in seat retries, table move, order binding, completion and reconciliation passed')
+  await (await import('./anonymousWalkinIntegrity.mjs')).verifyAnonymousArrivals({ admin, holder, competitor, withActor, waitForCompetitor })
   await (await import('./voucherIntegrity.mjs')).verifyVoucherIntegrity({ admin, holder, competitor, withActor, waitForCompetitor })
   console.log('Native kitchen revisions, two-terminal conflict, stale totals and venue denial passed')
   console.log('Native cross-app reservation, venue POS, kitchen, recipe reversal, consent, loyalty and sandbox ledger passed')
