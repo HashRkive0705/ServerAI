@@ -23,7 +23,7 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Staff lifecycle and payroll | ServerAI | Owners and managers can configure the attendance time zone, export historical date ranges and close overnight shifts against their start date | 34 | Browser validation, legacy staff transition, concurrent shift starts, reporting corrections and approved payroll rules |
 | Medium | Procurement and recipe consumption | ServerAI | Hosted recipe deduction, shortfall protection, retries, reversal, tenant isolation, reconciliation and CSV passed. Synthetic fixtures removed | 0 | Preserve staged evidence and reconcile legacy orders under the venue stock work |
 | Medium | Payments and refunds | Shared | Manager-only sandbox recovery review shows scoped terminal deliveries and next actions. A mock sink preserves newer incident state on late replay | 10 | Approve provider adapter, sandbox credentials, refund and reservation deposit rules. Verify isolated provider recovery, operational ownership, and an approved alert sink |
-| Medium | Messaging, loyalty and reviews | Shared | Manager drafts, owner approvals, opt-in unused voucher refunds and venue reconciliation passed hosted SQL acceptance | 52 | Approve live commercial policies, resolve used or expired voucher exceptions, complete hosted browser acceptance, and verify delivery and moderation |
+| Medium | Messaging, loyalty and reviews | Shared | Manager drafts, owner approvals, opt-in unused voucher refunds and venue reconciliation passed hosted SQL acceptance | 49 | Approve live commercial policies, resolve used or expired voucher exceptions, complete hosted browser acceptance, and verify delivery and moderation |
 | Low | Directory and gateway | Portal | Partial | 24 | Verified listings, maps and ecosystem URLs |
 | Medium | Reporting and machine learning data | Shared | The Portal discloses exactly which session data the JSON download includes. Guest Relations distinguishes directory profiles from verified customer metrics | 46 | Verify hosted exports and reconcile payment-date and consumption reporting |
 | Medium | Forecasting and model serving | Shared | Offline covers evaluation compares disjoint holdouts and checks an explicitly supplied MAE threshold | 43 | Evaluate authorized venue histories. Approve alert thresholds and order-level evaluation |
@@ -31,10 +31,22 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **425 hours** across both apps
+Estimated remaining engineering effort is **422 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
+
+The estimate moved from 425 to 422 hours after native voucher integrity
+acceptance on a fresh disposable PostgreSQL 17.12 cluster. Two concurrent
+issuance requests return one voucher, competing offers cannot overdraw one
+balance, and honor/refund races have one committed outcome in both orders.
+Concurrent honoring returns used/already_used, a rolled-back refund permits
+one later reversal, and terminating an uncommitted issuer connection leaves
+no voucher or debit before a safe retry. Cancelled visits earn no points,
+foreign customers cannot refund or view vouchers, and another venue cannot
+honor them. These checks extend existing sequential coverage without changing
+loyalty policy or installing any hosted migration.
+
 
 The estimate moved from 429 to 425 hours after the reservation-linked POS
 candidate and browser workflow passed. The database validates the seated
