@@ -34,6 +34,7 @@ try {
   let membershipActive = true
   let activeVenue = venue
   let walkInSeated = false
+  let walkInTable = venue
   let currentRole = 'manager'
   const revision = serial => '00000000-0000-0000-0000-' + String(serial).padStart(12, '0')
   const projectedTicket = {
@@ -85,6 +86,22 @@ try {
       walkInSeated = true
       return route.abort('connectionreset')
     }
+    if (url.pathname === '/rest/v1/rpc/serverai_walkin_visit_for_table') {
+      const body = request.postDataJSON()
+      assert.equal(body.p_venue, venue)
+      assert.equal(body.p_table, walkInTable)
+      return reply({ id: revision(91), guest_name: 'Concurrent walk-in', table_id: walkInTable, revision: revision(92) })
+    }
+    if (url.pathname === '/rest/v1/rpc/serverai_change_walkin_visit') {
+      const body = request.postDataJSON()
+      assert.equal(body.p_venue, venue)
+      assert.equal(body.p_visit, revision(91))
+      assert.equal(body.p_revision, revision(92))
+      assert.equal(body.p_action, 'move')
+      assert.equal(body.p_table, 'walkin-secondary-table')
+      walkInTable = body.p_table
+      return reply(true)
+    }
     if (url.pathname === '/rest/v1/rpc/serverai_kitchen_tickets') {
       const body = request.postDataJSON()
       assert.equal(body.p_restaurant_id, otherVenue)
@@ -119,8 +136,11 @@ try {
       }
       return url.pathname.endsWith('/tables')
         ? reply([{ id: requestedVenue, table_number: posTables[requestedVenue], capacity: 4,
-          status: requestedVenue === venue && walkInSeated ? 'Occupied' : 'Vacant',
-          current_guest: requestedVenue === venue && walkInSeated ? 'Concurrent walk-in' : null }])
+          status: walkInSeated && requestedVenue === walkInTable ? 'Occupied' : 'Vacant',
+          current_guest: walkInSeated && requestedVenue === walkInTable ? 'Concurrent walk-in' : null },
+          ...(requestedVenue === venue ? [{ id: 'walkin-secondary-table', table_number: 'Garden walk-in',
+            capacity: 4, status: walkInTable === 'walkin-secondary-table' ? 'Occupied' : 'Vacant',
+            current_guest: walkInTable === 'walkin-secondary-table' ? 'Concurrent walk-in' : null }] : [])])
         : reply([{ id: 'soup-' + requestedVenue, name: 'House soup', is_available: true, category: 'Mains', price: 12.34 }])
     }
     if (url.pathname === '/rest/v1/reservations') {
@@ -258,7 +278,7 @@ try {
   assert.deepEqual(reservationVersions, ['eq.1', 'eq.2'])
   await page.getByRole('button', { name: 'Waitlist & Tables' }).click()
   await page.getByRole('heading', { name: /Concurrent walk-in/ }).click()
-  await page.getByRole('button', { name: /VACANT/ }).click()
+  await page.getByRole('button', { name: /Tandoor A.*VACANT/ }).click()
   await page.getByRole('button', { name: /Concurrent walk-in.*Seated/i }).waitFor()
   assert.match(dialogs.at(-1), /Could not confirm seating/)
   await page.getByText(/Waitlist queue is empty/).waitFor()
@@ -270,6 +290,15 @@ try {
   await page.getByText('Ticket submitted', { exact: true }).waitFor()
   assert.equal(submittedTickets[0].customer_name, 'Concurrent walk-in')
   assert.equal(submittedTickets[0].table_no, posTables[venue])
+  assert.equal(submittedTickets[0].walkin_visit_id, revision(91))
+  assert.equal(submittedTickets[0].visit_table_id, venue)
+  await page.getByRole('button', { name: 'Waitlist & Tables' }).click()
+  await page.getByLabel('Manage walk-in').selectOption(venue)
+  await page.getByLabel('Move walk-in to').selectOption('walkin-secondary-table')
+  await page.getByRole('button', { name: 'Move visit', exact: true }).click()
+  await page.getByRole('button', { name: /Garden walk-in.*Concurrent walk-in/i }).waitFor()
+  await page.getByRole('button', { name: /Garden walk-in.*Concurrent walk-in/i }).click()
+  assert.equal(await page.getByLabel('Assign Table').inputValue(),'Garden walk-in')
   await page.getByRole('button', { name: 'Kitchen Display' }).click()
   await page.getByRole('heading', { name: /House soup/ }).waitFor()
   reservation.table_no = venue

@@ -19,7 +19,7 @@ Random Forest forecasting pipeline under `ml/`.
 | Critical | Reservations, seating and waitlist | Shared | Hosted booking and waitlist contention, staff completion, customer notifications and review passed | 11 | Complete browser acceptance |
 | Critical | OTP and hosted Realtime | Shared | Portal explains verification throttling and synthetic Chromium verified recovery. Staging Phone Auth is disabled | 36 | Configure approved staging Phone Auth and provider, then exercise OTP, reconnect and other scoped events |
 | High | Menu and stock | ServerAI | Tagged receipts, lot balances, expiry, spoilage and lot history are implemented. Hosted recipe use and reversal follow the tracked lots | 5 | Verify browser flow and cross-terminal updates, reconcile opening stock, and add audited lot assignment for legacy stock |
-| Critical | Cross-app acceptance, release and pilot | Shared | Reservation-linked POS orders retain a stable visit ID and original table across table moves. Native PostgreSQL and Chromium cover linked submission and completion | 60 | Authorized operator installs the rehearsed migrations. Complete persistent walk-in visit linking and hosted two-tenant browser acceptance, monitoring, rollback, privacy and pilot checks |
+| Critical | Cross-app acceptance, release and pilot | Shared | Walk-in seating creates a persistent anonymous visit. PostgreSQL and Chromium cover linked orders, table changes, closure, cancellation and visit-level sandbox reconciliation | 54 | Authorized operator installs the rehearsed migrations. Verify hosted two-tenant browser acceptance, monitoring, rollback, privacy and pilot checks |
 | Medium | Staff lifecycle and payroll | ServerAI | Owners and managers can configure the attendance time zone, export historical date ranges and close overnight shifts against their start date | 34 | Browser validation, legacy staff transition, concurrent shift starts, reporting corrections and approved payroll rules |
 | Medium | Procurement and recipe consumption | ServerAI | Hosted recipe deduction, shortfall protection, retries, reversal, tenant isolation, reconciliation and CSV passed. Synthetic fixtures removed | 0 | Preserve staged evidence and reconcile legacy orders under the venue stock work |
 | Medium | Payments and refunds | Shared | Manager-only sandbox recovery review shows scoped terminal deliveries and next actions. A mock sink preserves newer incident state on late replay | 10 | Approve provider adapter, sandbox credentials, refund and reservation deposit rules. Verify isolated provider recovery, operational ownership, and an approved alert sink |
@@ -31,10 +31,34 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **420 hours** across both apps
+Estimated remaining engineering effort is **414 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
+
+The estimate moved from 420 to 414 hours after the persistent walk-in
+candidate, linked POS workflow, and manager visit reconciliation passed.
+The database serializes seating and table moves with reservation
+allocation, binds orders to the visit and original table, rejects direct
+table release while a walk-in is active, and retains existing order and
+payment accounting. Completion requires terminal operational orders.
+Cancellation requires orders to be cancelled through the existing
+workflow. Anonymous visits do not enter the identified-customer loyalty
+ledger. Native PostgreSQL verified replay, venue denial, two captured
+order amounts without duplicate counting, cancellation and table release.
+Chromium verified the linked draft and table move. The manager
+reconciliation RPC also supports reservation visits.
+
+The fifth staging candidate is `supabase/staging/serverai-walkin-visits.sql`.
+It requires the four earlier candidates, including reservation order
+links and the sandbox ledger. Use the authorized staging operator and
+recovery point, then rehearse this transaction with the native suite.
+It wraps the installed seating RPC, adds a private RLS-protected visit
+table, and adds an order link and guarded floor mutation RPCs. Coordinate
+the ServerAI build with the install. Existing occupied walk-ins without
+a verified visit are intentionally blocked from linked ordering until
+an operator reconciles their identity. Post-commit recovery must preserve
+new visits and links through coordinated recovery of the database and app.
 
 The estimate moved from 422 to 420 hours after the manager voucher desk
 gained a review/confirm step and refreshes reconciliation after uncertain

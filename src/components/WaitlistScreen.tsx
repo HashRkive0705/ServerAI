@@ -15,6 +15,7 @@ interface WaitlistScreenProps {
   onUpdateWaitlistStatus: (id: string, status: WaitlistItem['status']) => void;
   onSeatParty: (waitlistId: string, tableId: string) => Promise<void>;
   onStartTableOrder: (tableId: string) => void;
+  onManageWalkin: (tableId: string, action: 'move' | 'completed' | 'cancelled', target?: string) => Promise<void>;
   orders: Order[];
   tables: RestaurantTable[]
 
@@ -26,11 +27,24 @@ export default function WaitlistScreen({
   onUpdateWaitlistStatus,
   onSeatParty,
   onStartTableOrder,
+  onManageWalkin,
   orders,
   tables
 }: WaitlistScreenProps) {
 
   const [selectedWaitlistId, setSelectedWaitlistId] = useState<string>('');
+  const [manageTable, setManageTable] = useState('');
+  const [moveTarget, setMoveTarget] = useState('');
+  const [managingVisit, setManagingVisit] = useState(false);
+  const manageVisit = async (action: 'move' | 'completed' | 'cancelled') => {
+    if (!manageTable || managingVisit || (action === 'move' && !moveTarget)) return;
+    setManagingVisit(true);
+    try {
+      await onManageWalkin(manageTable, action, action === 'move' ? moveTarget : undefined);
+      setManageTable('');
+      setMoveTarget('');
+    } finally { setManagingVisit(false); }
+  };
 
   // Waitlist form popup
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -327,6 +341,28 @@ export default function WaitlistScreen({
                 );
               })}
             </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs pt-4">
+            <label htmlFor="walkin-manage-table">Manage walk-in</label>
+            <select id="walkin-manage-table" value={manageTable} disabled={managingVisit}
+              onChange={event => { setManageTable(event.target.value); setMoveTarget(''); }}
+              className="bg-[#102A24] border border-[#285044] rounded p-2">
+              <option value="">Choose occupied table</option>
+              {tables.filter(table => table.status === 'Occupied').map(table =>
+                <option key={table.id} value={table.id}>{table.tableReference}</option>)}
+            </select>
+            {manageTable && <>
+              <select aria-label="Move walk-in to" value={moveTarget} disabled={managingVisit}
+                onChange={event => setMoveTarget(event.target.value)} className="bg-[#102A24] border border-[#285044] rounded p-2">
+                <option value="">Choose vacant table</option>
+                {tables.filter(table => table.status === 'Vacant').map(table =>
+                  <option key={table.id} value={table.id}>{table.tableReference}</option>)}
+              </select>
+              <button type="button" disabled={!moveTarget || managingVisit} onClick={() => void manageVisit('move')}>Move visit</button>
+              <button type="button" disabled={managingVisit} onClick={() => void manageVisit('completed')}>Complete walk-in</button>
+              <button type="button" disabled={managingVisit} onClick={() => void manageVisit('cancelled')}>Cancel walk-in</button>
+            </>}
           </div>
 
           <div className="text-[10px] font-mono text-gray-500 uppercase mt-4 pt-4 border-t border-[#285044]/30 flex justify-between">

@@ -90,7 +90,7 @@ function RestaurantWorkspace() {
   // -------------------------
 
   const [requestedTab, setRequestedTab] = useState('dashboard')
-  const [orderPrefill, setOrderPrefill] = useState<{ customerName: string; tableNo: string; reservationId?: string; tableId?: string } | null>(null)
+  const [orderPrefill, setOrderPrefill] = useState<{ customerName: string; tableNo: string; reservationId?: string; walkinVisitId?: string; tableId?: string } | null>(null)
   const activeTab = canOpenWorkspaceTab(staffRole, requestedTab) ? requestedTab
     : staffRole === 'kitchen' ? 'kitchen' : 'dashboard'
   const setActiveTab = (tab: string) => {
@@ -941,7 +941,7 @@ useEffect(() => {
     tableNo: string,
     items: OrderItem[],
     specialInstructions: string,
-    visit?: { reservationId: string; tableId: string }
+    visit?: { reservationId?: string; walkinVisitId?: string; tableId: string }
   ) => {
     if (!restaurantId) throw new Error('Restaurant membership required.')
     const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0)
@@ -958,7 +958,8 @@ useEffect(() => {
       time: timeNow,
       timeline: { received: timeNow },
       special_instructions: specialInstructions || null,
-      ...(visit ? { reservation_id: visit.reservationId, visit_table_id: visit.tableId } : {}),
+      ...(visit?.reservationId ? { reservation_id: visit.reservationId, visit_table_id: visit.tableId }
+        : visit?.walkinVisitId ? { walkin_visit_id: visit.walkinVisitId, visit_table_id: visit.tableId } : {}),
       status: 'Pending'
     }, { onConflict: 'id', ignoreDuplicates: true }).select().maybeSingle()
     if (error) throw error
@@ -997,6 +998,7 @@ useEffect(() => {
     return !data && (!sameItems || saved.customer_name !== customerName ||
       saved.table_no !== tableNo || (saved.special_instructions ?? '') !== specialInstructions ||
       (saved.reservation_id ?? null) !== (visit?.reservationId ?? null) ||
+      (saved.walkin_visit_id ?? null) !== (visit?.walkinVisitId ?? null) ||
       (saved.visit_table_id ?? null) !== (visit?.tableId ?? null))
       ? 'previous-ticket' as const : 'saved' as const
   }
@@ -1979,7 +1981,7 @@ useEffect(() => {
               onSeatParty={
                 handleSeatParty
               }
-              onStartTableOrder={tableId => {
+              onStartTableOrder={async tableId => {
                 const table = tables.find(row => row.id === tableId)
                 if (table?.occupied && table.tableReference && canOpenWorkspaceTab(staffRole, 'orders-new')) {
                   const seated = reservations.filter(row => row.status === 'Seated' && row.tableNo === table.id)
@@ -1988,10 +1990,36 @@ useEffect(() => {
                     return
                   }
                   const reservation = seated[0]
-                  setOrderPrefill({ customerName: reservation?.guestName ?? table.currentGuest, tableNo: table.tableReference,
-                    ...(reservation ? { reservationId: reservation.id, tableId: table.id } : {}) })
+                  if (reservation) {
+                    setOrderPrefill({ customerName: reservation.guestName, tableNo: table.tableReference,
+                      reservationId: reservation.id, tableId: table.id })
+                  } else {
+                    const { data, error } = await supabase.rpc('serverai_walkin_visit_for_table',
+                      { p_venue: restaurantId, p_table: table.id })
+                    if (error || !data?.id) {
+                      alert('A persistent walk-in visit could not be confirmed. Refresh the floor or ask your administrator.')
+                      return
+                    }
+                    setOrderPrefill({ customerName: data.guest_name, tableNo: table.tableReference,
+                      walkinVisitId: data.id, tableId: table.id })
+                  }
                   setRequestedTab('orders-new')
                 }
+              }}
+              onManageWalkin={async (tableId, action, target) => {
+                const { data: visit, error } = await supabase.rpc('serverai_walkin_visit_for_table',
+                  { p_venue: restaurantId, p_table: tableId })
+                if (error || !visit?.id) {
+                  alert('No persistent walk-in visit could be confirmed for this table.')
+                  return
+                }
+                if (!window.confirm(`Confirm ${action === 'move' ? 'moving' : action === 'completed' ? 'completing' : 'cancelling'} the walk-in for ${visit.guest_name}?`)) return
+                const result = await supabase.rpc('serverai_change_walkin_visit', {
+                  p_venue: restaurantId, p_visit: visit.id, p_revision: visit.revision,
+                  p_action: action, p_table: target ?? null
+                })
+                await Promise.all([refreshTables.current?.(), refreshWaitlist.current?.()])
+                if (result.error || !result.data) alert('The visit could not be confirmed. Review the updated floor and linked orders.')
               }}
               orders={orders}
               tables={tables}

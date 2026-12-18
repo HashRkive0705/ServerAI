@@ -1270,6 +1270,85 @@ try {
   assert.equal(await scalar(`SELECT count(*) FROM public.customer_loyalty_ledger WHERE reservation_id='${rebookedSlot.id}'`),'1')
   assert.equal((await withActor(198,visitInsert('visit-order-two','visit-moved-table','2'))).rowCount,0)
   console.log('Native reservation-linked orders survive table moves, retries and visit completion')
+  await admin.query(await read('../supabase/staging/serverai-walkin-visits.sql'))
+  await admin.query(`INSERT INTO public.waitlist_entries(id,restaurant_id,name,size,status)
+    VALUES ('walkin-link-party','${id(197)}','Synthetic walk-in',2,'Waiting')`)
+  const seatWalkin = `SELECT * FROM public.serverai_seat_waitlist('${id(197)}','walkin-link-party','lifecycle-table')`
+  await holder.query(`BEGIN; ${actor(198)} ${seatWalkin}`)
+  await competitor.query(`BEGIN; ${actor(196)}`)
+  const concurrentSeating = competitor.query(seatWalkin).then(result=>({result}),error=>({error}))
+  await waitForCompetitor('advisory')
+  await holder.query('COMMIT')
+  const repeatedSeating = await concurrentSeating
+  if (repeatedSeating.error) throw repeatedSeating.error
+  assert.equal(repeatedSeating.result.rowCount,1)
+  await competitor.query('COMMIT')
+  assert.equal(await scalar("SELECT count(*) FROM haysa_private.walkin_visits WHERE waitlist_id='walkin-link-party'"),'1')
+  const lookupWalkin = table => `SELECT public.serverai_walkin_visit_for_table('${id(197)}','${table}') AS visit`
+  const walkin = (await withActor(198,lookupWalkin('lifecycle-table'))).rows[0].visit
+  assert.ok(walkin.id)
+  await assert.rejects(withActor(196,"UPDATE public.tables SET status='Vacant',current_guest=NULL WHERE id='lifecycle-table'"),{code:'42501'})
+  await assert.rejects(withActor(22,lookupWalkin('lifecycle-table')),{code:'42501'})
+  await assert.rejects(withActor(195,lookupWalkin('lifecycle-table')),{code:'42501'})
+  const walkinOrder = (order,table,label) => `INSERT INTO public.orders(id,restaurant_id,status,total,items,table_no,
+    customer_name,walkin_visit_id,visit_table_id) VALUES ('${order}','${id(197)}','Pending',95,
+    '[{"menuItemId":"lifecycle-menu","name":"Lifecycle soup","quantity":1,"price":95}]',
+    '${label}','Untrusted name','${walkin.id}','${table}') ON CONFLICT(id) DO NOTHING RETURNING id`
+  assert.equal((await withActor(198,walkinOrder('walkin-order-a','lifecycle-table','1'))).rowCount,1)
+  const changeWalkin = (revision,action,table=null) => `SELECT public.serverai_change_walkin_visit('${id(197)}',
+    '${walkin.id}','${revision}','${action}',${table ? "'"+table+"'" : 'NULL'}) AS updated`
+  // The visit cannot close while an operational order is pending.
+  assert.equal((await withActor(198,changeWalkin(walkin.revision,'completed'))).rows[0].updated,false)
+  assert.equal((await withActor(198,changeWalkin(walkin.revision,'move','visit-moved-table'))).rows[0].updated,true)
+  const movedWalkin = (await withActor(198,lookupWalkin('visit-moved-table'))).rows[0].visit
+  assert.equal(movedWalkin.id,walkin.id)
+  await assert.rejects(withActor(198,walkinOrder('walkin-stale','lifecycle-table','1')),{code:'22023'})
+  assert.equal((await withActor(198,walkinOrder('walkin-order-a','lifecycle-table','1'))).rowCount,0)
+  assert.equal((await withActor(198,walkinOrder('walkin-order-b','visit-moved-table','2'))).rowCount,1)
+  assert.equal(await scalar("SELECT customer_name FROM public.orders WHERE id='walkin-order-b'"),'Synthetic walk-in')
+  const walkinLoyaltyCount = await scalar('SELECT count(*) FROM public.customer_loyalty_ledger')
+  const walkinPayment = await register('sandbox',197,9500,'walkin-order-a','walkin-payment-a')
+  assert.equal(await register('sandbox',197,9500,'walkin-order-a','walkin-payment-a'),walkinPayment)
+  await register('sandbox',197,9500,'walkin-order-b','walkin-payment-b')
+  const visitReconcile = `SELECT public.serverai_visit_sandbox_reconciliation('${id(197)}','${walkin.id}',NULL) AS report`
+  const walkinReport = (await withActor(196,visitReconcile)).rows[0].report
+  assert.equal(walkinReport.orders,2)
+  assert.equal(walkinReport.saved_minor,'19000')
+  assert.equal(walkinReport.unbound_orders,0)
+  assert.equal(walkinReport.amount_mismatches,0)
+  await admin.query('BEGIN; SET LOCAL ROLE haysa_payment_worker')
+  try {
+    await admin.query(`SELECT haysa_private.record_sandbox_payment_event(
+      'sandbox','mock','merchant-a','walkin-payment-a','walkin-captured-a',repeat('c',64),'INR',9500,'paid',0)`)
+    await admin.query(`SELECT haysa_private.record_sandbox_payment_event(
+      'sandbox','mock','merchant-a','walkin-payment-a','walkin-captured-a',repeat('c',64),'INR',9500,'paid',0)`)
+    await admin.query(`SELECT haysa_private.record_sandbox_payment_event(
+      'sandbox','mock','merchant-a','walkin-payment-b','walkin-captured-b',repeat('d',64),'INR',9500,'paid',0)`)
+    await admin.query('COMMIT')
+  } catch (error) { await admin.query('ROLLBACK'); throw error }
+  assert.equal((await withActor(196,visitReconcile)).rows[0].report.captured_minor,'19000')
+  const reservationReconcile = `SELECT public.serverai_visit_sandbox_reconciliation('${id(197)}',NULL,'${rebookedSlot.id}') AS report`
+  const linkedReservationReport = (await withActor(196,reservationReconcile)).rows[0].report
+  assert.equal(linkedReservationReport.orders,2)
+  assert.equal(linkedReservationReport.saved_minor,'19000')
+  assert.equal(linkedReservationReport.unbound_orders,1)
+  await assert.rejects(withActor(22,visitReconcile),{code:'42501'})
+  await assert.rejects(withActor(198,visitReconcile),{code:'42501'})
+  await withActor(198,"UPDATE public.orders SET status='Served' WHERE id IN ('walkin-order-a','walkin-order-b')")
+  assert.equal((await withActor(198,changeWalkin(movedWalkin.revision,'completed'))).rows[0].updated,true)
+  assert.equal((await withActor(198,changeWalkin(movedWalkin.revision,'completed'))).rows[0].updated,true)
+  assert.equal(await scalar('SELECT count(*) FROM public.customer_loyalty_ledger'),walkinLoyaltyCount)
+  await admin.query(`INSERT INTO public.waitlist_entries(id,restaurant_id,name,size,status)
+    VALUES ('walkin-cancel-party','${id(197)}','Synthetic cancellation',2,'Waiting')`)
+  await withActor(198,`SELECT public.serverai_seat_waitlist('${id(197)}','walkin-cancel-party','visit-moved-table')`)
+  const cancellationVisit = (await withActor(198,lookupWalkin('visit-moved-table'))).rows[0].visit
+  const cancelWalkin = `SELECT public.serverai_change_walkin_visit('${id(197)}','${cancellationVisit.id}',
+    '${cancellationVisit.revision}','cancelled',NULL) AS updated`
+  assert.equal((await withActor(198,cancelWalkin)).rows[0].updated,true)
+  assert.equal((await withActor(198,cancelWalkin)).rows[0].updated,true)
+  assert.equal(await scalar("SELECT status FROM public.tables WHERE id='visit-moved-table'"),'Vacant')
+  assert.equal(await scalar('SELECT count(*) FROM public.customer_loyalty_ledger'),walkinLoyaltyCount)
+  console.log('Native walk-in seat retries, table move, order binding, completion and reconciliation passed')
   await (await import('./voucherIntegrity.mjs')).verifyVoucherIntegrity({ admin, holder, competitor, withActor, waitForCompetitor })
   console.log('Native kitchen revisions, two-terminal conflict, stale totals and venue denial passed')
   console.log('Native cross-app reservation, venue POS, kitchen, recipe reversal, consent, loyalty and sandbox ledger passed')
