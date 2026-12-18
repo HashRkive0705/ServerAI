@@ -46,6 +46,8 @@ try {
   let kitchenFeedMode = 'current'
   const posTables = { [venue]: 'Tandoor A', [otherVenue]: 'Terrace B' }
   const submittedTickets = []
+  const anonymousRequests = []
+  const anonymousTickets = []
   const reservation = {
     id: 'synthetic-reservation', restaurant_id: venue, guest_name: 'Synthetic reservation guest',
     time: '17:00', table_no: 'A1', party_size: 2, status: 'Expected', version: 1
@@ -77,6 +79,17 @@ try {
     if (url.pathname === '/rest/v1/waitlist_entries') {
       return reply(url.searchParams.get('restaurant_id') === 'eq.' + venue
         ? [{ id: 'walk-in', name: 'Concurrent walk-in', size: 2, status: walkInSeated ? 'Seated' : 'Waiting' }] : [])
+    }
+    if (url.pathname === '/rest/v1/rpc/serverai_start_anonymous_visit') {
+      const body=request.postDataJSON()
+      assert.equal(body.p_venue,otherVenue)
+      assert.equal(body.p_table,otherVenue)
+      assert.equal(body.p_size,2)
+      anonymousRequests.push(body)
+      if(anonymousRequests.length===1) return route.abort('connectionreset')
+      assert.deepEqual(body,anonymousRequests[0])
+      return reply({id:revision(93),table_id:otherVenue,guest_name:'Walk-in party',
+        revision:revision(94),status:'active',party_size:2})
     }
     if (url.pathname === '/rest/v1/rpc/serverai_seat_waitlist') {
       const body = request.postDataJSON()
@@ -151,7 +164,10 @@ try {
         fixtureErrors.push('Reservation request omitted the authorized venue filter')
         return reply([], 403)
       }
-      if (request.method() === 'GET') return reply(activeVenue === venue ? [reservation] : [])
+      if (request.method()==='GET' && url.searchParams.get('id')) {
+      return reply(submittedTickets.find(order=>order.id===url.searchParams.get('id').slice(3))??null)
+    }
+    if (request.method() === 'GET') return reply(activeVenue === venue ? [reservation] : [])
       if (!reservationVersions.length) Object.assign(reservation, { table_no: 'Garden 2', party_size: 4, version: 2 })
       const version = url.searchParams.get('version')
       reservationVersions.push(version)
@@ -169,6 +185,16 @@ try {
       const submitted = request.postDataJSON()
       assert.equal(submitted.restaurant_id, activeVenue)
       const saved = { ...submitted, created_at: ticket.created_at, payment_status: 'Unpaid' }
+      if(submitted.walkin_visit_id===revision(93)) {
+        anonymousTickets.push(submitted)
+        if(anonymousTickets.length>1) {
+          for (const field of ['id','restaurant_id','walkin_visit_id','visit_table_id','items','total','customer_name','table_no'])
+            assert.deepEqual(submitted[field],anonymousTickets[0][field])
+          return reply([])
+        }
+        submittedTickets.push(saved)
+        return route.abort('connectionreset')
+      }
       submittedTickets.push(saved)
       return reply([saved], 201)
     }
@@ -178,6 +204,9 @@ try {
     if (url.searchParams.get('restaurant_id') !== 'eq.' + activeVenue) {
       fixtureErrors.push('Order request omitted the authorized venue filter')
       return reply({ message: 'Venue scope required' }, 403)
+    }
+    if (request.method()==='GET' && url.searchParams.get('id')) {
+      return reply(submittedTickets.find(order=>order.id===url.searchParams.get('id').slice(3))??null)
     }
     if (request.method() === 'GET') return reply(activeVenue === venue
       ? [ticket, ...submittedTickets.filter(order => order.restaurant_id === venue)]
@@ -353,6 +382,30 @@ try {
   assert.match(contents, /Saved order total: INR 12\.34/)
   assert.match(contents, /Recorded payment status: Unpaid/)
   assert.match(contents, /Table: Terrace B/)
+  await page.getByRole('button',{name:'Waitlist & Tables'}).click()
+  await page.getByLabel('Arrival table').selectOption(otherVenue)
+  await page.getByRole('button',{name:'Seat party and start order'}).click()
+  await page.getByRole('status').getByText(/Arrival could not be confirmed/).waitFor()
+  await page.getByRole('button',{name:'Retry anonymous arrival'}).click()
+  assert.equal(await page.getByLabel('Customer Name').inputValue(),'Walk-in party')
+  assert.equal(await page.getByLabel('Customer Name').getAttribute('readonly'),'')
+  assert.equal(await page.getByLabel('Assign Table').isDisabled(),true)
+  await page.getByRole('button',{name:'Add to Ticket'}).click()
+  await page.getByRole('button',{name:'SUBMIT TICKET TO KITCHEN'}).click()
+  await page.getByRole('alert').getByText(/ticket could not be confirmed/).waitFor()
+  await page.getByRole('button',{name:'RETRY TICKET',exact:true}).click()
+  await page.getByText('Ticket submitted',{exact:true}).waitFor()
+  assert.equal(anonymousRequests.length,2)
+  assert.equal(anonymousTickets.length,2)
+  assert.equal(submittedTickets.length,4)
+  assert.equal(submittedTickets[3].walkin_visit_id,revision(93))
+  assert.equal(submittedTickets[3].visit_table_id,otherVenue)
+  assert.equal(submittedTickets[3].customer_name,'Walk-in party')
+  assert.equal(submittedTickets[3].reservation_id,undefined)
+  assert.equal(submittedTickets[3].customer_id,undefined)
+  await page.getByRole('button',{name:'Kitchen Display'}).click()
+  await page.getByRole('heading',{name:/House soup/}).first().waitFor()
+  console.log('Headless full workspace anonymous arrival and linked POS recover two committed/lost responses without duplicate tickets')
   currentRole = 'staff'
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await page.getByRole('button', { name: 'Kitchen Display' }).waitFor({ state: 'hidden' })

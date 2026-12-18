@@ -49,8 +49,12 @@ reservation, inventory, voucher and sandbox ledger scenarios are retained.
 
 Headless Chromium: original-request recovery after committed/lost response and
 reload; scoped session storage; closed response handling; stale venue response
-rejection; no JavaScript errors. The existing full-workspace linked POS and floor
-suite remains the complementary integration check. Browser transport is isolated
+rejection; no JavaScript errors. The full-workspace floor/POS/kitchen scenario also loses both the arrival
+response and the committed ticket response, retries the same visit/request and
+order identity, verifies one saved ticket and no customer/reservation link,
+and reaches the kitchen. Its existing role-change and membership-removal
+checks remain intact. This additional coverage receives no second backlog
+reduction. Browser transport is isolated
 and synthetic; it is not hosted Auth or Realtime acceptance.
 
 ## Compatibility and hosted verification still required
