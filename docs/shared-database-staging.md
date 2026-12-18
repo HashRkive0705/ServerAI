@@ -623,3 +623,23 @@ An aborted SQL transaction leaves the prior schema intact. For a
 post-commit recovery, coordinate application rollback and database
 recovery with the authorized operator using the verified recovery point.
 The legacy write signature is disabled by this migration.
+
+## Voucher integrity regression acceptance
+
+The native PostgreSQL 17 harness runs tests/voucherIntegrity.mjs after the
+existing loyalty candidates. It uses separate customer and manager
+connections to test concurrent same-offer requests, balance contention,
+honor/refund lock ordering, simultaneous honoring, rolled-back refund and
+actual termination of an uncommitted issuing connection. It also checks
+cancelled visits receive no points and simultaneous completion awards once.
+All identities, offers and points in these tests are synthetic.
+
+The manager desk browser check runs node tests/voucherDeskBrowser.mjs.
+It builds the real component through a test-only entry and uses intercepted
+loopback RPCs. It checks confirmation/cancellation, reconciliation refresh
+after response loss, idempotent replay, refunded/expired status and venue
+switching. The regular production build excludes that test entry.
+
+These new scenarios require no hosted migration and do not change approved
+earning, refund, payment or expiry rules. Retain the existing operator
+installation and read-only acceptance gates for all pending candidates.

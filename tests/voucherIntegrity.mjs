@@ -129,5 +129,19 @@ export async function verifyVoucherIntegrity({ admin, holder, competitor, withAc
   }
   assert.equal(await scalar("SELECT count(*) FROM public.customer_loyalty_ledger WHERE reservation_id='voucher-integrity-credit'"), '1')
   assert.equal(await scalar("SELECT count(*) FROM haysa_private.loyalty_point_reversals r JOIN haysa_private.loyalty_vouchers v ON v.id=r.voucher_id WHERE v.customer_id='" + id(customer) + "'"), '2')
-  console.log('Native voucher integrity passed concurrent issue, overspend, honor/refund races, cancellation and disconnected issuance.')
+  // Two staff terminals completing one visit must mint one ledger award.
+  const balanceBeforeVisit = await spendable()
+  await admin.query("INSERT INTO public.reservations(id,restaurant_id,customer_id,guest_name,status) VALUES('voucher-integrity-complete','" +
+    id(1) + "','" + id(customer) + "','Synthetic concurrent completion','Seated')")
+  const completeVisit = "UPDATE public.reservations SET status='Completed' WHERE id='voucher-integrity-complete'"
+  await holder.query('BEGIN; ' + actor(21) + completeVisit)
+  const secondCompletion = competitor.query('BEGIN; ' + actor(21) + completeVisit + '; COMMIT')
+  await waitForCompetitor('transactionid')
+  await holder.query('COMMIT')
+  await secondCompletion
+  assert.equal(await scalar("SELECT count(*) FROM public.customer_loyalty_ledger WHERE reservation_id='voucher-integrity-complete'"), '1')
+  const awarded = Number(await scalar("SELECT points FROM public.customer_loyalty_ledger WHERE reservation_id='voucher-integrity-complete'"))
+  assert.ok(awarded > 0)
+  assert.equal(await spendable(), balanceBeforeVisit + awarded)
+  console.log('Native voucher integrity passed concurrent issue, overspend, honor/refund races, cancellation, disconnected issuance and concurrent visit completion.')
 }
