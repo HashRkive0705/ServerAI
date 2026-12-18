@@ -1230,6 +1230,47 @@ try {
   for (const unauthorized of [21,11,55]) {
     assert.equal((await withActor(unauthorized,seatedParty)).rowCount,0)
   }
+  await admin.query(await read('../supabase/staging/serverai-reservation-order-links.sql'))
+  await admin.query(`INSERT INTO public.tables(id,restaurant_id,capacity,table_number)
+    VALUES ('visit-moved-table','${id(197)}',4,'2')`)
+  await withActor(196,`UPDATE public.reservations SET status='Seated' WHERE id='${rebookedSlot.id}'`)
+  const visitInsert = (order, table, label) => `INSERT INTO public.orders
+    (id,restaurant_id,status,total,items,table_no,customer_name,reservation_id,visit_table_id)
+    VALUES ('${order}','${id(197)}','Pending',95,
+      '[{"menuItemId":"lifecycle-menu","name":"Lifecycle soup","quantity":1,"price":95}]',
+      '${label}','Untrusted name','${rebookedSlot.id}','${table}') ON CONFLICT(id) DO NOTHING RETURNING id`
+  assert.equal((await withActor(198,visitInsert('visit-order-one','lifecycle-table','1'))).rowCount,1)
+  assert.equal(await scalar("SELECT customer_name FROM public.orders WHERE id='visit-order-one'"),rebookedSlot.guest_name)
+  await assert.rejects(withActor(22,visitInsert('foreign-visit-order','lifecycle-table','1')),{code:'42501'})
+  await holder.query(`BEGIN; ${actor(196)}
+    UPDATE public.reservations SET table_no='visit-moved-table' WHERE id='${rebookedSlot.id}'`)
+  await competitor.query(`BEGIN; ${actor(198)}`)
+  const staleVisitOrder = competitor.query(visitInsert('stale-visit-order','lifecycle-table','1')).then(result=>({result}),error=>({error}))
+  await waitForCompetitor('transactionid')
+  await holder.query('COMMIT')
+  const staleVisitResult = await staleVisitOrder
+  assert.equal(staleVisitResult.error?.code,'22023')
+  await competitor.query('ROLLBACK')
+  assert.equal((await withActor(198,visitInsert('visit-order-two','visit-moved-table','2'))).rowCount,1)
+  assert.equal((await withActor(198,visitInsert('visit-order-one','lifecycle-table','1'))).rowCount,0)
+  await assert.rejects(withActor(196,"UPDATE public.orders SET reservation_id=NULL WHERE id='visit-order-one'"),{code:'42501'})
+  const visitOrders = await withActor(196,`SELECT reservation_id,visit_table_id FROM public.orders
+    WHERE reservation_id='${rebookedSlot.id}' ORDER BY id`)
+  assert.deepEqual(visitOrders.rows,[{reservation_id:rebookedSlot.id,visit_table_id:'lifecycle-table'},
+    {reservation_id:rebookedSlot.id,visit_table_id:'visit-moved-table'}])
+  assert.equal((await withActor(22,`SELECT id FROM public.orders WHERE reservation_id='${rebookedSlot.id}'`)).rowCount,0)
+  assert.equal((await withActor(12,`SELECT id FROM public.orders WHERE reservation_id='${rebookedSlot.id}'`)).rowCount,0)
+  const linkedPayment = await register('sandbox',197,9500,'visit-order-one','visit-order-payment')
+  assert.equal(await register('sandbox',197,9500,'visit-order-one','visit-order-payment'),linkedPayment)
+  await assert.rejects(register('sandbox',197,9500,'visit-order-one','visit-order-payment-duplicate'),{code:'23505'})
+  await withActor(198,`UPDATE public.orders SET status='Served' WHERE id IN ('visit-order-one','visit-order-two')`)
+  assert.equal(await scalar("SELECT sum(quantity_change) FROM public.inventory_movements WHERE order_id IN ('visit-order-one','visit-order-two')"),'-1.0')
+  await withActor(196,`UPDATE public.reservations SET status='Completed' WHERE id='${rebookedSlot.id}'`)
+  await withActor(196,`UPDATE public.reservations SET status='Completed' WHERE id='${rebookedSlot.id}'`)
+  assert.equal(await scalar(`SELECT count(*) FROM public.customer_loyalty_ledger WHERE reservation_id='${rebookedSlot.id}'`),'1')
+  assert.equal((await withActor(198,visitInsert('visit-order-two','visit-moved-table','2'))).rowCount,0)
+  console.log('Native reservation-linked orders survive table moves, retries and visit completion')
+  await (await import('./voucherIntegrity.mjs')).verifyVoucherIntegrity({ admin, holder, competitor, withActor, waitForCompetitor })
   console.log('Native kitchen revisions, two-terminal conflict, stale totals and venue denial passed')
   console.log('Native cross-app reservation, venue POS, kitchen, recipe reversal, consent, loyalty and sandbox ledger passed')
   console.log('Native PostgreSQL owner branches, staff lifecycle, and tenant isolation passed')

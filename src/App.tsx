@@ -90,7 +90,7 @@ function RestaurantWorkspace() {
   // -------------------------
 
   const [requestedTab, setRequestedTab] = useState('dashboard')
-  const [orderPrefill, setOrderPrefill] = useState<{ customerName: string; tableNo: string } | null>(null)
+  const [orderPrefill, setOrderPrefill] = useState<{ customerName: string; tableNo: string; reservationId?: string; tableId?: string } | null>(null)
   const activeTab = canOpenWorkspaceTab(staffRole, requestedTab) ? requestedTab
     : staffRole === 'kitchen' ? 'kitchen' : 'dashboard'
   const setActiveTab = (tab: string) => {
@@ -940,7 +940,8 @@ useEffect(() => {
     customerName: string,
     tableNo: string,
     items: OrderItem[],
-    specialInstructions: string
+    specialInstructions: string,
+    visit?: { reservationId: string; tableId: string }
   ) => {
     if (!restaurantId) throw new Error('Restaurant membership required.')
     const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0)
@@ -957,6 +958,7 @@ useEffect(() => {
       time: timeNow,
       timeline: { received: timeNow },
       special_instructions: specialInstructions || null,
+      ...(visit ? { reservation_id: visit.reservationId, visit_table_id: visit.tableId } : {}),
       status: 'Pending'
     }, { onConflict: 'id', ignoreDuplicates: true }).select().maybeSingle()
     if (error) throw error
@@ -993,7 +995,9 @@ useEffect(() => {
         line?.price === item.price && line?.quantity === item.quantity
     })
     return !data && (!sameItems || saved.customer_name !== customerName ||
-      saved.table_no !== tableNo || (saved.special_instructions ?? '') !== specialInstructions)
+      saved.table_no !== tableNo || (saved.special_instructions ?? '') !== specialInstructions ||
+      (saved.reservation_id ?? null) !== (visit?.reservationId ?? null) ||
+      (saved.visit_table_id ?? null) !== (visit?.tableId ?? null))
       ? 'previous-ticket' as const : 'saved' as const
   }
 
@@ -1978,7 +1982,14 @@ useEffect(() => {
               onStartTableOrder={tableId => {
                 const table = tables.find(row => row.id === tableId)
                 if (table?.occupied && table.tableReference && canOpenWorkspaceTab(staffRole, 'orders-new')) {
-                  setOrderPrefill({ customerName: table.currentGuest, tableNo: table.tableReference })
+                  const seated = reservations.filter(row => row.status === 'Seated' && row.tableNo === table.id)
+                  if (seated.length > 1) {
+                    alert('Multiple seated reservations use this table. Open the correct reservation before ordering.')
+                    return
+                  }
+                  const reservation = seated[0]
+                  setOrderPrefill({ customerName: reservation?.guestName ?? table.currentGuest, tableNo: table.tableReference,
+                    ...(reservation ? { reservationId: reservation.id, tableId: table.id } : {}) })
                   setRequestedTab('orders-new')
                 }
               }}
@@ -2018,6 +2029,17 @@ useEffect(() => {
               onSeatReservation={id => updateReservationStatus(id, 'Seated')}
               onCancelReservation={id => updateReservationStatus(id, 'Cancelled')}
               onCompleteReservation={id => updateReservationStatus(id, 'Completed')}
+              onStartReservationOrder={id => {
+                const reservation = reservations.find(row => row.id === id && row.status === 'Seated')
+                const table = tables.find(row => row.id === reservation?.tableNo)
+                if (!reservation || !table?.tableReference) {
+                  alert('The seated reservation has no verified table. Refresh before opening POS.')
+                  return
+                }
+                setOrderPrefill({ customerName: reservation.guestName, tableNo: table.tableReference,
+                  reservationId: reservation.id, tableId: table.id })
+                setRequestedTab('orders-new')
+              }}
               onAddReservation={
                 handleAddReservation
               }

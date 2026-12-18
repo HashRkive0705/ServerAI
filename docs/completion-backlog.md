@@ -3,7 +3,7 @@
 ServerAI development branch: codex/haysa-completion. The cloud branch
 dev/haysa-management-persistence and commit 492c42b were absent from the
 fetched ServerAI refs. Customer Portal baseline: codex/portal-stabilization
-at 47b4cff. Its two SQL candidates match the ServerAI fixture copies and
+at edd0a06. Its two SQL candidates match the ServerAI fixture copies and
 own the customer RPC and Auth provisioning work. Its 58 checks passed,
 including synthetic HTTP and UI flows. It also contains the recovered
 Random Forest forecasting pipeline under `ml/`.
@@ -19,7 +19,7 @@ Random Forest forecasting pipeline under `ml/`.
 | Critical | Reservations, seating and waitlist | Shared | Hosted booking and waitlist contention, staff completion, customer notifications and review passed | 11 | Complete browser acceptance |
 | Critical | OTP and hosted Realtime | Shared | Portal explains verification throttling and synthetic Chromium verified recovery. Staging Phone Auth is disabled | 36 | Configure approved staging Phone Auth and provider, then exercise OTP, reconnect and other scoped events |
 | High | Menu and stock | ServerAI | Tagged receipts, lot balances, expiry, spoilage and lot history are implemented. Hosted recipe use and reversal follow the tracked lots | 5 | Verify browser flow and cross-terminal updates, reconcile opening stock, and add audited lot assignment for legacy stock |
-| Critical | Cross-app acceptance, release and pilot | Shared | Chromium covers opening POS from an occupied table, submitting the seated party's order and seeing it in the kitchen | 64 | Authorized operator installs the rehearsed migrations. Verify the coordinated build with hosted two-tenant browser acceptance, monitoring, rollback, privacy and pilot checks |
+| Critical | Cross-app acceptance, release and pilot | Shared | Reservation-linked POS orders retain a stable visit ID and original table across table moves. Native PostgreSQL and Chromium cover linked submission and completion | 60 | Authorized operator installs the rehearsed migrations. Complete persistent walk-in visit linking and hosted two-tenant browser acceptance, monitoring, rollback, privacy and pilot checks |
 | Medium | Staff lifecycle and payroll | ServerAI | Owners and managers can configure the attendance time zone, export historical date ranges and close overnight shifts against their start date | 34 | Browser validation, legacy staff transition, concurrent shift starts, reporting corrections and approved payroll rules |
 | Medium | Procurement and recipe consumption | ServerAI | Hosted recipe deduction, shortfall protection, retries, reversal, tenant isolation, reconciliation and CSV passed. Synthetic fixtures removed | 0 | Preserve staged evidence and reconcile legacy orders under the venue stock work |
 | Medium | Payments and refunds | Shared | Manager-only sandbox recovery review shows scoped terminal deliveries and next actions. A mock sink preserves newer incident state on late replay | 10 | Approve provider adapter, sandbox credentials, refund and reservation deposit rules. Verify isolated provider recovery, operational ownership, and an approved alert sink |
@@ -31,10 +31,34 @@ Random Forest forecasting pipeline under `ml/`.
 | Medium | Grounded assistants | Shared | ServerAI assistant limits replies to current-venue records. Intelligence shows loaded reservation counts, actual stock against minimums and the manager covers forecast | 30 | Evaluate with operators; extend sales, reporting and role-scoped assistance |
 | Low | Full-product acceptance and documentation | Shared | ServerAI workspace routes are lazy-loaded | 19 | Complete browser performance, recovery and release readiness checks |
 
-Estimated remaining engineering effort is **429 hours** across both apps
+Estimated remaining engineering effort is **425 hours** across both apps
 and shared services. This excludes time waiting for test-provider availability.
 
 ## Execution checkpoint
+
+The estimate moved from 429 to 425 hours after the reservation-linked POS
+candidate and browser workflow passed. The database validates the seated
+reservation and table under row locks, retains the original association,
+rejects foreign reads and stale table writes, and allows multiple orders
+and exact retries. Existing sandbox binding and loyalty-on-completion
+rules remain authoritative. Native PostgreSQL verified duplicate payment
+registration rejection and one loyalty award for two orders. Walk-in
+orders still need persistent visit identity. Hosted verification and
+commercial billing rules remain open.
+
+The fourth staging candidate is
+`supabase/staging/serverai-reservation-order-links.sql`. Apply only after
+the three existing candidates with the authorized staging operator and a
+recovery point. It requires ownership of orders, reservations and tables,
+CREATE on the function schema, and the installed kitchen workspace.
+Rehearse with the native PostgreSQL suite, and verify synthetic seated
+reservations, table movement, immutable order links, foreign-role denial
+and duplicate payment and loyalty handling before enabling the new
+reservation-order workflow. The migration is transactional and adds
+nullable foreign keys, a scoped index and a trigger. A pre-commit failure
+rolls back the whole candidate. For post-commit recovery coordinate the
+matching app rollback and the database recovery point with the operator,
+preserving any newly recorded visit links.
 
 The estimate moved from 431 to 429 hours after staff could open a POS
 draft from a seated party's table. Chromium verified the prefilled guest

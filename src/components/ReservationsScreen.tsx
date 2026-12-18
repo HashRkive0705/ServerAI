@@ -6,6 +6,7 @@ interface ReservationsScreenProps {
   reservations: Reservation[];
   onSeatReservation: (reservationId: string) => void;
   onCompleteReservation: (reservationId: string) => void;
+  onStartReservationOrder: (reservationId: string) => void;
   onCancelReservation: (reservationId: string) => void;
 onAddReservation?: (
   reservation: Omit<Reservation, 'id'>
@@ -16,6 +17,7 @@ export default function ReservationsScreen({
   reservations,
   onSeatReservation,
   onCompleteReservation,
+  onStartReservationOrder,
   onCancelReservation,
   onAddReservation
 }: ReservationsScreenProps) {
@@ -409,7 +411,10 @@ const handleSubmit = async (e: React.FormEvent) => {
                           </>
                         )}
                         {res.status === 'Seated' && (
-                          <button type="button" className="text-xs text-emerald-400" onClick={() => onCompleteReservation(res.id)}>Complete visit</button>
+                          <>
+                            <button type="button" className="text-xs text-[#E6B94F]" onClick={() => onStartReservationOrder(res.id)}>Start order</button>
+                            <button type="button" className="text-xs text-emerald-400" onClick={() => onCompleteReservation(res.id)}>Complete visit</button>
+                          </>
                         )}
                         {res.status === 'Cancelled' && (
                           <span className="text-[10px] font-mono text-red-500 font-semibold uppercase tracking-tight">

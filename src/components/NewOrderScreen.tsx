@@ -4,11 +4,12 @@ import { MenuItem, OrderItem } from '../types';
 import { forgetPendingTicket, pendingTicketId, rememberPendingTicket } from '../lib/pendingTicket';
 
 interface NewOrderScreenProps {
-  prefill?: { customerName: string; tableNo: string } | null;
+  prefill?: { customerName: string; tableNo: string; reservationId?: string; tableId?: string } | null;
   menuItems: MenuItem[];
   tableReferences: readonly string[];
   ticketScope: string;
-  onAddOrder: (id: string, customerName: string, tableNo: string, items: OrderItem[], specialInstructions: string) =>
+  onAddOrder: (id: string, customerName: string, tableNo: string, items: OrderItem[], specialInstructions: string,
+    visit?: { reservationId: string; tableId: string }) =>
     Promise<'saved' | 'previous-ticket'>;
   onConfirmOrder: (id: string, signal: AbortSignal) => Promise<boolean>;
   onNavigate: (tab: string) => void;
@@ -111,8 +112,8 @@ export default function NewOrderScreen({
 
   const handleClear = () => {
     setTicketItems([]);
-    setCustomerName('');
-    setTableNo('');
+    setCustomerName(prefill?.reservationId ? prefill.customerName : '');
+    setTableNo(prefill?.reservationId ? prefill.tableNo : '');
     setSpecialInstructions('');
   };
 
@@ -128,7 +129,9 @@ export default function NewOrderScreen({
     }));
 
     const id = pendingTicket.current?.[0] ?? pendingTicketId(ticketScope) ?? `ORD-${crypto.randomUUID()}`;
-    pendingTicket.current ??= [id, customerName.trim(), tableNo, itemsPayload, specialInstructions];
+    pendingTicket.current ??= [id, customerName.trim(), tableNo, itemsPayload, specialInstructions,
+      prefill?.reservationId && prefill.tableId
+        ? { reservationId: prefill.reservationId, tableId: prefill.tableId } : undefined];
     rememberPendingTicket(ticketScope, id);
     inFlight.current = true;
     setSubmitting(true);
@@ -366,6 +369,7 @@ export default function NewOrderScreen({
                   <label htmlFor="pos-customer" className="block text-[9px] font-mono text-gray-500 uppercase tracking-wider mb-1">Customer Name</label>
                   <input
                     id="pos-customer"
+                    readOnly={Boolean(prefill?.reservationId)}
                     type="text"
                     required
                     value={customerName}
@@ -378,6 +382,7 @@ export default function NewOrderScreen({
                   <label htmlFor="pos-table" className="block text-[9px] font-mono text-gray-500 uppercase tracking-wider mb-1">Assign Table</label>
                   <select
                     id="pos-table"
+                    disabled={Boolean(prefill?.reservationId) || submitting || submitError}
                     value={tableReferences.includes(tableNo) ? tableNo : ''}
                     onChange={(e) => setTableNo(e.target.value)}
                     className="w-full bg-[#102A24] border border-[#285044] rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#E6B94F]"
